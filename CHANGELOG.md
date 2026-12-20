@@ -11,6 +11,16 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- `--tile --latency` also reports, per app, how long each moved window
+  took to show at its new frame on screen: from the layout's decision to
+  the window server drawing it there, read without any permission and
+  without window titles. Timeouts and waits cut short by a newer layout
+  are counted apart, never timed.
+- `make perf`, a gate for this Mac's real apps: one app per kind
+  (terminal, Chromium, WebKit, Electron, AppKit, SwiftUI) is tiled with
+  two fixture apps, driven through a fixed set of actions, and held to
+  the p95 budgets in `.perf-budgets`. It moves the owner's windows and
+  puts them back, so CI does not run it.
 - On Linux, a person can keep panels and apps to themselves: with
   `block-out-from "screencast"` in a `layer-rule` or a `window-rule`, they
   are missing on a screen that is shared, and such a window shared alone is
