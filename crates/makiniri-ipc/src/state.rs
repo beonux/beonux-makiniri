@@ -61,6 +61,21 @@ pub struct Window {
     pub place: Option<(u64, u64)>,
     /// Its width and height in points.
     pub size: (i32, i32),
+    /// How its work stands, and what can be done with it.
+    pub mark: Mark,
+}
+
+/// What the border and the pill of a window show.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Mark {
+    /// `idle`, `streaming`, `error` or `awaiting_approval`.
+    pub status: &'static str,
+    /// `reference`, `agent` or `editor`.
+    pub role: &'static str,
+    /// The window that leads its cluster.
+    pub cluster: u64,
+    /// What the pill offers: name, label and keys of each.
+    pub offers: Vec<[&'static str; 3]>,
 }
 
 /// All there is to tell.
@@ -78,6 +93,13 @@ pub struct State {
 #[must_use]
 pub fn handled() -> String {
     ok("Handled".into())
+}
+
+/// The event that tells the program of a window what a person chose there.
+#[must_use]
+pub fn chosen(window: u64, action: &str) -> String {
+    let words = map([("id", window.into()), ("action", action.into())]);
+    map([("WindowActionChosen", words)]).to_string()
 }
 
 /// The answer to a request that cannot be met.
@@ -204,6 +226,19 @@ fn window(w: &Window) -> Value {
         ("tile_pos_in_workspace_view", Value::Null),
         ("window_offset_in_tile", vec![0.0, 0.0].into()),
     ]);
+    let offers = w.mark.offers.iter().map(|[name, label, keys]| {
+        map([
+            ("action", (*name).into()),
+            ("label", (*label).into()),
+            ("keys", (*keys).into()),
+        ])
+    });
+    let beonux = map([
+        ("status", w.mark.status.into()),
+        ("role", w.mark.role.into()),
+        ("cluster", w.mark.cluster.into()),
+        ("actions", Value::List(offers.collect())),
+    ]);
     map([
         ("id", w.id.into()),
         ("title", w.title.as_str().into()),
@@ -212,9 +247,13 @@ fn window(w: &Window) -> Value {
         ("workspace_id", w.workspace.into()),
         ("is_focused", w.focused.into()),
         ("is_floating", (w.place.is_none() && w.workspace.is_some()).into()),
-        ("is_urgent", false.into()),
+        (
+            "is_urgent",
+            matches!(w.mark.status, "awaiting_approval" | "error").into(),
+        ),
         ("layout", layout),
         ("focus_timestamp", Value::Null),
+        ("beonux", beonux),
     ])
 }
 

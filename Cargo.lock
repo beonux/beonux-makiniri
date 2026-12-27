@@ -3,6 +3,14 @@
 version = 4
 
 [[package]]
+name = "makiniri-desk"
+version = "0.0.1"
+dependencies = [
+ "makiniri-ipc",
+ "makiniri-layout",
+]
+
+[[package]]
 name = "makiniri-ipc"
 version = "0.0.1"
 

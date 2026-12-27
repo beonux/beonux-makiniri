@@ -9,9 +9,10 @@
 //! a confirmed lock can open the desktop.
 
 /// Where the lock stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Lock {
     /// Not locked.
+    #[default]
     Open,
     /// A program asked; the desktop is hidden, but not yet on every screen.
     Asked,

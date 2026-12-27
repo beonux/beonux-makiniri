@@ -4,9 +4,67 @@
 use super::{Action, Request, Which};
 
 fn act(words: &str) -> Result<Action, String> {
-    match Request::parse(&format!("{{\"Action\":{words}}}"))? {
+    action(&format!("{{\"Action\":{words}}}"))
+}
+
+fn action(line: &str) -> Result<Action, String> {
+    match Request::parse(line)? {
         Request::Act(action) => Ok(action),
         other => Err(format!("{other:?}")),
+    }
+}
+
+#[test]
+fn a_question_is_no_action() {
+    assert_eq!(action("\"Version\""), Err("Version".into()));
+}
+
+#[test]
+fn the_status_and_the_pill_of_a_window_are_understood() {
+    assert_eq!(
+        act(r#"{"SetStatus":{"id":3,"status":"streaming","role":"agent"}}"#),
+        Ok(Action::SetStatus {
+            id: 3,
+            status: "streaming".into(),
+            role: Some("agent".into())
+        })
+    );
+    assert_eq!(
+        act(r#"{"SetStatus":{"id":3,"status":"idle"}}"#),
+        Ok(Action::SetStatus {
+            id: 3,
+            status: "idle".into(),
+            role: None
+        })
+    );
+    let seen = r#"{"AcknowledgeStatus":{"id":3}}"#;
+    assert_eq!(act(seen), Ok(Action::AcknowledgeStatus(3)));
+    assert_eq!(
+        act(r#"{"WindowAction":{"id":3,"action":"yield"}}"#),
+        Ok(Action::WindowAction {
+            id: 3,
+            name: "yield".into()
+        })
+    );
+    assert_eq!(
+        act(r#"{"ClusterAction":{"id":3,"action":"park"}}"#),
+        Ok(Action::ClusterAction {
+            id: 3,
+            name: "park".into()
+        })
+    );
+    let still = r#"{"ReduceMotion":{"on":true}}"#;
+    assert_eq!(act(still), Ok(Action::ReduceMotion(true)));
+    for wrong in [
+        r#"{"Explode":{"id":3}}"#,
+        r#"{"ReduceMotion":{"on":1}}"#,
+        r#"{"SetStatus":{"status":"idle"}}"#,
+        r#"{"SetStatus":{"id":3}}"#,
+        r#"{"WindowAction":{"id":3}}"#,
+        r#"{"ClusterAction":{"action":"park"}}"#,
+        r#"{"AcknowledgeStatus":{}}"#,
+    ] {
+        assert!(act(wrong).is_err(), "{wrong}");
     }
 }
 

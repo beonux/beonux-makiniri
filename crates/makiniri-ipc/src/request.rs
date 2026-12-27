@@ -71,6 +71,33 @@ pub enum Action {
         /// Which one.
         which: Option<Which>,
     },
+    /// A program says how the work in its window stands.
+    SetStatus {
+        /// The window.
+        id: u64,
+        /// `idle`, `streaming`, `error` or `awaiting_approval`.
+        status: String,
+        /// `reference`, `agent` or `editor`, when it says so.
+        role: Option<String>,
+    },
+    /// Whether the person wants no movement.
+    ReduceMotion(bool),
+    /// A person has seen the error of this window.
+    AcknowledgeStatus(u64),
+    /// Something the pill of a window offers.
+    WindowAction {
+        /// The window.
+        id: u64,
+        /// The offer.
+        name: String,
+    },
+    /// Something for a whole cluster: `park`, `promote` or `commit`.
+    ClusterAction {
+        /// Any window of it.
+        id: u64,
+        /// What to do.
+        name: String,
+    },
 }
 
 impl Request {
@@ -133,6 +160,7 @@ impl Action {
                 .then_some(Self::CloseWindow(None))
                 .or(id.map(|id| Self::CloseWindow(Some(id)))),
             "FocusWorkspace" => Which::read(words, "reference").ok()?.map(Self::FocusWorkspace),
+            "ReduceMotion" => words.get("on").and_then(Value::truth).map(Self::ReduceMotion),
             "FocusMonitor" => named("output").map(Self::FocusMonitor),
             "MoveWorkspaceToIndex" => Some(Self::MoveWorkspace {
                 index: words.get("index").and_then(Value::count)?,
@@ -146,6 +174,23 @@ impl Action {
                 name: None,
                 which: Which::read(words, "reference").ok()?,
             }),
+            _ => Self::for_work(name, words),
+        }
+    }
+
+    /// What is about the work in a window, not its place.
+    fn for_work(name: &str, words: &Value) -> Option<Self> {
+        let id = words.get("id").and_then(Value::count)?;
+        let named = |member| words.get(member).and_then(Value::text).map(str::to_owned);
+        match name {
+            "SetStatus" => Some(Self::SetStatus {
+                id,
+                status: named("status")?,
+                role: named("role"),
+            }),
+            "AcknowledgeStatus" => Some(Self::AcknowledgeStatus(id)),
+            "WindowAction" => named("action").map(|name| Self::WindowAction { id, name }),
+            "ClusterAction" => named("action").map(|name| Self::ClusterAction { id, name }),
             _ => None,
         }
     }

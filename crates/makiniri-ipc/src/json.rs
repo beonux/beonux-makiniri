@@ -50,6 +50,15 @@ impl Value {
         }
     }
 
+    /// Whether it is true, if it is `true` or `false`.
+    #[must_use]
+    pub fn truth(&self) -> Option<bool> {
+        match self {
+            Self::Bool(value) => Some(*value),
+            _ => None,
+        }
+    }
+
     /// The whole number, if it is one from 0 up.
     #[must_use]
     pub fn count(&self) -> Option<u64> {

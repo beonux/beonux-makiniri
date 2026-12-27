@@ -79,6 +79,20 @@ pub fn find(name: &str) -> Option<&'static Action> {
     sorted.binary_search_by(|a| a.name.cmp(name)).ok().map(|at| sorted[at])
 }
 
+/// Run a command by its name, with the words after it: what a key binding
+/// does.
+///
+/// # Errors
+///
+/// No such command, one that is not for a key (`viewport`, `undo`), or
+/// wrong words for it.
+pub fn command(layout: &mut Layout, words: &[&str]) -> Result<(), String> {
+    let (name, args) = words.split_first().ok_or("no command")?;
+    let run = find(name).and_then(|a| a.run);
+    run.ok_or_else(|| format!("no such command: {name}"))?
+        .call(layout, args)
+}
+
 /// `share S` sizes the focused column; `share S ID` window ID's, for an
 /// app's width rule.
 pub(crate) fn share(layout: &mut Layout, args: &[&str]) -> Result<(), String> {

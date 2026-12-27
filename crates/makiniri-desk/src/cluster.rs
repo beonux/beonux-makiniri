@@ -1,0 +1,229 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Windows that belong together, and what a person does with them.
+//!
+//! A window opened by the program of another one joins it. The first is the
+//! lead of the cluster; the others came for its sake and go with it.
+
+use crate::{
+    Desk, Effect, Line, Told, ring,
+    status::{By, Offer, Role, Signal, Status, offers},
+    step_ms,
+};
+use makiniri_ipc::Mark;
+
+/// What the desk knows of a window beside its place.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Kept {
+    signal: Signal,
+    role: Role,
+    /// The window that leads its cluster: itself, when it came alone.
+    lead: u32,
+}
+
+impl Desk {
+    /// The window of the nearest of these processes, a program's own
+    /// parents, the nearest first.
+    #[must_use]
+    pub fn window_from(&self, parents: &[i32]) -> Option<u32> {
+        let of = |pid: &i32| self.windows.iter().find(|(_, w)| w.pid == Some(*pid));
+        parents.iter().find_map(of).map(|(id, _)| *id)
+    }
+
+    /// A window opened that `from`, another window, asked for. It stands
+    /// beside its cluster. Whoever works in another window keeps the focus.
+    ///
+    /// # Errors
+    ///
+    /// When there is no such screen.
+    pub fn open_from(&mut self, told: Told, from: u32, at: usize) -> Result<u32, String> {
+        let before = self.focused();
+        let lead = self.lead(from);
+        let here = before.is_some_and(|w| self.lead(w) == lead);
+        let away = self.away().contains(&from);
+        let on = self.homes().get(&from).and_then(|n| self.screen_of(*n)).unwrap_or(at);
+        if !here && !away {
+            self.focus(from);
+        }
+        let id = self.open(told, on)?;
+        self.join(id, from);
+        if away {
+            self.put_away(id); // its cluster works in the background
+        }
+        if let Some(before) = before.filter(|_| !here) {
+            self.focus(before);
+        }
+        Ok(id)
+    }
+
+    /// Which screen the workspace with this number is on.
+    fn screen_of(&self, number: u64) -> Option<usize> {
+        let space = self.layout.spaces().find(|s| s.number == number);
+        let key = space.map(|s| s.key);
+        self.layout.keys().position(|k| Some(k) == key)
+    }
+
+    /// Note a new window that came alone.
+    pub(crate) fn keep(&mut self, id: u32) {
+        let (signal, role) = (Signal::default(), Role::default());
+        self.kept.insert(id, Kept { signal, role, lead: id });
+    }
+
+    /// `id` belongs to the cluster of `from`.
+    pub(crate) fn join(&mut self, id: u32, from: u32) {
+        let lead = self.lead(from);
+        self.kept.entry(id).and_modify(|k| k.lead = lead);
+    }
+
+    /// A window closed. When it was the lead, the oldest that is left
+    /// leads.
+    pub(crate) fn forget(&mut self, id: u32) {
+        self.kept.remove(&id);
+        let left = self.cluster(id);
+        for each in &left {
+            self.kept.entry(*each).and_modify(|k| k.lead = left[0]);
+        }
+    }
+
+    fn lead(&self, id: u32) -> u32 {
+        self.kept.get(&id).map_or(id, |k| k.lead)
+    }
+
+    /// Every window of the cluster that `lead` leads, the oldest first.
+    fn cluster(&self, lead: u32) -> Vec<u32> {
+        let all = self.kept.iter().filter(|(_, k)| k.lead == lead);
+        all.map(|(id, _)| *id).collect()
+    }
+
+    /// The status to draw around this window.
+    #[must_use]
+    pub fn status(&self, id: u32) -> Status {
+        self.kept.get(&id).map(|k| k.signal.status()).unwrap_or_default()
+    }
+
+    /// A program says how the work in its window stands, and what the
+    /// window is for.
+    pub(crate) fn say(&mut self, id: u32, status: &str, role: Option<&str>) -> Result<(), String> {
+        let status = Status::named(status).ok_or("no such status")?;
+        let role = role.map(|r| Role::named(r).ok_or("no such role")).transpose()?;
+        self.kept.entry(id).and_modify(|k| {
+            k.signal.say(status);
+            k.role = role.unwrap_or(k.role);
+        });
+        Ok(())
+    }
+
+    /// A person has seen the error of this window.
+    pub(crate) fn acknowledge(&mut self, id: u32) {
+        self.kept.entry(id).and_modify(|k| k.signal.acknowledge());
+    }
+
+    fn offers(&self, id: u32) -> Vec<&'static Offer> {
+        let role = self.kept.get(&id).map(|k| k.role).unwrap_or_default();
+        offers(role, self.status(id))
+    }
+
+    /// Do what the pill of a window offers.
+    pub(crate) fn take(&mut self, id: u32, name: &str) -> Result<Option<Effect>, String> {
+        let offers = self.offers(id);
+        let offer = offers.iter().find(|o| o.name == name).ok_or("not offered now")?;
+        match (offer.by, offer.name) {
+            (By::Desk, "yield") => self.put_away(id),
+            (By::Desk, "acknowledge") => self.acknowledge(id),
+            (By::Desk, "archive") => self.park(id),
+            (By::Desk, "split_column") => {
+                let first = self.places().get(&id).is_some_and(|(column, _)| *column == 1);
+                self.focus(id);
+                let way = if first {
+                    "consume-or-expel-right"
+                } else {
+                    "consume-or-expel-left"
+                };
+                return self.command(&[way]).map(|()| None);
+            }
+            (By::Desk, _) => return Ok(Some(Effect::Close(vec![id]))),
+            _ => return Ok(Some(Effect::Tell(id, offer.name))),
+        }
+        Ok(None)
+    }
+
+    fn park(&mut self, id: u32) {
+        for each in self.cluster(self.lead(id)) {
+            self.put_away(each);
+        }
+    }
+
+    /// Do something with the whole cluster of a window.
+    pub(crate) fn take_all(&mut self, id: u32, name: &str) -> Result<Option<Effect>, String> {
+        let lead = self.lead(id);
+        match name {
+            "park" => self.park(id),
+            "promote" => return self.promote(lead).map(|()| None),
+            "commit" => {
+                let mut close = self.cluster(lead);
+                close.retain(|each| *each != lead);
+                self.focus(lead);
+                return Ok(Some(Effect::Commit { lead, close }));
+            }
+            _ => return Err("no such action for a cluster".into()),
+        }
+        Ok(None)
+    }
+
+    /// Bring every window of the cluster back, side by side on one screen
+    /// when they are four or fewer, and the lead has the focus.
+    fn promote(&mut self, lead: u32) -> Result<(), String> {
+        let all = self.cluster(lead);
+        let share = ["1", "0.5", "0.3333", "0.25"][all.len().clamp(1, 4) - 1];
+        for id in all.iter().rev() {
+            self.focus(*id);
+            // A dialog floats and has no column to size.
+            let _ = self.command(&["share", share]);
+        }
+        self.command(&["center-visible"])
+    }
+
+    /// What the pill of the window in use offers for this letter, pressed
+    /// with Super and Alt: the window and the offer.
+    #[must_use]
+    pub fn offer_for(&self, letter: char) -> Option<(u32, &'static str)> {
+        let id = self.focused()?;
+        let has = |o: &&Offer| o.keys.ends_with(letter.to_ascii_uppercase());
+        self.offers(id).into_iter().find(has).map(|o| (id, o.name))
+    }
+
+    /// The rings to draw, for each window on a screen, the front first, at
+    /// `ms` milliseconds since the start; and in how many a moving one
+    /// changes, when there is one.
+    #[must_use]
+    pub fn rings(&self, ms: u64) -> (Vec<(u32, Vec<Line>)>, Option<u64>) {
+        let (focused, mut next) = (self.focused(), None);
+        let rings = self.shown().into_iter().map(|(id, area)| {
+            let status = self.status(id);
+            let time = step_ms(status).filter(|_| !self.still).map(u64::from);
+            let left = time.map(|t| t - ms % t);
+            next = [next, left].into_iter().flatten().min();
+            // The count may start again after 27 years.
+            let step = time.map(|t| u32::try_from(ms / t).unwrap_or(0));
+            (id, ring(area, status, focused == Some(id), step))
+        });
+        (rings.collect(), next)
+    }
+
+    /// What to tell the shell of a window beside its place.
+    pub(crate) fn mark(&self, id: u32) -> Mark {
+        let role = self.kept.get(&id).map(|k| k.role).unwrap_or_default();
+        let offers = self.offers(id);
+        Mark {
+            status: self.status(id).name(),
+            role: role.name(),
+            cluster: u64::from(self.lead(id)),
+            offers: offers.iter().map(|o| [o.name, o.label, o.keys]).collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "cluster_tests.rs"]
+mod tests;

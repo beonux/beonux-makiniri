@@ -21,4 +21,4 @@ mod state;
 
 pub use pipes::{Full, Inbox, MAX_LINE, MAX_WAITING, Outbox};
 pub use request::{Action, Request, Which};
-pub use state::{Output, State, Window, Workspace, failed, handled};
+pub use state::{Mark, Output, State, Window, Workspace, chosen, failed, handled};

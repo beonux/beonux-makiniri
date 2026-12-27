@@ -13,6 +13,15 @@ use crate::protocol::ordinal;
 /// The most workspaces named.
 pub const MAX_NAMES: usize = 9;
 
+/// Names a workspace list can have.
+fn valid(words: &[&str]) -> Result<(), String> {
+    let fine = words.len() <= MAX_NAMES
+        && words.iter().all(|w| w.parse::<usize>().is_err())
+        && words.iter().enumerate().all(|(i, w)| !words[..i].contains(w));
+    fine.then_some(())
+        .ok_or_else(|| format!("workspace-names takes up to {MAX_NAMES} different names, none a number"))
+}
+
 impl Layout {
     /// The workspace names, top to bottom on the first display.
     #[must_use]
@@ -27,14 +36,7 @@ impl Layout {
     /// # Errors
     /// More than nine names, one repeated, or one that is a number.
     pub fn set_names(&mut self, words: &[&str]) -> Result<(), String> {
-        let valid = words.len() <= MAX_NAMES
-            && words.iter().all(|w| w.parse::<usize>().is_err())
-            && words.iter().enumerate().all(|(i, w)| !words[..i].contains(w));
-        if !valid {
-            return Err(format!(
-                "workspace-names takes up to {MAX_NAMES} different names, none a number"
-            ));
-        }
+        valid(words)?;
         let display = &mut self.displays[0];
         let had = self.names.len();
         for _ in had..words.len() {
@@ -44,6 +46,21 @@ impl Layout {
             display.previous = display.previous.map(|p| p + usize::from(p >= had));
         }
         self.names = words.iter().map(|w| (*w).to_owned()).collect();
+        self.tidy();
+        Ok(())
+    }
+
+    /// Give the first display's top workspaces these names in place of the
+    /// ones they have. No workspace is added, moved or closed for it.
+    ///
+    /// # Errors
+    /// As for [`Layout::set_names`], or more names than workspaces.
+    pub fn rename(&mut self, names: Vec<String>) -> Result<(), String> {
+        valid(&names.iter().map(String::as_str).collect::<Vec<_>>())?;
+        if names.len() > self.displays[0].workspaces.len() {
+            return Err("more names than workspaces".into());
+        }
+        self.names = names;
         self.tidy();
         Ok(())
     }

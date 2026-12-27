@@ -88,3 +88,25 @@ fn a_click_in_the_bar_goes_to_that_workspace() {
     assert_eq!(l.go_to_display(9), Err("no such display".into()));
     l.check().unwrap();
 }
+
+#[test]
+fn workspaces_take_names_without_moving() {
+    let area = crate::Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 1200.0,
+        h: 800.0,
+    };
+    let mut l = Layout::new(crate::Strip::new(area, 13.0));
+    l.open(WindowId(1), 0).unwrap();
+    let names = |all: &[&str]| all.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+    l.rename(names(&["mail"])).unwrap();
+    let first = l.spaces().next().unwrap();
+    assert_eq!((first.name, first.window), (Some("mail"), Some(WindowId(1))));
+    for wrong in [&["a", "a"][..], &["7"], &["a", "b", "c"]] {
+        assert!(l.rename(names(wrong)).is_err(), "{wrong:?}");
+    }
+    assert_eq!(l.names(), ["mail"]);
+    l.rename(vec![]).unwrap();
+    assert_eq!(l.spaces().filter(|s| s.name.is_some()).count(), 0);
+}

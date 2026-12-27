@@ -149,3 +149,21 @@ fn a_command_whose_words_are_wrong_says_so() {
     }
     assert!(s.handle("share 0.5").starts_with("error no column to size"));
 }
+
+#[test]
+fn a_key_runs_a_command_on_a_layout() {
+    let area = crate::Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 1200.0,
+        h: 800.0,
+    };
+    let mut layout = Layout::new(crate::Strip::new(area, 13.0));
+    command(&mut layout, &["open", "1"]).unwrap();
+    command(&mut layout, &["open", "2"]).unwrap();
+    command(&mut layout, &["focus-left"]).unwrap();
+    assert_eq!(layout.focused(), Some(crate::WindowId(1)));
+    for wrong in [&[][..], &["fly"], &["undo"], &["close", "x"]] {
+        assert!(command(&mut layout, wrong).is_err(), "{wrong:?}");
+    }
+}

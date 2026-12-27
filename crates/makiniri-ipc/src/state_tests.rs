@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Output, State, Window, Workspace, failed};
+use super::{Mark, Output, State, Window, Workspace, chosen, failed};
 use crate::json::{Value, parse};
 use crate::{Action, Request};
 
@@ -32,6 +32,12 @@ fn state() -> State {
         focused: id == 8,
         place,
         size: (600, 400),
+        mark: Mark {
+            status: if id == 8 { "awaiting_approval" } else { "idle" },
+            role: "agent",
+            cluster: 7,
+            offers: vec![["diff", "Diff", "Super+Alt+D"]],
+        },
     };
     State {
         outputs: vec![output],
@@ -55,6 +61,25 @@ fn member(value: &Value, path: &str) -> String {
     found.map_or("missing".into(), Value::to_string)
 }
 
+fn list(value: Value) -> Vec<Value> {
+    match value {
+        Value::List(all) => all,
+        other => vec![other],
+    }
+}
+
+#[test]
+fn the_shell_hears_how_the_work_in_a_window_stands() {
+    let windows = list(ask(&state(), &Request::Windows, "Windows"));
+    let urgent: Vec<_> = windows.iter().map(|w| member(w, "is_urgent")).collect();
+    assert_eq!(urgent, ["false", "true", "false"]);
+    let told = r#"{"status":"awaiting_approval","role":"agent","cluster":7,"actions":[{"action":"diff","label":"Diff","keys":"Super+Alt+D"}]}"#;
+    assert_eq!(member(&windows[1], "beonux"), told);
+    assert_eq!(list(Value::Null), [Value::Null]);
+    let line = r#"{"WindowActionChosen":{"id":8,"action":"approve"}}"#;
+    assert_eq!(chosen(8, "approve"), line);
+}
+
 #[test]
 fn the_shell_finds_every_field_it_reads() {
     let s = state();
@@ -72,15 +97,11 @@ fn the_shell_finds_every_field_it_reads() {
     let mode = "[{\"width\":2560,\"height\":1600,\"refresh_rate\":60000,\"is_preferred\":true}]";
     assert_eq!(member(screen, "modes"), mode);
 
-    let Value::List(workspaces) = ask(&s, &Request::Workspaces, "Workspaces") else {
-        panic!()
-    };
+    let workspaces = list(ask(&s, &Request::Workspaces, "Workspaces"));
     let second = "{\"id\":2,\"idx\":2,\"name\":null,\"output\":\"eDP-1\",\"is_urgent\":false,\"is_active\":true,\"is_focused\":true,\"active_window_id\":8}";
     assert_eq!(workspaces[1].to_string(), second);
 
-    let Value::List(windows) = ask(&s, &Request::Windows, "Windows") else {
-        panic!()
-    };
+    let windows = list(ask(&s, &Request::Windows, "Windows"));
     let place = |w: &Value| {
         [
             member(w, "workspace_id"),

@@ -1,0 +1,254 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Screens and windows, and where each window goes.
+
+use crate::cluster::Kept;
+use makiniri_layout::{Layout, Rect, Strip, WindowId, actions};
+use std::collections::BTreeMap;
+
+/// One screen, in the units windows are placed in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Screen {
+    /// Its connector, such as `eDP-1`.
+    pub name: String,
+    /// Who made it.
+    pub make: String,
+    /// Which one.
+    pub model: String,
+    /// Width, height and rate, in pixels and thousandths of a hertz.
+    pub mode: (i32, i32, i32),
+    /// Left, top, width and height among the screens.
+    pub area: [i32; 4],
+    /// The part of `area` that no bar and no dock takes.
+    pub free: [i32; 4],
+    /// Pixels to a unit.
+    pub scale: f64,
+}
+
+/// What a window says of itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Told {
+    /// Its title.
+    pub title: String,
+    /// Its program's name, as desktop files have it.
+    pub app: String,
+    /// Its program's process.
+    pub pid: Option<i32>,
+}
+
+/// Screens, windows and the layout that places them.
+#[derive(Clone, Debug)]
+pub struct Desk {
+    pub(crate) layout: Layout,
+    pub(crate) screens: Vec<Screen>,
+    pub(crate) windows: BTreeMap<u32, Told>,
+    pub(crate) kept: BTreeMap<u32, Kept>,
+    /// The person wants no movement.
+    pub(crate) still: bool,
+    /// The name of every screen seen; its place here plus one is its key,
+    /// so a screen that returns finds its workspaces again.
+    names: Vec<String>,
+    last: u32,
+    gap: f64,
+}
+
+fn rect(area: [i32; 4]) -> Rect {
+    let [x, y, w, h] = area.map(f64::from);
+    Rect { x, y, w, h }
+}
+
+/// `rect` in whole units. Each edge is rounded, not the size, so that two
+/// windows that touch still touch.
+#[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
+fn whole(rect: Rect) -> [i32; 4] {
+    let at = |v: f64| v.round() as i32;
+    let (left, top) = (at(rect.x), at(rect.y));
+    [left, top, at(rect.x + rect.w) - left, at(rect.y + rect.h) - top]
+}
+
+impl Desk {
+    /// A desk with no screen yet. Windows that open before the first one
+    /// comes go to it. `gap` is the space between windows.
+    #[must_use]
+    pub fn new(gap: f64) -> Self {
+        let nowhere = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1280.0,
+            h: 800.0,
+        };
+        Self {
+            layout: Layout::new(Strip::new(nowhere, gap)),
+            screens: Vec::new(),
+            windows: BTreeMap::new(),
+            kept: BTreeMap::new(),
+            still: false,
+            names: Vec::new(),
+            last: 0,
+            gap,
+        }
+    }
+
+    /// These are the screens now. Windows of one that left go to another
+    /// and return with it. With no screen left, every window waits.
+    ///
+    /// # Errors
+    ///
+    /// Two screens with one name, more than the layout takes, or no room
+    /// left for windows on one; nothing changes then.
+    pub fn set_screens(&mut self, mut screens: Vec<Screen>) -> Result<(), String> {
+        screens.sort_by_key(|s| (s.area[0], s.area[1]));
+        if !screens.is_empty() {
+            let mut names = self.names.clone();
+            let mut displays = Vec::new();
+            for screen in &screens {
+                let strip = Strip::checked(rect(screen.free), self.gap)?;
+                displays.push((key(&mut names, &screen.name), strip));
+            }
+            self.layout.rearrange(displays)?;
+            self.names = names;
+        }
+        self.screens = screens;
+        Ok(())
+    }
+
+    /// The screens, left to right.
+    #[must_use]
+    pub fn screens(&self) -> &[Screen] {
+        &self.screens
+    }
+
+    /// Which screen holds this point, else the first.
+    #[must_use]
+    pub fn screen_at(&self, x: i32, y: i32) -> usize {
+        let holds = |s: &Screen| {
+            let [left, top, w, h] = s.area;
+            (left..left + w).contains(&x) && (top..top + h).contains(&y)
+        };
+        self.screens.iter().position(holds).unwrap_or(0)
+    }
+
+    /// A window opened on screen `at`: its number.
+    ///
+    /// # Errors
+    ///
+    /// When there is no such screen.
+    pub fn open(&mut self, told: Told, at: usize) -> Result<u32, String> {
+        let id = self.last + 1;
+        self.layout.open(WindowId(id), at)?;
+        Ok(self.added(told))
+    }
+
+    /// A window opened that floats: the dialog of `parent`, or a window
+    /// of one fixed size.
+    ///
+    /// # Errors
+    ///
+    /// When there is no such screen, and no such parent.
+    pub fn open_floating(
+        &mut self,
+        told: Told,
+        parent: Option<u32>,
+        size: (i32, i32),
+        at: usize,
+    ) -> Result<u32, String> {
+        let id = self.last + 1;
+        let size = (f64::from(size.0), f64::from(size.1));
+        self.layout.float(WindowId(id), parent.map(WindowId), size, at)?;
+        self.added(told);
+        self.join(id, parent.unwrap_or(id));
+        Ok(id)
+    }
+
+    fn added(&mut self, told: Told) -> u32 {
+        self.last += 1;
+        self.windows.insert(self.last, told);
+        self.keep(self.last);
+        self.last
+    }
+
+    /// A window closed.
+    pub fn close(&mut self, id: u32) {
+        self.layout.close(WindowId(id));
+        self.windows.remove(&id);
+        self.forget(id);
+    }
+
+    /// A window says something new of itself.
+    pub fn tell(&mut self, id: u32, told: Told) {
+        if let Some(old) = self.windows.get_mut(&id) {
+            *old = told;
+        }
+    }
+
+    /// A window was clicked, or a dock asks for it: it has the focus. One
+    /// put away comes back.
+    pub fn focus(&mut self, id: u32) {
+        self.layout.focus(WindowId(id));
+    }
+
+    /// The window that has the focus.
+    #[must_use]
+    pub fn focused(&self) -> Option<u32> {
+        self.layout.focused().map(|w| w.0)
+    }
+
+    /// The window leaves the screen and waits in the dock; its program goes
+    /// on.
+    pub fn put_away(&mut self, id: u32) {
+        self.layout.put_away(WindowId(id));
+    }
+
+    /// The windows that wait in the dock, the first one first.
+    #[must_use]
+    pub fn away(&self) -> Vec<u32> {
+        self.layout.away().map(|w| w.0).collect()
+    }
+
+    /// Run a command of the layout by its name, as a key binding does.
+    ///
+    /// # Errors
+    ///
+    /// No such command, or wrong words for it.
+    pub fn command(&mut self, words: &[&str]) -> Result<(), String> {
+        actions::command(&mut self.layout, words)
+    }
+
+    /// Every window that is on a screen, with its left, top, width and
+    /// height. The others are to be hidden.
+    #[must_use]
+    pub fn shown(&self) -> Vec<(u32, [i32; 4])> {
+        let mut all = Vec::new();
+        if !self.screens.is_empty() {
+            self.layout.each_shown(|w, r| all.push((w.0, whole(r))));
+        }
+        all
+    }
+
+    /// The name of the screen with this key.
+    pub(crate) fn screen_name(&self, key: u64) -> Option<&str> {
+        let at = usize::try_from(key).ok().and_then(|k| k.checked_sub(1));
+        at.and_then(|at| self.names.get(at)).map(String::as_str)
+    }
+
+    /// The key of the screen with this name.
+    pub(crate) fn screen_key(&self, name: &str) -> Option<u64> {
+        let at = self.names.iter().position(|n| n == name)?;
+        Some(at as u64 + 1)
+    }
+}
+
+/// The key of the screen `name`, noted in `names` if it is new.
+fn key(names: &mut Vec<String>, name: &str) -> u64 {
+    let known = names.iter().position(|n| n == name);
+    let at = known.unwrap_or_else(|| {
+        names.push(name.to_owned());
+        names.len() - 1
+    });
+    at as u64 + 1
+}
+
+#[cfg(test)]
+#[path = "desk_tests.rs"]
+pub(crate) mod tests;
