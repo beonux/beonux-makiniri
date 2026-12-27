@@ -10,7 +10,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "night/*"]
   pull_request:
     branches: [main]
   schedule:
@@ -101,8 +101,11 @@ jobs:
       - run: cargo build --locked
       - name: The lock, the rings, the night light and two screens, on virtual ones
         run: |
-          sudo apt-get install -y "linux-modules-extra-$(uname -r)"
-          sudo modprobe vkms
+          # Older kernels keep it in a package of its own.
+          sudo modprobe vkms || {
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+            sudo modprobe vkms
+          }
           sudo python3 tests/lock_test.py target/debug/makiniri
           sudo python3 tests/ring_test.py target/debug/makiniri
           sudo python3 tests/night_test.py target/debug/makiniri
