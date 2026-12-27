@@ -247,12 +247,15 @@ impl Wm {
             })
         };
         let window = || {
-            self.desk.shown().into_iter().rev().find_map(|(id, [x, y, _, _])| {
-                let window = self.windows.get(&id)?;
-                let place = Point::from((x, y)) - window.geometry().loc;
-                let (surface, p) = window.surface_under(at - place.to_f64(), WindowSurfaceType::ALL)?;
-                Some((surface, (p + place).to_f64()))
-            })
+            self.windows_on(&output)
+                .into_iter()
+                .rev()
+                .find_map(|(id, [x, y, _, _])| {
+                    let window = self.windows.get(&id)?;
+                    let place = Point::from((x, y)) - window.geometry().loc;
+                    let (surface, p) = window.surface_under(at - place.to_f64(), WindowSurfaceType::ALL)?;
+                    Some((surface, (p + place).to_f64()))
+                })
         };
         bar(Layer::Overlay)
             .or_else(|| bar(Layer::Top))

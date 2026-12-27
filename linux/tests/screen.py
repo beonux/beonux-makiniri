@@ -22,28 +22,31 @@ def ask(card, number, data):
     return data
 
 
-def shown(card):
-    """The number of the picture that the first lit screen shows."""
+def lit(card, which=0):
+    """A lit screen, the first or the one asked for, and the number of its picture."""
     count = struct.unpack_from("<I", ask(card, 0xA0, bytearray(64)), 36)[0]
     screens = (ctypes.c_uint32 * max(1, count))()
     data = bytearray(64)
     struct.pack_into("<Q", data, 8, ctypes.addressof(screens))
     struct.pack_into("<I", data, 36, count)
     ask(card, 0xA0, data)
+    seen = []
     for screen in screens:
         data = bytearray(104)
         struct.pack_into("<I", data, 12, screen)
         picture = struct.unpack_from("<I", ask(card, 0xA1, data), 16)[0]
         if picture:
-            return picture
-    sys.exit("no screen is lit")
+            seen.append((screen, picture))
+    if len(seen) > which:
+        return seen[which]
+    raise LookupError("no screen is lit")
 
 
-def grab(path):
+def grab(path, which=0):
     """Width, height and the pixels of the picture, row by row, as RGB."""
     card = os.open(path, os.O_RDWR)
     data = bytearray(104)
-    struct.pack_into("<I", data, 0, shown(card))
+    struct.pack_into("<I", data, 0, lit(card, which)[1])
     ask(card, 0xCE, data)
     width, height = struct.unpack_from("<II", data, 4)
     handle, pitch, start = (
@@ -64,6 +67,20 @@ def grab(path):
     os.close(file)
     os.close(card)
     return width, height, bytes(rows)
+
+
+def light(path):
+    """How much red, green and blue the first lit screen lets out, step by step."""
+    card = os.open(path, os.O_RDWR)
+    number, data = lit(card)[0], bytearray(104)
+    struct.pack_into("<I", data, 12, number)
+    steps = struct.unpack_from("<I", ask(card, 0xA1, data), 28)[0]
+    ramps = (ctypes.c_uint16 * (steps * 3))()
+    first, length = ctypes.addressof(ramps), steps * 2
+    places = (first, first + length, first + 2 * length)
+    ask(card, 0xA4, bytearray(struct.pack("<IIQQQ", number, steps, *places)))
+    os.close(card)
+    return bytes(ramps)
 
 
 if __name__ == "__main__":

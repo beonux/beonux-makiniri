@@ -15,6 +15,8 @@ pub struct Output {
     pub make: String,
     /// What it is called.
     pub model: String,
+    /// Its serial number, when it says one.
+    pub serial: Option<String>,
     /// Width and height in pixels, and pictures per 1000 seconds.
     pub mode: (i32, i32, i32),
     /// Its place and size in points: x, y, width, height.
@@ -189,7 +191,7 @@ fn output(o: &Output) -> Value {
         ("name", o.name.as_str().into()),
         ("make", o.make.as_str().into()),
         ("model", o.model.as_str().into()),
-        ("serial", Value::Null),
+        ("serial", o.serial.as_deref().into()),
         ("physical_size", Value::Null),
         ("modes", Value::List(vec![mode])),
         ("current_mode", 0.into()),

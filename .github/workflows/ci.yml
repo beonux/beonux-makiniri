@@ -99,12 +99,14 @@ jobs:
       - run: cargo test --locked
       - run: cargo deny check
       - run: cargo build --locked
-      - name: The lock holds and the rings tell, on a virtual screen
+      - name: The lock, the rings, the night light and two screens, on virtual ones
         run: |
           sudo apt-get install -y "linux-modules-extra-$(uname -r)"
           sudo modprobe vkms
           sudo python3 tests/lock_test.py target/debug/makiniri
           sudo python3 tests/ring_test.py target/debug/makiniri
+          sudo python3 tests/night_test.py target/debug/makiniri
+          sudo python3 tests/screens_test.py target/debug/makiniri
 
   standards:
     name: Standards are the latest release

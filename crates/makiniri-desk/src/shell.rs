@@ -229,6 +229,7 @@ fn output(s: &crate::Screen) -> Output {
         name: s.name.clone(),
         make: s.make.clone(),
         model: s.model.clone(),
+        serial: s.serial.clone(),
         mode: s.mode,
         area: s.area,
         scale: s.scale,

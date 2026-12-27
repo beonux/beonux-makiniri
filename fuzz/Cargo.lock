@@ -70,15 +70,35 @@ dependencies = [
 ]
 
 [[package]]
-name = "makiniri-fuzz"
+name = "makiniri-desk"
 version = "0.0.1"
 dependencies = [
- "libfuzzer-sys",
+ "makiniri-ipc",
  "makiniri-layout",
 ]
 
 [[package]]
+name = "makiniri-fuzz"
+version = "0.0.1"
+dependencies = [
+ "libfuzzer-sys",
+ "makiniri-desk",
+ "makiniri-layout",
+]
+
+[[package]]
+name = "makiniri-ipc"
+version = "0.0.1"
+
+[[package]]
 name = "makiniri-layout"
+version = "0.0.1"
+dependencies = [
+ "makiniri-rules",
+]
+
+[[package]]
+name = "makiniri-rules"
 version = "0.0.1"
 
 [[package]]

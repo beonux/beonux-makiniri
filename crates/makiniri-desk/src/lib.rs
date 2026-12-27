@@ -18,6 +18,7 @@
 
 mod cluster;
 mod desk;
+pub mod edid;
 mod ring;
 mod shell;
 mod status;

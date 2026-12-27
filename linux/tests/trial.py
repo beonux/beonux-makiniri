@@ -34,9 +34,12 @@ def virtual_card():
     raise unittest.SkipTest("the vkms module is not loaded")
 
 
-def colours(card):
-    """Every colour on the screen."""
-    _, _, pixels = screen.grab(card)
+def colours(card, which=0):
+    """Every colour on the screen; none while it is off."""
+    try:
+        _, _, pixels = screen.grab(card, which)
+    except LookupError:
+        return set()
     return {pixels[at : at + 3] for at in range(0, len(pixels), 3)}
 
 

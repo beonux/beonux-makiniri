@@ -16,6 +16,8 @@ pub struct Screen {
     pub make: String,
     /// Which one.
     pub model: String,
+    /// What tells it from another of the same kind.
+    pub serial: Option<String>,
     /// Width, height and rate, in pixels and thousandths of a hertz.
     pub mode: (i32, i32, i32),
     /// Left, top, width and height among the screens.
@@ -224,6 +226,28 @@ impl Desk {
             self.layout.each_shown(|w, r| all.push((w.0, whole(r))));
         }
         all
+    }
+
+    /// The windows of screen `at`, as [`Desk::shown`] has them. A window
+    /// that is scrolled out of view may have a place on the next screen;
+    /// it is not to be seen or clicked there.
+    #[must_use]
+    pub fn shown_on(&self, at: usize) -> Vec<(u32, [i32; 4])> {
+        let mut all = Vec::new();
+        self.layout.each_placed(|screen, window, place| {
+            let place = place.filter(|_| screen == at && at < self.screens.len());
+            all.extend(place.map(|r| (window.0, whole(r))));
+        });
+        all
+    }
+
+    /// The screen a window is on, and its place; none for one not shown.
+    #[must_use]
+    pub fn place_of(&self, id: u32) -> Option<(&Screen, [i32; 4])> {
+        self.screens.iter().enumerate().find_map(|(at, screen)| {
+            let found = self.shown_on(at).into_iter().find(|(other, _)| *other == id)?;
+            Some((screen, found.1))
+        })
     }
 
     /// The name of the screen with this key.

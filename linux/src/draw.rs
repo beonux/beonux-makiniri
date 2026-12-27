@@ -144,7 +144,7 @@ impl Wm {
             pieces.extend(bars(renderer, output, layer, scale));
         }
         let corner = output.current_location();
-        for (id, [x, y, _, _]) in self.desk.shown().into_iter().rev() {
+        for (id, [x, y, _, _]) in self.windows_on(output).into_iter().rev() {
             if let Some(window) = self.windows.get(&id) {
                 let at = Point::<i32, Logical>::from((x, y)) - corner - window.geometry().loc;
                 pieces.extend(window.render_elements(renderer, at.to_physical_precise_round(scale), scale, 1.0));
@@ -206,7 +206,7 @@ impl Wm {
         for layer in layer_map_for_output(output).layers() {
             layer.send_frame(output, time, None, on);
         }
-        for (id, _) in self.desk.shown() {
+        for (id, _) in self.windows_on(output) {
             if let Some(window) = self.windows.get(&id) {
                 window.send_frame(output, time, None, on);
             }

@@ -19,6 +19,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+makiniri-desk = { path = "../crates/makiniri-desk" }
 makiniri-layout = { path = "../crates/makiniri-layout" }
 
 # Optimised, with debug assertions and overflow checks still on.
@@ -36,5 +37,11 @@ doc = false
 [[bin]]
 name = "config_kdl"
 path = "fuzz_targets/config_kdl.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "screen_edid"
+path = "fuzz_targets/screen_edid.rs"
 test = false
 doc = false

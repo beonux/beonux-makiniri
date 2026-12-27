@@ -173,20 +173,13 @@ impl Wm {
         let Ok(root) = find_popup_root_surface(&kind) else {
             return;
         };
-        let bar = self.bar_area(&root);
-        let window = || {
-            let id = self.window_of(&root)?;
-            self.desk
-                .shown()
-                .into_iter()
-                .find(|(w, _)| *w == id)
-                .map(|(_, area)| area)
+        let bar = || {
+            let area = self.bar_area(&root)?;
+            let screens = self.desk.screens();
+            Some((screens.get(self.desk.screen_at(area[0], area[1]))?, area))
         };
-        let Some([x, y, _, _]) = bar.or_else(window) else {
-            return;
-        };
-        let screens = self.desk.screens();
-        let Some(screen) = screens.get(self.desk.screen_at(x, y)) else {
+        let window = || self.desk.place_of(self.window_of(&root)?);
+        let Some((screen, [x, y, _, _])) = bar().or_else(window) else {
             return;
         };
         let [left, above, w, h] = screen.area;

@@ -37,6 +37,16 @@ All notable changes are recorded here, in the form of
   another one's program opens joins it, and the group can be parked,
   brought back or finished as one. The bar that shows the actions is
   missing, and no program reports its work yet.
+- The night light works: the shell can set how much red, green and blue a
+  screen shows (`wlr-gamma-control`). One program at a time, none from a
+  sandbox, and the screen has its own colours again when that program ends.
+  Each step of a fade makes the window manager wait for the screen, up to
+  one picture, so motion is less smooth for the 2.5 seconds of a fade.
+- With two screens, a window scrolled out of view on one no longer shows,
+  or takes clicks, on the other; and a screen that is unplugged returns to
+  its place, not to the far right.
+- Screens say their maker, model and serial number, read from the screen
+  itself by a small reader with a fuzz target.
 - `makiniri-ipc`, a crate that answers the messages the Beonux shell sends
   to its window manager, with limits on what a program may send or leave
   unread. Nothing uses it yet.

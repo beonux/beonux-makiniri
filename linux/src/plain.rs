@@ -45,6 +45,27 @@ pub fn on_screen(screens: &[[i32; 4]], x: f64, y: f64) -> (f64, f64) {
     near.min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or((x, y))
 }
 
+/// How much of red, green and blue a screen shows, from dark to bright.
+pub type Ramps = [Vec<u16>; 3];
+
+/// A screen's own colours, in `steps` steps.
+pub fn own_colours(steps: u32) -> Ramps {
+    let last = steps.saturating_sub(1).max(1);
+    let level = |at| u16::try_from(u64::from(at) * 65535 / u64::from(last)).unwrap_or(u16::MAX);
+    let ramp: Vec<u16> = (0..steps).map(level).collect();
+    [ramp.clone(), ramp.clone(), ramp]
+}
+
+/// Three ramps of the same length, one after the other.
+pub fn ramps(bytes: &[u8]) -> Option<Ramps> {
+    if bytes.is_empty() || !bytes.len().is_multiple_of(6) {
+        return None;
+    }
+    let ramp = |part: &[u8]| part.chunks_exact(2).map(|b| u16::from_ne_bytes([b[0], b[1]])).collect();
+    let mut parts = bytes.chunks_exact(bytes.len() / 3).map(ramp);
+    Some([parts.next()?, parts.next()?, parts.next()?])
+}
+
 /// Side of the pointer's picture, in pixels at a scale of 1.
 pub const ARROW: i32 = 24;
 
@@ -119,6 +140,20 @@ mod tests {
         assert_eq!(on_screen(&two, -5.0, 200.0), (0.0, 99.0));
         assert_eq!(on_screen(&two, 140.0, 60.0), (140.0, 49.0));
         assert_eq!(on_screen(&[], 7.0, 8.0), (7.0, 8.0));
+    }
+
+    #[test]
+    fn a_table_is_three_ramps() {
+        assert_eq!(
+            own_colours(3),
+            [vec![0, 32767, 65535], vec![0, 32767, 65535], vec![0, 32767, 65535]]
+        );
+        assert_eq!(own_colours(0), [vec![], vec![], vec![]]);
+        assert_eq!(own_colours(1), [vec![0], vec![0], vec![0]]);
+        let bytes: Vec<u8> = (1..=6_u16).flat_map(u16::to_ne_bytes).collect();
+        assert_eq!(ramps(&bytes), Some([vec![1, 2], vec![3, 4], vec![5, 6]]));
+        assert_eq!(ramps(&bytes[..11]), None);
+        assert_eq!(ramps(&[]), None);
     }
 
     #[test]

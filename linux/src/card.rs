@@ -3,8 +3,15 @@
 
 //! The graphics card and the screens on it.
 
-use crate::{plain, wm::Wm};
-use makiniri_desk::Screen;
+use crate::{
+    night::{self, Light},
+    plain,
+    wm::Wm,
+};
+use makiniri_desk::{
+    Screen,
+    edid::{self, About},
+};
 use smithay::{
     backend::{
         allocator::{
@@ -25,7 +32,7 @@ use smithay::{
     desktop::layer_map_for_output,
     output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
     reexports::{
-        drm::control::{Device, Mode as DrmMode, ModeTypeFlags, connector, crtc},
+        drm::control::{Device, Mode as DrmMode, ModeTypeFlags, connector, crtc, property},
         rustix::fs::OFlags,
         wayland_server::backend::GlobalId,
     },
@@ -40,7 +47,7 @@ type Manager = DrmOutputManager<Allocator, Exporter, bool, DrmDeviceFd>;
 
 /// The card that draws and shows.
 pub struct Card {
-    manager: Manager,
+    pub manager: Manager,
     pub renderer: GlesRenderer,
     /// Its screens, left to right.
     pub heads: Vec<Head>,
@@ -52,6 +59,15 @@ impl Card {
     /// Whether a person can see one of its screens.
     pub fn lit(&self) -> bool {
         self.active && self.heads.iter().any(|h| h.now != Now::Off)
+    }
+
+    /// Give every screen its colours; another session may have changed them.
+    fn colour(&self) {
+        for head in &self.heads {
+            if let Err(why) = night::apply(self.manager.device(), head) {
+                eprintln!("makiniri: the colours of {}: {why}", head.output.name());
+            }
+        }
     }
 }
 
@@ -78,6 +94,8 @@ pub struct Head {
     pub stale: bool,
     /// It shows a picture without the desktop.
     pub covered: bool,
+    /// The night light, while a program sets one.
+    pub light: Option<Light>,
     pub now: Now,
 }
 
@@ -132,10 +150,12 @@ impl Wm {
     pub fn find_screens(&mut self) {
         let Some(mut card) = self.card.take() else { return };
         let found = connected(card.manager.device());
+        let order: Vec<_> = found.iter().map(|(info, _)| info.handle()).collect();
         let stays = |h: &Head| found.iter().any(|(info, _)| info.handle() == h.connector);
         let (kept, gone) = std::mem::take(&mut card.heads).into_iter().partition(stays);
         card.heads = kept;
         for head in gone {
+            head.light.iter().for_each(Light::end);
             for layer in layer_map_for_output(&head.output).layers() {
                 layer.layer_surface().send_close();
             }
@@ -144,11 +164,17 @@ impl Wm {
         for (info, crtc) in found {
             if card.heads.iter().all(|h| h.connector != info.handle()) {
                 match self.light(&mut card, &info, crtc) {
-                    Ok(head) => card.heads.push(head),
+                    Ok(head) => {
+                        card.heads.push(head);
+                        // What ran before may have left its night light.
+                        card.colour();
+                    }
                     Err(why) => eprintln!("makiniri: {} does not start: {why}", name(&info)),
                 }
             }
         }
+        // In the order of the card, so that a screen returns to its place.
+        card.heads.sort_by_key(|h| order.iter().position(|c| *c == h.connector));
         let mut left = 0;
         for head in &card.heads {
             head.output
@@ -165,14 +191,16 @@ impl Wm {
         let mode = info.modes()[plain::best_mode(&modes).ok_or("it has no mode")?];
         let (across, down) = info.size().unwrap_or_default();
         let millimetres = (across.cast_signed(), down.cast_signed());
+        let about = about(card.manager.device(), info).unwrap_or_default();
+        let said = |text: Option<String>| text.unwrap_or_else(|| UNKNOWN.into());
         let output = Output::new(
             name(info),
             PhysicalProperties {
                 size: millimetres.into(),
                 subpixel: Subpixel::Unknown,
-                make: "Unknown".into(),
-                model: "Unknown".into(),
-                serial_number: "Unknown".into(),
+                make: said(about.make),
+                model: said(about.model),
+                serial_number: said(about.serial),
             },
         );
         let (w, h, refresh, _) = plain_mode(&mode);
@@ -206,6 +234,7 @@ impl Wm {
             drm,
             stale: true,
             covered: false,
+            light: None,
             now: Now::Ready,
         })
     }
@@ -223,6 +252,7 @@ impl Wm {
                 name: output.name(),
                 make: about.make,
                 model: about.model,
+                serial: Some(about.serial_number).filter(|s| s != UNKNOWN),
                 mode,
                 area: [at.x, at.y, size.w, size.h],
                 free: [at.x + free.loc.x, at.y + free.loc.y, free.size.w, free.size.h],
@@ -272,6 +302,7 @@ impl Wm {
                 eprintln!("makiniri: the screens do not return: {why}");
             }
             card.active = true;
+            card.colour();
             for head in &mut card.heads {
                 if head.now == Now::Waits {
                     head.now = Now::Ready;
@@ -307,6 +338,20 @@ fn renderer(gbm: &GbmDevice<DrmDeviceFd>) -> Result<GlesRenderer, Box<dyn Error>
     let context = EGLContext::new(&display)?;
     // SAFETY: the context is new and is used by no other thread.
     Ok(unsafe { GlesRenderer::new(context)? })
+}
+
+/// For a screen that does not say.
+const UNKNOWN: &str = "Unknown";
+
+/// What a screen says of itself.
+fn about(device: &DrmDevice, info: &connector::Info) -> Option<About> {
+    let all = device.get_properties(info.handle()).ok()?;
+    let is_edid = |p: &property::Handle| {
+        let info = device.get_property(*p);
+        info.is_ok_and(|info| info.name().to_bytes() == b"EDID")
+    };
+    let (_, blob) = all.iter().find(|(p, _)| is_edid(p))?;
+    edid::read(&device.get_property_blob(*blob).ok()?)
 }
 
 /// Such as `eDP-1`.

@@ -30,6 +30,13 @@ impl Wm {
             .collect()
     }
 
+    /// The windows of this screen, and where each is.
+    pub fn windows_on(&self, output: &Output) -> Vec<(u32, [i32; 4])> {
+        let name = output.name();
+        let at = self.desk.screens().iter().position(|s| s.name == name);
+        at.map(|at| self.desk.shown_on(at)).unwrap_or_default()
+    }
+
     /// Where the bar `surface` is: left, top, width and height.
     pub fn bar_area(&self, surface: &WlSurface) -> Option<[i32; 4]> {
         self.outputs().iter().find_map(|output| {

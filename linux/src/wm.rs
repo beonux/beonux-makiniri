@@ -106,7 +106,7 @@ impl ClientData for Program {
 
 /// Whether a program may draw over others, lock the screen and read the
 /// clipboard unasked: not from a sandbox.
-fn trusted(client: &Client) -> bool {
+pub fn trusted(client: &Client) -> bool {
     client.get_data::<Program>().is_some_and(|p| !p.sandboxed)
 }
 
@@ -151,6 +151,7 @@ impl Wm {
         FractionalScaleManagerState::new::<Self>(d);
         CursorShapeManagerState::new::<Self>(d);
         SinglePixelBufferState::new::<Self>(d);
+        crate::night::offer(d);
         SecurityContextState::new::<Self, _>(d, trusted);
         let primary = PrimarySelectionState::new::<Self>(d);
         Protocols {

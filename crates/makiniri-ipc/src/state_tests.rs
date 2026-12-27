@@ -10,6 +10,7 @@ fn state() -> State {
         name: "eDP-1".into(),
         make: "Beonux".into(),
         model: "Test".into(),
+        serial: Some("7".into()),
         mode: (2560, 1600, 60_000),
         area: [0, 0, 1280, 800],
         scale: 2.0,
