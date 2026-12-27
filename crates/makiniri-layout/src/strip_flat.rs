@@ -6,7 +6,7 @@
 //! costs a few allocations however many windows there are, where cloning
 //! a strip costs two per column; reading it back is rare.
 
-use super::{Column, Rect, Strip, Width, WindowId};
+use super::{Column, Loose, Rect, Strip, Width, WindowId};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct StripHead {
@@ -16,6 +16,8 @@ struct StripHead {
     view_x: f64,
     home: Option<u64>,
     columns: usize,
+    loose: usize,
+    on_loose: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,6 +35,7 @@ pub struct Flat {
     strips: Vec<StripHead>,
     columns: Vec<ColumnHead>,
     rows: Vec<(WindowId, f64)>,
+    loose: Vec<Loose>,
 }
 
 impl Flat {
@@ -41,6 +44,7 @@ impl Flat {
         self.strips.clear();
         self.columns.clear();
         self.rows.clear();
+        self.loose.clear();
     }
 
     /// Write `strip` after the ones already pushed.
@@ -52,7 +56,10 @@ impl Flat {
             view_x: strip.view_x,
             home: strip.home,
             columns: strip.columns.len(),
+            loose: strip.loose.len(),
+            on_loose: strip.on_loose,
         });
+        self.loose.extend(&strip.loose);
         for column in &strip.columns {
             self.columns.push(ColumnHead {
                 active: column.active,
@@ -71,6 +78,7 @@ impl Flat {
     pub fn strips(&self) -> Vec<Strip> {
         let mut columns = self.columns.iter();
         let mut rows = self.rows.iter();
+        let mut loose = self.loose.iter().copied();
         self.strips
             .iter()
             .map(|head| Strip {
@@ -82,6 +90,10 @@ impl Flat {
                 // The layout gives back its centring (`Layout::restore`).
                 centre: super::Centre::default(),
                 shown: head.focus,
+                loose: loose.by_ref().take(head.loose).collect(),
+                on_loose: head.on_loose,
+                // Undo gives new numbers: a step back is a new arrangement.
+                number: super::number::fresh(),
                 columns: columns
                     .by_ref()
                     .take(head.columns)

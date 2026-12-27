@@ -85,8 +85,9 @@ impl Layout {
             }
             Target::Named(at) => at,
         };
-        if let Some(column) = self.current_mut().take_focused() {
-            self.displays[0].workspaces[at].put(column);
+        if !self.current().is_empty() {
+            let (area, group) = (self.current().viewport(), self.current_mut().take_focus());
+            self.displays[0].workspaces[at].put_group(group, area);
             self.focus = 0;
             self.displays[0].show(at);
         }

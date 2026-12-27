@@ -11,7 +11,7 @@
 //! keeps its display by key.
 
 use super::{Display, Layout, MAX_DISPLAYS};
-use crate::Strip;
+use crate::{Rect, Strip};
 
 impl Layout {
     /// Take `displays`, left to right, each a key and an empty strip
@@ -51,6 +51,25 @@ impl Layout {
         if let Some(window) = focused {
             self.focus(window);
         }
+        Ok(())
+    }
+
+    /// The free space of the display `key` changed, as when a bar comes,
+    /// goes or grows: its workspaces fill the new area, and its windows
+    /// stay where they are among each other.
+    ///
+    /// # Errors
+    ///
+    /// No display with that key, or an area no strip can fill; the layout
+    /// is then unchanged.
+    pub fn set_area(&mut self, key: u64, area: Rect, gap: f64) -> Result<(), String> {
+        Strip::checked(area, gap)?;
+        let display = self
+            .displays
+            .iter_mut()
+            .find(|d| d.key == key)
+            .ok_or("no such display")?;
+        display.workspaces.iter_mut().for_each(|w| w.reframe(area, gap));
         Ok(())
     }
 

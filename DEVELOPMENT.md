@@ -19,7 +19,9 @@
 
 ```text
 Cargo.toml, crates/xtask   the gate (cargo xtask ci)
+crates/makiniri-ipc            the messages between the window manager and its shell
 crates/makiniri-layout         the layout model; makiniri-strip, its line protocol
+crates/makiniri-rules          rules in whole numbers, written to be proven
 fuzz/                      fuzz targets, seeds and dictionaries
 .clusterfuzzlite/          ClusterFuzzLite's build
 app/Package.swift          the macOS host and fixtures (no dependencies)

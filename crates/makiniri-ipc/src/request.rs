@@ -1,0 +1,178 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What a program can ask.
+
+use crate::json::{Value, parse};
+
+/// One request, a line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Request {
+    /// The version of the window manager.
+    Version,
+    /// Every output.
+    Outputs,
+    /// Every workspace.
+    Workspaces,
+    /// Every window.
+    Windows,
+    /// The window with the focus.
+    FocusedWindow,
+    /// The output with the focus.
+    FocusedOutput,
+    /// All there is now, then every change.
+    EventStream,
+    /// Do something.
+    Act(Action),
+}
+
+/// Which workspace is meant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Which {
+    /// By its number for good.
+    Id(u64),
+    /// By its place on the focused output, from 1.
+    Index(u64),
+    /// By its name.
+    Name(String),
+}
+
+/// What the shell and `niri msg action` ask for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// End the session.
+    Quit,
+    /// Turn every screen on, or off.
+    Screens(bool),
+    /// Focus a window.
+    FocusWindow(u64),
+    /// Close a window, or the one with the focus.
+    CloseWindow(Option<u64>),
+    /// Focus the column on the left, or on the right.
+    FocusColumn {
+        /// On the left.
+        left: bool,
+    },
+    /// Show a workspace.
+    FocusWorkspace(Which),
+    /// Focus an output, by name.
+    FocusMonitor(String),
+    /// Move a workspace, or the one shown, to a place from 1.
+    MoveWorkspace {
+        /// Where to.
+        index: u64,
+        /// Which one.
+        which: Option<Which>,
+    },
+    /// Name a workspace, or the one shown; no name takes it away.
+    NameWorkspace {
+        /// The name.
+        name: Option<String>,
+        /// Which one.
+        which: Option<Which>,
+    },
+}
+
+impl Request {
+    /// Read a request from a line.
+    ///
+    /// # Errors
+    ///
+    /// Why it is none, for the program that sent it.
+    pub fn parse(line: &str) -> Result<Self, String> {
+        let value = parse(line).map_err(|e| format!("not JSON: {e}"))?;
+        if let Some(action) = value.get("Action") {
+            return Action::read(action).map(Self::Act);
+        }
+        match value.text() {
+            Some("Version") => Ok(Self::Version),
+            Some("Outputs") => Ok(Self::Outputs),
+            Some("Workspaces") => Ok(Self::Workspaces),
+            Some("Windows") => Ok(Self::Windows),
+            Some("FocusedWindow") => Ok(Self::FocusedWindow),
+            Some("FocusedOutput") => Ok(Self::FocusedOutput),
+            Some("EventStream") => Ok(Self::EventStream),
+            Some(name) => Err(format!("unknown request: {name}")),
+            None => Err("unknown request".into()),
+        }
+    }
+}
+
+impl Action {
+    /// An action is an object with one member: its name, and its words.
+    fn read(value: &Value) -> Result<Self, String> {
+        let Value::Map(members) = value else {
+            return Err("an action is an object with one name".into());
+        };
+        let [(name, words)] = members.as_slice() else {
+            return Err("an action is an object with one name".into());
+        };
+        Self::plain(name)
+            .or_else(|| Self::with_words(name, words))
+            .ok_or_else(|| format!("unknown action, or wrong words for it: {name}"))
+    }
+
+    fn plain(name: &str) -> Option<Self> {
+        match name {
+            // The shell asks before it sends this one.
+            "Quit" => Some(Self::Quit),
+            "PowerOnMonitors" => Some(Self::Screens(true)),
+            "PowerOffMonitors" => Some(Self::Screens(false)),
+            "FocusColumnLeft" => Some(Self::FocusColumn { left: true }),
+            "FocusColumnRight" => Some(Self::FocusColumn { left: false }),
+            _ => None,
+        }
+    }
+
+    fn with_words(name: &str, words: &Value) -> Option<Self> {
+        let id = words.get("id").and_then(Value::count);
+        let named = |member| words.get(member).and_then(Value::text).map(str::to_owned);
+        match name {
+            "FocusWindow" => id.map(Self::FocusWindow),
+            "CloseWindow" => matches!(words.get("id"), None | Some(Value::Null))
+                .then_some(Self::CloseWindow(None))
+                .or(id.map(|id| Self::CloseWindow(Some(id)))),
+            "FocusWorkspace" => Which::read(words, "reference").ok()?.map(Self::FocusWorkspace),
+            "FocusMonitor" => named("output").map(Self::FocusMonitor),
+            "MoveWorkspaceToIndex" => Some(Self::MoveWorkspace {
+                index: words.get("index").and_then(Value::count)?,
+                which: Which::read(words, "reference").ok()?,
+            }),
+            "SetWorkspaceName" => Some(Self::NameWorkspace {
+                name: Some(named("name")?),
+                which: Which::read(words, "workspace").ok()?,
+            }),
+            "UnsetWorkspaceName" => Some(Self::NameWorkspace {
+                name: None,
+                which: Which::read(words, "reference").ok()?,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// What was given is no workspace.
+struct NoWorkspace;
+
+impl Which {
+    /// The workspace in member `name`, or none when none is given. What is
+    /// given but is no workspace is an error: it must not pass for the one
+    /// shown.
+    fn read(words: &Value, name: &str) -> Result<Option<Self>, NoWorkspace> {
+        let value = match words.get(name) {
+            None | Some(Value::Null) => return Ok(None),
+            Some(value) => value,
+        };
+        let id = value.get("Id").and_then(Value::count).map(Self::Id);
+        let index = value.get("Index").and_then(Value::count).map(Self::Index);
+        let named = value.get("Name").and_then(Value::text);
+        id.or(index)
+            .or(named.map(|n| Self::Name(n.to_owned())))
+            .map(Some)
+            .ok_or(NoWorkspace)
+    }
+}
+
+#[cfg(test)]
+#[path = "request_tests.rs"]
+mod tests;

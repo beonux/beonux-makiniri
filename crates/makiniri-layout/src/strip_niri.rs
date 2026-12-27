@@ -27,12 +27,14 @@ impl Strip {
 
     /// Focus the first column.
     pub fn focus_first(&mut self) {
+        self.on_loose = false;
         self.focus = 0;
         self.reveal_focus();
     }
 
     /// Focus the last column.
     pub fn focus_last(&mut self) {
+        self.on_loose = false;
         self.focus = self.columns.len().saturating_sub(1);
         self.reveal_focus();
     }
@@ -61,7 +63,7 @@ impl Strip {
     /// from where it is; a full-width column leaves full width.
     pub fn grow_width(&mut self, delta: f64) {
         let (gap, room) = (self.gap, self.viewport.w - self.gap);
-        let Some(column) = self.columns.get_mut(self.focus) else {
+        let Some(column) = self.column_in_use() else {
             return;
         };
         let now = share_of(column.width, gap, room + gap);
@@ -73,10 +75,11 @@ impl Strip {
     /// niri's switch-preset-column-width-back: the preset before the
     /// focused column's width, round from the first to the last.
     pub fn cycle_width_back(&mut self, presets: &Presets) {
-        let Some(column) = self.columns.get_mut(self.focus) else {
+        let (gap, room) = (self.gap, self.viewport.w);
+        let Some(column) = self.column_in_use() else {
             return;
         };
-        let now = share_of(column.width, self.gap, self.viewport.w);
+        let now = share_of(column.width, gap, room);
         column.width = Width::Proportion(presets.after(now, false));
         column.extent = Extent::Own;
         self.reveal_focus();
@@ -86,7 +89,7 @@ impl Strip {
     /// the room the other columns wholly on screen leave, and they all
     /// show. The focused column is always among them (`check`).
     pub fn expand_to_available_width(&mut self) {
-        let Some((start, end)) = self.visible() else {
+        let Some((start, end)) = self.visible().filter(|_| !self.on_loose()) else {
             return;
         };
         let points = self.column_width(&self.columns[self.focus]) + self.viewport.w - (end - start);
@@ -108,7 +111,7 @@ impl Strip {
     /// niri's move-window-up and down: the focused window changes place
     /// with the one above or below it in its column, keeping its height.
     pub fn move_window(&mut self, up: bool) {
-        let Some(column) = self.columns.get_mut(self.focus) else {
+        let Some(column) = self.column_in_use() else {
             return;
         };
         let to = if up {
@@ -143,7 +146,7 @@ impl Strip {
     /// only its active window, full height, and the others wait out of
     /// sight; again, every row shows.
     pub fn toggle_tabbed(&mut self) {
-        if let Some(column) = self.columns.get_mut(self.focus) {
+        if let Some(column) = self.column_in_use() {
             column.tabbed = !column.tabbed;
         }
     }
@@ -160,7 +163,7 @@ impl Strip {
     /// next of `presets`, as a share of its column's height; the other
     /// rows share the rest. A window alone in its column changes nothing.
     pub fn cycle_height(&mut self, presets: &Presets) {
-        let Some(column) = self.columns.get(self.focus) else {
+        let Some(column) = self.columns.get(self.focus).filter(|_| !self.on_loose()) else {
             return;
         };
         let rows = column.windows.len();
@@ -178,7 +181,7 @@ impl Strip {
     /// niri's reset-window-height: every row in the focused column the
     /// same height again.
     pub fn reset_heights(&mut self) {
-        if let Some(column) = self.columns.get_mut(self.focus) {
+        if let Some(column) = self.column_in_use() {
             column.weights = vec![1.0; column.windows.len()];
         }
     }
@@ -198,7 +201,8 @@ impl Strip {
     }
 
     fn take_at_focus(&mut self) -> Option<super::Column> {
-        (!self.columns.is_empty()).then(|| self.columns.remove(self.focus))
+        self.column_in_use()?;
+        Some(self.columns.remove(self.focus))
     }
 }
 

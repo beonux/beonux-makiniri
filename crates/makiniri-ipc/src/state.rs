@@ -1,0 +1,223 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What there is to tell, and the lines that tell it.
+
+use crate::json::{Value, map};
+use crate::request::Request;
+
+/// A screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Output {
+    /// The connector: `eDP-1`.
+    pub name: String,
+    /// Who made it.
+    pub make: String,
+    /// What it is called.
+    pub model: String,
+    /// Width and height in pixels, and pictures per 1000 seconds.
+    pub mode: (i32, i32, i32),
+    /// Its place and size in points: x, y, width, height.
+    pub area: [i32; 4],
+    /// Pixels per point.
+    pub scale: f64,
+}
+
+/// A workspace.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Workspace {
+    /// Its number for good.
+    pub id: u64,
+    /// Its place on its output, from 1.
+    pub index: u64,
+    /// Its name, if the person gave one.
+    pub name: Option<String>,
+    /// The output it is on.
+    pub output: String,
+    /// Whether its output shows it.
+    pub active: bool,
+    /// Whether it has the focus.
+    pub focused: bool,
+    /// The window that has the focus when it does.
+    pub window: Option<u64>,
+}
+
+/// A window.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Window {
+    /// Its number for good.
+    pub id: u64,
+    /// Its title.
+    pub title: String,
+    /// The program: `org.beonux.Settings`.
+    pub app: String,
+    /// The process, if known.
+    pub pid: Option<i32>,
+    /// The workspace it is on; none while it is put away.
+    pub workspace: Option<u64>,
+    /// Whether it has the focus.
+    pub focused: bool,
+    /// Its column and row, from 1; none when it floats or is put away.
+    pub place: Option<(u64, u64)>,
+    /// Its width and height in points.
+    pub size: (i32, i32),
+}
+
+/// All there is to tell.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct State {
+    /// The screens.
+    pub outputs: Vec<Output>,
+    /// The workspaces, output by output, top to bottom.
+    pub workspaces: Vec<Workspace>,
+    /// The windows.
+    pub windows: Vec<Window>,
+}
+
+/// The answer to an action that was taken on.
+#[must_use]
+pub fn handled() -> String {
+    ok("Handled".into())
+}
+
+/// The answer to a request that cannot be met.
+#[must_use]
+pub fn failed(why: &str) -> String {
+    map([("Err", why.into())]).to_string()
+}
+
+fn ok(value: Value) -> String {
+    map([("Ok", value)]).to_string()
+}
+
+impl State {
+    /// The answer to `request`. An action is the caller's to do; its
+    /// answer and that of an event stream only say that it was heard.
+    #[must_use]
+    pub fn answer(&self, request: &Request, version: &str) -> String {
+        let (name, value) = match request {
+            Request::Act(_) | Request::EventStream => return handled(),
+            Request::Version => ("Version", version.into()),
+            Request::Outputs => ("Outputs", self.outputs()),
+            Request::Workspaces => ("Workspaces", self.workspaces()),
+            Request::Windows => ("Windows", self.windows()),
+            Request::FocusedWindow => ("FocusedWindow", self.focused_window().map(window).into()),
+            Request::FocusedOutput => ("FocusedOutput", self.focused_output().map(output).into()),
+        };
+        ok(map([(name, value)]))
+    }
+
+    /// The events that tell a listener what changed since `before`, a line
+    /// each; from an empty state, the first ones a stream starts with.
+    /// The workspaces come before the windows on them.
+    #[must_use]
+    pub fn events(&self, before: Option<&Self>) -> Vec<String> {
+        let mut lines = Vec::new();
+        if before.is_none_or(|b| b.workspaces != self.workspaces) {
+            let list = map([("workspaces", self.workspaces())]);
+            lines.push(map([("WorkspacesChanged", list)]).to_string());
+        }
+        if before.is_none_or(|b| b.windows != self.windows) {
+            let list = map([("windows", self.windows())]);
+            lines.push(map([("WindowsChanged", list)]).to_string());
+        }
+        lines
+    }
+
+    fn focused_window(&self) -> Option<&Window> {
+        self.windows.iter().find(|w| w.focused)
+    }
+
+    fn focused_output(&self) -> Option<&Output> {
+        let on = self.workspaces.iter().find(|w| w.focused)?;
+        self.outputs.iter().find(|o| o.name == on.output)
+    }
+
+    fn outputs(&self) -> Value {
+        Value::Map(self.outputs.iter().map(|o| (o.name.clone(), output(o))).collect())
+    }
+
+    fn workspaces(&self) -> Value {
+        Value::List(self.workspaces.iter().map(workspace).collect())
+    }
+
+    fn windows(&self) -> Value {
+        Value::List(self.windows.iter().map(window).collect())
+    }
+}
+
+fn output(o: &Output) -> Value {
+    let (width, height, rate) = o.mode;
+    let [x, y, wide, high] = o.area;
+    let mode = map([
+        ("width", width.into()),
+        ("height", height.into()),
+        ("refresh_rate", rate.into()),
+        ("is_preferred", true.into()),
+    ]);
+    let logical = map([
+        ("x", x.into()),
+        ("y", y.into()),
+        ("width", wide.into()),
+        ("height", high.into()),
+        ("scale", o.scale.into()),
+        ("transform", "Normal".into()),
+    ]);
+    map([
+        ("name", o.name.as_str().into()),
+        ("make", o.make.as_str().into()),
+        ("model", o.model.as_str().into()),
+        ("serial", Value::Null),
+        ("physical_size", Value::Null),
+        ("modes", Value::List(vec![mode])),
+        ("current_mode", 0.into()),
+        ("is_custom_mode", false.into()),
+        ("vrr_supported", false.into()),
+        ("vrr_enabled", false.into()),
+        ("logical", logical),
+    ])
+}
+
+fn workspace(w: &Workspace) -> Value {
+    map([
+        ("id", w.id.into()),
+        ("idx", w.index.into()),
+        ("name", w.name.as_deref().into()),
+        ("output", w.output.as_str().into()),
+        ("is_urgent", false.into()),
+        ("is_active", w.active.into()),
+        ("is_focused", w.focused.into()),
+        ("active_window_id", w.window.into()),
+    ])
+}
+
+fn window(w: &Window) -> Value {
+    let (wide, high) = w.size;
+    let tile = vec![f64::from(wide), f64::from(high)];
+    let layout = map([
+        (
+            "pos_in_scrolling_layout",
+            w.place.map(|(column, row)| vec![column, row]).into(),
+        ),
+        ("tile_size", tile.into()),
+        ("window_size", vec![wide, high].into()),
+        ("tile_pos_in_workspace_view", Value::Null),
+        ("window_offset_in_tile", vec![0.0, 0.0].into()),
+    ]);
+    map([
+        ("id", w.id.into()),
+        ("title", w.title.as_str().into()),
+        ("app_id", w.app.as_str().into()),
+        ("pid", w.pid.into()),
+        ("workspace_id", w.workspace.into()),
+        ("is_focused", w.focused.into()),
+        ("is_floating", (w.place.is_none() && w.workspace.is_some()).into()),
+        ("is_urgent", false.into()),
+        ("layout", layout),
+        ("focus_timestamp", Value::Null),
+    ])
+}
+
+#[cfg(test)]
+#[path = "state_tests.rs"]
+mod tests;

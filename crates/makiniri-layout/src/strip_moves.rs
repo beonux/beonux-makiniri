@@ -23,12 +23,14 @@ impl Strip {
     /// Whether `window` is in this strip.
     #[must_use]
     pub fn contains(&self, window: WindowId) -> bool {
-        self.locate(window).is_some()
+        self.locate(window).is_some() || self.floats(window)
     }
 
-    /// Every window, column by column, top to bottom.
+    /// Every window, column by column, top to bottom, then the floating
+    /// ones, bottom to top.
     pub fn ids(&self) -> impl Iterator<Item = WindowId> + '_ {
-        self.columns.iter().flat_map(|c| c.windows.iter().copied())
+        let tiled = self.columns.iter().flat_map(|c| c.windows.iter().copied());
+        tiled.chain(self.loose_ids())
     }
 
     /// Whether the focus is on the first column (`left`) or the last; an
@@ -43,38 +45,39 @@ impl Strip {
     }
 
     /// Whether this strip can hold `other`'s focused column with every row
-    /// at least a point tall; true when `other` has no column.
+    /// at least a point tall; true when `other` has no column,
+    /// or a floating window has the focus and moves instead.
     pub(crate) fn holds_focused(&self, other: &Strip) -> bool {
         other
             .columns
             .get(other.focus)
+            .filter(|_| !other.on_loose())
             .is_none_or(|c| self.row_height(c.windows.len()) >= 1.0)
     }
 
     /// Take the focused column out; the focus moves to the column that
     /// takes its place, or the one left of it at the end.
-    pub(crate) fn take_focused(&mut self) -> Option<Column> {
-        if self.columns.is_empty() {
-            return None;
-        }
-        let column = self.columns.remove(self.focus);
+    pub(super) fn take_focused(&mut self) -> Option<Column> {
+        let column = (!self.columns.is_empty()).then(|| self.columns.remove(self.focus));
         self.focus = self.focus.min(self.columns.len().saturating_sub(1));
         self.reveal_focus();
-        Some(column)
+        column
     }
 
     /// Fill `viewport`, with `gap` around columns, as on a display that
     /// changed size or took this workspace in; the focused column stays
     /// in view.
     pub(crate) fn reframe(&mut self, viewport: Rect, gap: f64) {
-        let focused = self.focused();
-        self.viewport = viewport;
+        let (focused, on_loose) = (self.focused_tile(), self.on_loose);
+        let old = std::mem::replace(&mut self.viewport, viewport);
+        self.reframe_loose(old);
         self.gap = gap;
         self.fit_rows();
         match focused {
             Some(window) => self.focus(window),
             None => self.reveal_focus(),
         }
+        self.on_loose = on_loose;
     }
 
     /// A display can be too short for a stack it already holds, and cannot
@@ -127,5 +130,13 @@ impl Strip {
         self.columns.insert(at, column);
         self.focus = at;
         self.reveal_focus();
+    }
+
+    /// The column and row holding `window`.
+    pub(super) fn locate(&self, window: WindowId) -> Option<(usize, usize)> {
+        self.columns
+            .iter()
+            .enumerate()
+            .find_map(|(at, c)| c.windows.iter().position(|w| *w == window).map(|row| (at, row)))
     }
 }

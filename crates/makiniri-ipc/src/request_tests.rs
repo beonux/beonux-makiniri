@@ -1,0 +1,107 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::{Action, Request, Which};
+
+fn act(words: &str) -> Result<Action, String> {
+    match Request::parse(&format!("{{\"Action\":{words}}}"))? {
+        Request::Act(action) => Ok(action),
+        other => Err(format!("{other:?}")),
+    }
+}
+
+#[test]
+fn every_question_of_the_shell_is_understood() {
+    for (name, request) in [
+        ("Version", Request::Version),
+        ("Outputs", Request::Outputs),
+        ("Workspaces", Request::Workspaces),
+        ("Windows", Request::Windows),
+        ("FocusedWindow", Request::FocusedWindow),
+        ("FocusedOutput", Request::FocusedOutput),
+        ("EventStream", Request::EventStream),
+    ] {
+        assert_eq!(Request::parse(&format!("\"{name}\"")), Ok(request));
+    }
+}
+
+#[test]
+fn every_action_of_the_shell_is_understood() {
+    let named = |n: &str| Some(Which::Name(n.into()));
+    for (words, action) in [
+        ("{\"Quit\":{\"skip_confirmation\":true}}", Action::Quit),
+        ("{\"PowerOnMonitors\":{}}", Action::Screens(true)),
+        ("{\"PowerOffMonitors\":{}}", Action::Screens(false)),
+        ("{\"FocusColumnLeft\":{}}", Action::FocusColumn { left: true }),
+        ("{\"FocusColumnRight\":{}}", Action::FocusColumn { left: false }),
+        ("{\"FocusWindow\":{\"id\":7}}", Action::FocusWindow(7)),
+        ("{\"CloseWindow\":{\"id\":7}}", Action::CloseWindow(Some(7))),
+        ("{\"CloseWindow\":{\"id\":null}}", Action::CloseWindow(None)),
+        ("{\"CloseWindow\":{}}", Action::CloseWindow(None)),
+        (
+            "{\"FocusWorkspace\":{\"reference\":{\"Id\":3}}}",
+            Action::FocusWorkspace(Which::Id(3)),
+        ),
+        (
+            "{\"FocusWorkspace\":{\"reference\":{\"Index\":2}}}",
+            Action::FocusWorkspace(Which::Index(2)),
+        ),
+        (
+            "{\"FocusMonitor\":{\"output\":\"DP-1\"}}",
+            Action::FocusMonitor("DP-1".into()),
+        ),
+        (
+            "{\"MoveWorkspaceToIndex\":{\"index\":1,\"reference\":{\"Name\":\"mail\"}}}",
+            Action::MoveWorkspace {
+                index: 1,
+                which: named("mail"),
+            },
+        ),
+        (
+            "{\"SetWorkspaceName\":{\"name\":\"mail\",\"workspace\":null}}",
+            Action::NameWorkspace {
+                name: Some("mail".into()),
+                which: None,
+            },
+        ),
+        (
+            "{\"UnsetWorkspaceName\":{\"reference\":{\"Name\":\"mail\"}}}",
+            Action::NameWorkspace {
+                name: None,
+                which: named("mail"),
+            },
+        ),
+    ] {
+        assert_eq!(act(words), Ok(action), "{words}");
+    }
+}
+
+#[test]
+fn a_wrong_word_never_passes_for_the_window_or_workspace_in_use() {
+    for words in [
+        "{\"CloseWindow\":{\"id\":\"7\"}}",
+        "{\"CloseWindow\":{\"id\":-7}}",
+        "{\"FocusWindow\":{}}",
+        "{\"FocusWorkspace\":{}}",
+        "{\"FocusWorkspace\":{\"reference\":{\"Id\":-1}}}",
+        "{\"FocusMonitor\":{}}",
+        "{\"MoveWorkspaceToIndex\":{\"index\":1,\"reference\":7}}",
+        "{\"MoveWorkspaceToIndex\":{}}",
+        "{\"SetWorkspaceName\":{}}",
+        "{\"SetWorkspaceName\":{\"name\":\"a\",\"workspace\":7}}",
+        "{\"UnsetWorkspaceName\":{\"reference\":7}}",
+        "{\"Spawn\":{\"command\":[\"rm\"]}}",
+        "{\"Quit\":{},\"FocusColumnLeft\":{}}",
+        "{}",
+        "\"Quit\"",
+    ] {
+        assert!(act(words).is_err(), "{words}");
+    }
+}
+
+#[test]
+fn what_is_no_request_is_said() {
+    assert_eq!(Request::parse("Windows").unwrap_err(), "not JSON: not a value");
+    assert_eq!(Request::parse("\"Dance\"").unwrap_err(), "unknown request: Dance");
+    assert_eq!(Request::parse("7").unwrap_err(), "unknown request");
+}

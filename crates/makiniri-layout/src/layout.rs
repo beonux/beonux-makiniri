@@ -13,79 +13,14 @@
 
 use crate::{Rect, Strip, WindowId};
 use aside::Aside;
+use away::Away;
 pub use centre::Options;
+use display::Display;
 pub use outline::Outline;
+pub use spaces::Space;
 
 /// The most displays a layout holds.
 pub const MAX_DISPLAYS: usize = 16;
-
-#[derive(Clone, Debug)]
-struct Display {
-    workspaces: Vec<Strip>,
-    /// The workspace shown.
-    active: usize,
-    /// The workspace shown before it, for niri's focus-workspace-previous;
-    /// none once that workspace is gone.
-    previous: Option<usize>,
-    /// The platform's name for the display, kept across display changes.
-    key: u64,
-    /// How many workspaces at the top are named (niri's named
-    /// workspaces): kept even while empty.
-    named: usize,
-}
-
-impl Display {
-    fn new(strip: Strip, key: u64) -> Self {
-        Self {
-            workspaces: vec![strip],
-            active: 0,
-            previous: None,
-            key,
-            named: 0,
-        }
-    }
-
-    fn shown(&self) -> &Strip {
-        &self.workspaces[self.active]
-    }
-
-    fn shown_mut(&mut self) -> &mut Strip {
-        &mut self.workspaces[self.active]
-    }
-
-    /// Show workspace `to`, remembering the one shown before.
-    fn show(&mut self, to: usize) {
-        if to != self.active {
-            self.previous = Some(self.active);
-            self.active = to;
-        }
-    }
-
-    /// An empty workspace last, and no other empty one but the shown one
-    /// and the named ones.
-    fn tidy(&mut self) {
-        let mut at = 0;
-        let last = self.workspaces.len() - 1;
-        let named = self.named;
-        self.workspaces.retain(|strip| {
-            let keep = !strip.is_empty() || at == self.active || at == last || at < named;
-            if !keep {
-                self.active -= usize::from(at < self.active);
-                self.previous = self.previous.and_then(|p| match at.cmp(&p) {
-                    std::cmp::Ordering::Less => Some(p - 1),
-                    std::cmp::Ordering::Equal => None,
-                    std::cmp::Ordering::Greater => Some(p),
-                });
-            }
-            at += 1;
-            keep
-        });
-        while self.workspaces.len() <= named || self.workspaces.last().is_some_and(|s| !s.is_empty()) {
-            let empty = self.workspaces[0].empty_like();
-            self.workspaces.push(empty);
-        }
-    }
-}
 
 /// The windows shown, each with its frame, and the windows on workspaces
 /// not shown, each with its display.
@@ -98,6 +33,8 @@ pub struct Layout {
     focus: usize,
     /// Windows on another macOS Desktop, out of every strip.
     aside: Vec<Aside>,
+    /// Windows put away by the person, out of every strip.
+    away: Vec<Away>,
     /// niri's options for the whole layout.
     options: Options,
     /// niri's named workspaces: the first display's top workspaces, in
@@ -116,6 +53,7 @@ impl Layout {
             displays: vec![Display::new(strip, 0)],
             focus: 0,
             aside: Vec::new(),
+            away: Vec::new(),
             options: Options::default(),
             names: Vec::new(),
             before: None,
@@ -140,7 +78,7 @@ impl Layout {
     /// How many windows the layout holds.
     #[must_use]
     pub fn windows(&self) -> usize {
-        self.strips().map(Strip::windows).sum::<usize>() + self.aside.len()
+        self.strips().map(Strip::windows).sum::<usize>() + self.aside.len() + self.away_ids().count()
     }
 
     /// How many displays, and how many workspaces display `at` has.
@@ -192,6 +130,10 @@ impl Layout {
             self.put_back(window);
             return Ok(());
         }
+        if self.away_ids().any(|w| w == window) {
+            self.bring_back(window);
+            return Ok(());
+        }
         let tabbed = self.options.tabbed;
         let target = self.displays.get_mut(display).ok_or("no such display")?;
         let strip = target.shown_mut();
@@ -206,6 +148,7 @@ impl Layout {
     /// Close `window`, wherever it is.
     pub fn close(&mut self, window: WindowId) {
         self.drop_aside(window);
+        self.drop_away(window);
         if let Some(strip) = self.strip_of(window) {
             strip.close(window);
         }
@@ -213,7 +156,9 @@ impl Layout {
     }
 
     /// Focus `window`: its display, its workspace, its column and row.
+    /// One put away comes back first.
     pub fn focus(&mut self, window: WindowId) {
+        self.bring_back(window);
         let found = self.displays.iter().enumerate().find_map(|(d, display)| {
             display
                 .workspaces
@@ -275,8 +220,13 @@ impl Layout {
             .find(|s| s.contains(window))
     }
 
-    /// Focus the next column, or past the strip's end the display beside.
+    /// Focus the next column, or past the strip's end the display beside;
+    /// from a floating window, the column focused before.
     pub fn focus_column(&mut self, left: bool) {
+        if self.current().on_loose() {
+            self.current_mut().switch_layer();
+            return;
+        }
         let beside = self.beside(left);
         match beside {
             Some(next) if self.current().at_end(left) => self.focus = next,
@@ -321,11 +271,7 @@ impl Layout {
         if to == display.active {
             return;
         }
-        if let Some(column) = display.shown_mut().take_focused() {
-            display.workspaces[to].put(column);
-            display.show(to);
-        }
-        display.tidy();
+        display.take_along(to);
     }
 
     /// niri's move-column-to-workspace N: move the focused column to
@@ -336,11 +282,7 @@ impl Layout {
         if to == display.active {
             return;
         }
-        if let Some(column) = display.shown_mut().take_focused() {
-            display.workspaces[to].put(column);
-            display.show(to);
-        }
-        display.tidy();
+        display.take_along(to);
     }
 
     /// Focus the display left or right of this one.
@@ -355,8 +297,9 @@ impl Layout {
         if !self.displays[to].shown().holds_focused(self.current()) {
             return;
         }
-        if let Some(column) = self.current_mut().take_focused() {
-            self.displays[to].shown_mut().put(column);
+        if !self.current().is_empty() {
+            let (area, group) = (self.current().viewport(), self.current_mut().take_focus());
+            self.displays[to].shown_mut().put_group(group, area);
             self.focus = to;
         }
         self.tidy();
@@ -412,6 +355,16 @@ impl Layout {
         })
     }
 
+    /// Every window in a workspace with its display and workspace, both
+    /// from 0, and each workspace's floating windows after its tiled
+    /// ones: what a bar and a dock show.
+    pub fn homes(&self) -> impl Iterator<Item = (usize, usize, WindowId)> + '_ {
+        self.displays.iter().enumerate().flat_map(|(d, display)| {
+            let strips = display.workspaces.iter().enumerate();
+            strips.flat_map(move |(w, strip)| strip.ids().map(move |id| (d, w, id)))
+        })
+    }
+
     /// Each tabbed column shown, as [`Strip::tab_bars`] gives it.
     pub fn tabs(&self) -> impl Iterator<Item = (WindowId, usize, usize)> + '_ {
         self.displays.iter().flat_map(|d| d.shown().tab_bars())
@@ -445,7 +398,11 @@ impl Layout {
             }
             d.workspaces.iter().try_for_each(Strip::check)?;
         }
-        let held = self.strips().flat_map(Strip::ids).chain(self.aside_ids());
+        let held = self
+            .strips()
+            .flat_map(Strip::ids)
+            .chain(self.aside_ids())
+            .chain(self.away_ids());
         let mut ids: Vec<u32> = held.map(|id| id.0).collect();
         ids.sort_unstable();
         match ids.windows(2).find(|p| p[0] == p[1]) {
@@ -491,6 +448,12 @@ impl Layout {
 #[path = "layout_aside.rs"]
 mod aside;
 
+#[path = "layout_away.rs"]
+mod away;
+
+#[path = "layout_display.rs"]
+mod display;
+
 #[path = "layout_displays.rs"]
 mod displays;
 
@@ -502,6 +465,9 @@ mod centre;
 
 #[path = "layout_names.rs"]
 mod names;
+
+#[path = "layout_spaces.rs"]
+mod spaces;
 
 #[path = "layout_recent.rs"]
 mod recent;

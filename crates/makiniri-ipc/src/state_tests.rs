@@ -1,0 +1,144 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::{Output, State, Window, Workspace, failed};
+use crate::json::{Value, parse};
+use crate::{Action, Request};
+
+fn state() -> State {
+    let output = Output {
+        name: "eDP-1".into(),
+        make: "Beonux".into(),
+        model: "Test".into(),
+        mode: (2560, 1600, 60_000),
+        area: [0, 0, 1280, 800],
+        scale: 2.0,
+    };
+    let workspace = |id, focused| Workspace {
+        id,
+        index: id,
+        name: None,
+        output: "eDP-1".into(),
+        active: focused,
+        focused,
+        window: focused.then_some(8),
+    };
+    let window = |id, place, workspace| Window {
+        id,
+        title: format!("Window {id}"),
+        app: "org.beonux.Settings".into(),
+        pid: Some(100),
+        workspace,
+        focused: id == 8,
+        place,
+        size: (600, 400),
+    };
+    State {
+        outputs: vec![output],
+        workspaces: vec![workspace(1, false), workspace(2, true)],
+        windows: vec![
+            window(7, Some((1, 1)), Some(1)),
+            window(8, None, Some(2)),
+            window(9, None, None),
+        ],
+    }
+}
+
+/// The answer to `request`, below its name.
+fn ask(state: &State, request: &Request, name: &str) -> Value {
+    let answer = parse(&state.answer(request, "0.0.1")).unwrap();
+    answer.get("Ok").and_then(|ok| ok.get(name)).cloned().unwrap()
+}
+
+fn member(value: &Value, path: &str) -> String {
+    let found = path.split('.').try_fold(value, |v, name| v.get(name));
+    found.map_or("missing".into(), Value::to_string)
+}
+
+#[test]
+fn the_shell_finds_every_field_it_reads() {
+    let s = state();
+    let outputs = ask(&s, &Request::Outputs, "Outputs");
+    let screen = outputs.get("eDP-1").unwrap();
+    assert_eq!(member(screen, "logical.scale"), "2.0");
+    assert_eq!(
+        (member(screen, "logical.width"), member(screen, "logical.transform")),
+        ("1280".into(), "\"Normal\"".into())
+    );
+    assert_eq!(
+        (member(screen, "current_mode"), member(screen, "vrr_enabled")),
+        ("0".into(), "false".into())
+    );
+    let mode = "[{\"width\":2560,\"height\":1600,\"refresh_rate\":60000,\"is_preferred\":true}]";
+    assert_eq!(member(screen, "modes"), mode);
+
+    let Value::List(workspaces) = ask(&s, &Request::Workspaces, "Workspaces") else {
+        panic!()
+    };
+    let second = "{\"id\":2,\"idx\":2,\"name\":null,\"output\":\"eDP-1\",\"is_urgent\":false,\"is_active\":true,\"is_focused\":true,\"active_window_id\":8}";
+    assert_eq!(workspaces[1].to_string(), second);
+
+    let Value::List(windows) = ask(&s, &Request::Windows, "Windows") else {
+        panic!()
+    };
+    let place = |w: &Value| {
+        [
+            member(w, "workspace_id"),
+            member(w, "is_floating"),
+            member(w, "layout.pos_in_scrolling_layout"),
+        ]
+    };
+    assert_eq!(
+        windows.iter().map(place).collect::<Vec<_>>(),
+        [
+            ["1", "false", "[1,1]"],
+            ["2", "true", "null"],
+            ["null", "false", "null"]
+        ]
+    );
+    assert_eq!(
+        (member(&windows[0], "layout.tile_size"), member(&windows[0], "pid")),
+        ("[600.0,400.0]".into(), "100".into())
+    );
+}
+
+#[test]
+fn what_has_the_focus_is_told_or_that_nothing_has() {
+    let s = state();
+    assert_eq!(member(&ask(&s, &Request::FocusedWindow, "FocusedWindow"), "id"), "8");
+    assert_eq!(
+        member(&ask(&s, &Request::FocusedOutput, "FocusedOutput"), "name"),
+        "\"eDP-1\""
+    );
+    let empty = State::default();
+    assert_eq!(ask(&empty, &Request::FocusedWindow, "FocusedWindow"), Value::Null);
+    assert_eq!(ask(&empty, &Request::FocusedOutput, "FocusedOutput"), Value::Null);
+    assert_eq!(ask(&empty, &Request::Version, "Version"), "0.0.1".into());
+}
+
+#[test]
+fn an_action_and_a_stream_are_heard_and_a_fault_is_said() {
+    for request in [Request::EventStream, Request::Act(Action::Quit)] {
+        assert_eq!(state().answer(&request, ""), "{\"Ok\":\"Handled\"}");
+    }
+    assert_eq!(failed("no \"b\""), "{\"Err\":\"no \\\"b\\\"\"}");
+}
+
+#[test]
+fn a_listener_hears_all_at_first_and_then_only_what_changed() {
+    let names = |lines: Vec<String>| {
+        lines
+            .iter()
+            .map(|l| l[2..].split('"').next().unwrap_or_default().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let old = state();
+    assert_eq!(names(old.events(None)), ["WorkspacesChanged", "WindowsChanged"]);
+    assert_eq!(old.events(Some(&old)), Vec::<String>::new());
+    let mut new = state();
+    new.windows[0].title = "Other".into();
+    assert_eq!(names(new.events(Some(&old))), ["WindowsChanged"]);
+    new = state();
+    new.workspaces[0].name = Some("mail".into());
+    assert_eq!(names(new.events(Some(&old))), ["WorkspacesChanged"]);
+}

@@ -10,7 +10,9 @@ sends input to the wrong window, leaves a window unreachable or exposes
 content outranks any feature.
 
 The repository belongs to the Beonux family (plan D34), and its layout core
-is also the base of the Beonux window manager for Linux (plan D35).
+is also the base of the Beonux window manager for Linux (plan D35). Both
+systems count the same (plan D37): the shared crates build and pass their
+tests on macOS and on Linux, and a change for one never breaks the other.
 
 The workspace rules in `~/Code/AGENTS.md` apply, at the version of
 [sebastienrousseau/standards](https://github.com/sebastienrousseau/standards)

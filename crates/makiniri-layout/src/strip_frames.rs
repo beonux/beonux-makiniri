@@ -7,7 +7,8 @@
 use super::{Column, EPSILON, Extent, Rect, Strip, Width, WindowId, count};
 
 impl Strip {
-    /// Every window's frame on screen, column by column, top to bottom.
+    /// Every window's frame on screen, column by column, top to bottom,
+    /// then the floating ones, bottom to top: the order to draw them in.
     #[must_use]
     pub fn frames(&self) -> Vec<(WindowId, Rect)> {
         let mut frames = Vec::new();
@@ -21,6 +22,7 @@ impl Strip {
     /// times the arithmetic.
     pub fn each_frame(&self, mut each: impl FnMut(WindowId, Rect)) {
         self.walk(false, |window, rect, _| each(window, rect));
+        self.each_loose(each);
     }
 
     /// Call `each` with each window [`Strip::each_frame`] gives, in the
@@ -31,6 +33,7 @@ impl Strip {
     /// every step along the strip, and nobody would see it.
     pub fn each_placed(&self, mut each: impl FnMut(WindowId, Option<Rect>)) {
         self.walk(true, |window, rect, away| each(window, (!away).then_some(rect)));
+        self.each_loose(|window, rect| each(window, Some(rect)));
     }
 
     /// The frames, column by column, each with whether it is parked: with

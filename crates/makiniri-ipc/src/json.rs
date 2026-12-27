@@ -1,0 +1,356 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! JSON, as RFC 8259 has it, small and strict: read from a line of text
+//! and written back. A list or an object may be [`MAX_DEPTH`] deep, so a
+//! hostile line cannot exhaust the stack.
+
+use std::fmt::Write as _;
+use std::iter::Peekable;
+use std::str::CharIndices;
+
+/// How deep lists and objects may nest.
+pub const MAX_DEPTH: usize = 32;
+
+/// A JSON value. An object keeps its members in the order written.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    /// `null`
+    Null,
+    /// `true` or `false`
+    Bool(bool),
+    /// A whole number that fits.
+    Whole(i64),
+    /// Any other number.
+    Real(f64),
+    /// Text
+    Text(String),
+    /// A list
+    List(Vec<Value>),
+    /// An object
+    Map(Vec<(String, Value)>),
+}
+
+impl Value {
+    /// The member `name` of an object. When it is there twice, the first.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&Value> {
+        match self {
+            Self::Map(members) => members.iter().find(|(n, _)| n == name).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+
+    /// The text, if it is one.
+    #[must_use]
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The whole number, if it is one from 0 up.
+    #[must_use]
+    pub fn count(&self) -> Option<u64> {
+        match self {
+            Self::Whole(n) => u64::try_from(*n).ok(),
+            _ => None,
+        }
+    }
+}
+
+impl From<bool> for Value {
+    fn from(b: bool) -> Self {
+        Self::Bool(b)
+    }
+}
+
+impl From<u64> for Value {
+    fn from(n: u64) -> Self {
+        Self::Whole(i64::try_from(n).unwrap_or(i64::MAX))
+    }
+}
+
+impl From<i32> for Value {
+    fn from(n: i32) -> Self {
+        Self::Whole(n.into())
+    }
+}
+
+impl From<f64> for Value {
+    /// JSON has no infinity and no "not a number"; those become `null`.
+    fn from(n: f64) -> Self {
+        if n.is_finite() { Self::Real(n) } else { Self::Null }
+    }
+}
+
+impl From<&str> for Value {
+    fn from(text: &str) -> Self {
+        Self::Text(text.to_owned())
+    }
+}
+
+impl<T: Into<Value>> From<Option<T>> for Value {
+    fn from(value: Option<T>) -> Self {
+        value.map_or(Self::Null, Into::into)
+    }
+}
+
+impl<T: Into<Value>> From<Vec<T>> for Value {
+    fn from(values: Vec<T>) -> Self {
+        Self::List(values.into_iter().map(Into::into).collect())
+    }
+}
+
+/// An object with these members.
+#[must_use]
+pub fn map<const N: usize>(members: [(&str, Value); N]) -> Value {
+    Value::Map(members.map(|(name, value)| (name.to_owned(), value)).into())
+}
+
+impl std::fmt::Display for Value {
+    /// On one line, without spaces.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut out = String::new();
+        self.write(&mut out);
+        f.write_str(&out)
+    }
+}
+
+impl Value {
+    fn write(&self, out: &mut String) {
+        match self {
+            Self::Null => out.push_str("null"),
+            Self::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+            Self::Whole(n) => out.push_str(&n.to_string()),
+            Self::Real(n) => {
+                // Writing to a String cannot fail.
+                let _ = write!(out, "{n:?}");
+            }
+            Self::Text(text) => quote(out, text),
+            Self::List(values) => {
+                out.push('[');
+                for (at, value) in values.iter().enumerate() {
+                    out.push_str(if at == 0 { "" } else { "," });
+                    value.write(out);
+                }
+                out.push(']');
+            }
+            Self::Map(members) => {
+                out.push('{');
+                for (at, (name, value)) in members.iter().enumerate() {
+                    out.push_str(if at == 0 { "" } else { "," });
+                    quote(out, name);
+                    out.push(':');
+                    value.write(out);
+                }
+                out.push('}');
+            }
+        }
+    }
+}
+
+/// `text` in quotes. Every control character is escaped, so a title can
+/// never end the line it is on.
+fn quote(out: &mut String, text: &str) {
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            c if c.is_control() => {
+                let _ = write!(out, "\\u{:04x}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+/// Read one value; nothing but white space may follow it.
+///
+/// # Errors
+///
+/// What is wrong with the text.
+pub fn parse(text: &str) -> Result<Value, &'static str> {
+    let mut reader = Reader {
+        text,
+        rest: text.char_indices().peekable(),
+    };
+    let value = reader.value(MAX_DEPTH)?;
+    match reader.next_solid() {
+        None => Ok(value),
+        Some(_) => Err("more after the value"),
+    }
+}
+
+struct Reader<'a> {
+    text: &'a str,
+    rest: Peekable<CharIndices<'a>>,
+}
+
+impl Reader<'_> {
+    /// Skip white space; the next character, still to be read.
+    fn next_solid(&mut self) -> Option<char> {
+        while self
+            .rest
+            .next_if(|(_, c)| matches!(c, ' ' | '\t' | '\n' | '\r'))
+            .is_some()
+        {}
+        self.rest.peek().map(|(_, c)| *c)
+    }
+
+    fn at(&mut self) -> usize {
+        self.rest.peek().map_or(self.text.len(), |(at, _)| *at)
+    }
+
+    /// Read `c` if it comes next, after white space.
+    fn take(&mut self, c: char) -> bool {
+        self.next_solid() == Some(c) && self.rest.next().is_some()
+    }
+
+    fn value(&mut self, depth: usize) -> Result<Value, &'static str> {
+        match self.next_solid() {
+            Some('"') => self.string().map(Value::Text),
+            Some('[' | '{') if depth == 0 => Err("too deep"),
+            Some('[') => self.list(depth - 1),
+            Some('{') => self.object(depth - 1),
+            _ => self.word(),
+        }
+    }
+
+    fn list(&mut self, depth: usize) -> Result<Value, &'static str> {
+        self.take('[');
+        let mut values = Vec::new();
+        if self.take(']') {
+            return Ok(Value::List(values));
+        }
+        loop {
+            values.push(self.value(depth)?);
+            if self.take(']') {
+                return Ok(Value::List(values));
+            }
+            if !self.take(',') {
+                return Err("a list needs , or ]");
+            }
+        }
+    }
+
+    fn object(&mut self, depth: usize) -> Result<Value, &'static str> {
+        self.take('{');
+        let mut members = Vec::new();
+        if self.take('}') {
+            return Ok(Value::Map(members));
+        }
+        loop {
+            if self.next_solid() != Some('"') {
+                return Err("an object needs a name in quotes");
+            }
+            let name = self.string()?;
+            if !self.take(':') {
+                return Err("a name needs :");
+            }
+            members.push((name, self.value(depth)?));
+            if self.take('}') {
+                return Ok(Value::Map(members));
+            }
+            if !self.take(',') {
+                return Err("an object needs , or }");
+            }
+        }
+    }
+
+    /// `null`, `true`, `false` or a number.
+    fn word(&mut self) -> Result<Value, &'static str> {
+        let from = self.at();
+        let part = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.');
+        while self.rest.next_if(|(_, c)| part(*c)).is_some() {}
+        let to = self.at();
+        match &self.text[from..to] {
+            "null" => Ok(Value::Null),
+            "true" => Ok(Value::Bool(true)),
+            "false" => Ok(Value::Bool(false)),
+            word if is_number(word) => number(word),
+            _ => Err("not a value"),
+        }
+    }
+
+    /// Text in quotes; the opening one is next.
+    fn string(&mut self) -> Result<String, &'static str> {
+        self.rest.next();
+        let mut out = String::new();
+        loop {
+            match self.rest.next().map(|(_, c)| c) {
+                None => return Err("text without an end"),
+                Some('"') => return Ok(out),
+                Some('\\') => out.push(self.escape()?),
+                Some(c) if c < ' ' => return Err("a control character in text"),
+                Some(c) => out.push(c),
+            }
+        }
+    }
+
+    fn escape(&mut self) -> Result<char, &'static str> {
+        match self.rest.next().map(|(_, c)| c) {
+            Some(c @ ('"' | '\\' | '/')) => Ok(c),
+            Some('b') => Ok('\u{8}'),
+            Some('f') => Ok('\u{c}'),
+            Some('n') => Ok('\n'),
+            Some('r') => Ok('\r'),
+            Some('t') => Ok('\t'),
+            Some('u') => self.unicode(),
+            _ => Err("an unknown escape"),
+        }
+    }
+
+    /// The four digits after `\u`, and the second half of a pair.
+    fn unicode(&mut self) -> Result<char, &'static str> {
+        const HALF: &str = "half a character";
+        let first = self.hex()?;
+        if !(0xD800..0xDC00).contains(&first) {
+            return char::from_u32(first).ok_or(HALF);
+        }
+        let joined =
+            self.rest.next().is_some_and(|(_, c)| c == '\\') && self.rest.next().is_some_and(|(_, c)| c == 'u');
+        let second = if joined { self.hex()? } else { 0 };
+        if (0xDC00..0xE000).contains(&second) {
+            let code = 0x1_0000 + ((first - 0xD800) << 10) + (second - 0xDC00);
+            return char::from_u32(code).ok_or(HALF);
+        }
+        Err(HALF)
+    }
+
+    fn hex(&mut self) -> Result<u32, &'static str> {
+        let mut code = 0;
+        for _ in 0..4 {
+            let digit = self.rest.next().and_then(|(_, c)| c.to_digit(16));
+            code = code * 16 + digit.ok_or("\\u needs four digits")?;
+        }
+        Ok(code)
+    }
+}
+
+/// Whether `word` is a number as JSON writes it: no leading `+` or zeros,
+/// digits on both sides of the point.
+fn is_number(word: &str) -> bool {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let word = word.strip_prefix('-').unwrap_or(word);
+    let (number, power) = word.split_once(['e', 'E']).unwrap_or((word, "0"));
+    let (whole, part) = number.split_once('.').unwrap_or((number, "0"));
+    let power = power.strip_prefix(['+', '-']).unwrap_or(power);
+    digits(whole) && digits(part) && digits(power) && (whole == "0" || !whole.starts_with('0'))
+}
+
+fn number(word: &str) -> Result<Value, &'static str> {
+    if let Ok(whole) = word.parse() {
+        return Ok(Value::Whole(whole));
+    }
+    match word.parse::<f64>() {
+        Ok(n) if n.is_finite() => Ok(Value::Real(n)),
+        _ => Err("a number out of range"),
+    }
+}
+
+#[cfg(test)]
+#[path = "json_tests.rs"]
+mod tests;

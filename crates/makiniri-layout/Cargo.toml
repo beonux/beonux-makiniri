@@ -11,5 +11,8 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+makiniri-rules = { path = "../makiniri-rules" }
+
 [lints]
 workspace = true

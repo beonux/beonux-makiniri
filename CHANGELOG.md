@@ -11,6 +11,20 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- The layout core learns what a window manager on Linux needs (plan D35);
+  the Mac app does not use it yet. A window can be put away and brought
+  back to the workspace in use. Windows can float over the columns, and a
+  dialog opens over the middle of its window; the two always move, and are
+  put away, together. The free space of one screen can change on its own,
+  as when a bar appears. A bar can ask for every workspace, by a number
+  that stays the same when screens change, and go to one of them.
+- `makiniri-ipc`, a crate that answers the messages the Beonux shell sends
+  to its window manager, with limits on what a program may send or leave
+  unread. Nothing uses it yet.
+- `makiniri-rules`, a crate for rules that are written to be proven: whole
+  numbers of 1/256 of a point, no memory, no loops. Nothing is proven yet.
+  Among them the rule of the screen lock: once a lock is confirmed, only
+  the program that holds a confirmed one can open the desktop.
 - Report a Problem, in Settings > General: a new GitHub issue in the
   browser, the bug form's report and Mac fields filled in. The person
   reads it and submits it; Makiniri sends nothing. A report too long
@@ -436,6 +450,9 @@ All notable changes are recorded here, in the form of
 
 ### Fixed
 
+- Undo no longer forgets a window that was set aside after the step it
+  goes back to. The Mac app never met this, because it starts its undo
+  history again when a window is set aside.
 - On macOS 27.3, Makiniri sends you to the list where it can be
   allowed: Privacy & Security > System & App Protection Override.
   Its messages named Accessibility, which on 27.3 lists only

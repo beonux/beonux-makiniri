@@ -46,6 +46,7 @@ impl Layout {
             displays,
             focus: outline.focus,
             aside: Vec::new(),
+            away: Vec::new(),
             options: Options::default(),
             names: Vec::new(),
             before: None,
@@ -59,10 +60,10 @@ impl Layout {
         let now: Vec<WindowId> = self.ids().collect();
         let then: Vec<WindowId> = earlier.ids().collect();
         let aside = std::mem::take(&mut self.aside);
+        let away = std::mem::take(&mut self.away);
         let options = self.options;
         let (names, before) = (std::mem::take(&mut self.names), self.before);
         *self = earlier;
-        self.aside = aside;
         (self.options, self.names, self.before) = (options, names, before);
         then.iter()
             .filter(|id| !now.contains(id))
@@ -71,6 +72,8 @@ impl Layout {
             let display = self.focus;
             self.displays[display].shown_mut().open(id);
         }
+        // Last, because closing a window forgets it here too.
+        (self.aside, self.away) = (aside, away);
         self.tidy();
     }
 }
