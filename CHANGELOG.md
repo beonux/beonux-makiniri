@@ -18,6 +18,25 @@ All notable changes are recorded here, in the form of
   put away, together. The free space of one screen can change on its own,
   as when a bar appears. A bar can ask for every workspace, by a number
   that stays the same when screens change, and go to one of them.
+- `makiniri-desk`, a crate that joins the layout and the shell's messages:
+  a host says what happens, the desk decides, and the host reads where each
+  window goes. It needs no system, so macOS and Linux can both use it.
+- `linux/`, the window manager for Beonux, as a trial that no image uses
+  yet. It drives the screen, the keyboard and the pointer, places the
+  windows of programs, and gives bars and docks their edges. A window can
+  be put away. A locked screen stays locked when
+  the program that locked it stops, and a test on a virtual screen shows
+  it. Missing: most key bindings, moving floating windows, real full screen,
+  screenshots, blur and shadows, gestures, input methods, and more than
+  one graphics card.
+- A ring around each window says how the work in it stands: at rest, at
+  work, waiting for a person, or failed until the person acknowledges it.
+  Each has a form of its own and is seen on any wallpaper, and none moves
+  for people who want no movement. Windows offer actions that fit what
+  they are for, by message and with Super, Alt and a letter. A window that
+  another one's program opens joins it, and the group can be parked,
+  brought back or finished as one. The bar that shows the actions is
+  missing, and no program reports its work yet.
 - `makiniri-ipc`, a crate that answers the messages the Beonux shell sends
   to its window manager, with limits on what a program may send or leave
   unread. Nothing uses it yet.

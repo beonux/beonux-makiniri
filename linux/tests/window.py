@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A window for tests, filled with one colour (RRGGBB, the first argument).
+
+With a second colour, it starts another window of that colour.
+
+It prints its size each time it draws, and stays until it is stopped.
+"""
+
+import struct
+import subprocess
+import sys
+
+from locker import Wayland, paint
+
+
+def main():
+    """Open the window and draw it at every size it is given."""
+    way = Wayland()
+    way.find()
+    compositor, shm, shell = (
+        way.bind("wl_compositor", 4),
+        way.bind("wl_shm"),
+        way.bind("xdg_wm_base"),
+    )
+    surface, window, top = way.new(), way.new(), way.new()
+    way.send(compositor, 0, surface)
+    way.send(shell, 2, window, surface)
+    way.send(window, 1, top)
+    way.send(surface, 6)
+    size, child = (0, 0), None
+    while True:
+        thing, code, body = way.next()
+        if (thing, code) == (shell, 0):
+            way.send(shell, 3, *struct.unpack("<I", body))
+        if (thing, code) == (top, 0):
+            size = struct.unpack_from("<ii", body)
+        if (thing, code) == (window, 0):
+            way.send(window, 4, *struct.unpack("<I", body))
+            paint(way, shm, surface, size, int(sys.argv[1], 16))
+            print(*size, flush=True)
+            if len(sys.argv) > 2 and child is None:
+                # Without our output: who reads it waits for the last writer.
+                child = subprocess.Popen(
+                    [sys.executable, __file__, sys.argv[2]],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+
+
+if __name__ == "__main__":
+    main()

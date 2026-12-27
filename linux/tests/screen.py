@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What a screen of the graphics card shows now, read from the card itself.
+
+So a test sees what a person would see, not what the window manager
+believes it drew. Run as root. The pointer is not in it: the card draws it
+on its own.
+"""
+
+import ctypes
+import fcntl
+import mmap
+import os
+import struct
+import sys
+
+
+def ask(card, number, data):
+    """One question to the card (an ioctl of DRM)."""
+    fcntl.ioctl(card, 0xC0006400 | len(data) << 16 | number, data)
+    return data
+
+
+def shown(card):
+    """The number of the picture that the first lit screen shows."""
+    count = struct.unpack_from("<I", ask(card, 0xA0, bytearray(64)), 36)[0]
+    screens = (ctypes.c_uint32 * max(1, count))()
+    data = bytearray(64)
+    struct.pack_into("<Q", data, 8, ctypes.addressof(screens))
+    struct.pack_into("<I", data, 36, count)
+    ask(card, 0xA0, data)
+    for screen in screens:
+        data = bytearray(104)
+        struct.pack_into("<I", data, 12, screen)
+        picture = struct.unpack_from("<I", ask(card, 0xA1, data), 16)[0]
+        if picture:
+            return picture
+    sys.exit("no screen is lit")
+
+
+def grab(path):
+    """Width, height and the pixels of the picture, row by row, as RGB."""
+    card = os.open(path, os.O_RDWR)
+    data = bytearray(104)
+    struct.pack_into("<I", data, 0, shown(card))
+    ask(card, 0xCE, data)
+    width, height = struct.unpack_from("<II", data, 4)
+    handle, pitch, start = (
+        struct.unpack_from("<I", data, at)[0] for at in (20, 36, 52)
+    )
+    share = bytearray(12)
+    struct.pack_into("<IIi", share, 0, handle, os.O_CLOEXEC, -1)
+    file = struct.unpack_from("<i", ask(card, 0x2D, share), 8)[0]
+    rows = bytearray()
+    with mmap.mmap(
+        file, start + pitch * height, mmap.MAP_SHARED, mmap.PROT_READ
+    ) as memory:
+        for y in range(height):
+            row = memory[start + y * pitch : start + y * pitch + width * 4]
+            pixels = bytearray(width * 3)
+            pixels[0::3], pixels[1::3], pixels[2::3] = row[2::4], row[1::4], row[0::4]
+            rows += pixels
+    os.close(file)
+    os.close(card)
+    return width, height, bytes(rows)
+
+
+if __name__ == "__main__":
+    wide, high, picture = grab(sys.argv[1])
+    sys.stdout.buffer.write(b"P6 %d %d 255\n" % (wide, high) + picture)

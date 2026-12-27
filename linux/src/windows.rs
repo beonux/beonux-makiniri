@@ -1,0 +1,344 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The windows of programs, and their menus.
+
+use crate::{
+    plain,
+    wm::{Wm, surfaces_of},
+};
+use makiniri_desk::Told;
+use smithay::{
+    backend::renderer::utils::on_commit_buffer_handler,
+    desktop::{
+        PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, PopupUngrabStrategy, Window,
+        find_popup_root_surface, get_popup_toplevel_coords,
+    },
+    input::{Seat, pointer::Focus},
+    reexports::{
+        wayland_protocols::xdg::shell::server::xdg_toplevel::State,
+        wayland_server::{
+            Client, Resource,
+            protocol::{wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
+        },
+    },
+    utils::{Rectangle, SERIAL_COUNTER, Serial},
+    wayland::{
+        compositor::{
+            CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface, with_states,
+        },
+        shell::xdg::{
+            PopupSurface, PositionerState, SurfaceCachedState, ToplevelSurface, XdgShellHandler, XdgShellState,
+            XdgToplevelSurfaceData,
+        },
+    },
+};
+
+/// The surface that `surface` is part of.
+fn root(surface: &WlSurface) -> WlSurface {
+    let mut root = surface.clone();
+    while let Some(parent) = get_parent(&root) {
+        root = parent;
+    }
+    root
+}
+
+fn is(window: &Window, surface: &WlSurface) -> bool {
+    window.toplevel().is_some_and(|t| t.wl_surface() == surface)
+}
+
+/// The parent window, and the size of a window that has only one.
+type Shape = (Option<WlSurface>, Option<(i32, i32)>);
+
+/// The largest and the smallest size a window takes, when they are one.
+fn shape(top: &ToplevelSurface) -> Shape {
+    let (min, max) = with_states(top.wl_surface(), |states| {
+        let mut cached = states.cached_state.get::<SurfaceCachedState>();
+        (cached.current().min_size, cached.current().max_size)
+    });
+    let fixed = min == max && min.w > 0 && min.h > 0;
+    (top.parent(), fixed.then_some((min.w, min.h)))
+}
+
+/// The program that started this one, the one that started that, and so on.
+/// None when it cannot be known, as for a program that has ended.
+fn parents(pid: Option<i32>) -> Vec<i32> {
+    let parent = |pid: &i32| {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        plain::parent(&stat).filter(|p| *p > 1)
+    };
+    std::iter::successors(pid.as_ref().and_then(parent), parent)
+        .take(32)
+        .collect()
+}
+
+impl Wm {
+    /// The number of the window that `surface` is.
+    pub fn window_of(&self, surface: &WlSurface) -> Option<u32> {
+        self.windows.iter().find(|(_, w)| is(w, surface)).map(|(id, _)| *id)
+    }
+
+    fn told(&self, top: &ToplevelSurface) -> Told {
+        let client = top.wl_surface().client();
+        let pid = client
+            .and_then(|c| c.get_credentials(&self.display).ok())
+            .map(|c| c.pid);
+        with_states(top.wl_surface(), |states| {
+            let data = states
+                .data_map
+                .get::<XdgToplevelSurfaceData>()
+                .and_then(|d| d.lock().ok());
+            let (title, app) = data.map(|d| (d.title.clone(), d.app_id.clone())).unwrap_or_default();
+            Told {
+                title: title.unwrap_or_default(),
+                app: app.unwrap_or_default(),
+                pid,
+            }
+        })
+    }
+
+    /// A window has said what it is, and gets its place.
+    fn arrive(&mut self, surface: &WlSurface) {
+        let Some(at) = self.new.iter().position(|w| is(w, surface)) else {
+            return;
+        };
+        let window = self.new.remove(at);
+        let Some(top) = window.toplevel().cloned() else {
+            return;
+        };
+        let told = self.told(&top);
+        let (x, y) = self.pointer();
+        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
+        let screen = self.desk.screen_at(x as i32, y as i32);
+        let opened = match shape(&top) {
+            (None, None) => match self.desk.window_from(&parents(told.pid)) {
+                Some(from) => self.desk.open_from(told, from, screen),
+                None => self.desk.open(told, screen),
+            },
+            (parent, size) => {
+                let parent = parent.and_then(|p| self.window_of(&p));
+                self.desk
+                    .open_floating(told, parent, size.unwrap_or((610, 377)), screen)
+            }
+        };
+        match opened {
+            Ok(id) => {
+                self.windows.insert(id, window);
+                self.place_windows();
+            }
+            Err(why) => eprintln!("makiniri: a window has no place: {why}"),
+        }
+        top.send_configure();
+    }
+
+    /// Tell every window its size and whether it has the focus.
+    pub fn place_windows(&mut self) {
+        let (shown, focused) = (self.desk.shown(), self.desk.focused());
+        for (id, [_, _, w, h]) in &shown {
+            let Some(top) = self.windows.get(id).and_then(Window::toplevel) else {
+                continue;
+            };
+            top.with_pending_state(|state| {
+                state.size = Some((*w, *h).into());
+                for tiled in [State::TiledLeft, State::TiledRight, State::TiledTop, State::TiledBottom] {
+                    state.states.set(tiled);
+                }
+                if focused == Some(*id) {
+                    state.states.set(State::Activated);
+                } else {
+                    state.states.unset(State::Activated);
+                }
+            });
+            if top.is_initial_configure_sent() {
+                top.send_pending_configure();
+            }
+        }
+    }
+
+    /// Run a command of the layout on one window.
+    fn on_window(&mut self, top: &ToplevelSurface, words: &[&str]) {
+        if let Some(id) = self.window_of(top.wl_surface()) {
+            self.desk.focus(id);
+            if let Err(why) = self.desk.command(words) {
+                eprintln!("makiniri: {why}");
+            }
+            self.dirty = true;
+        }
+        top.send_configure();
+    }
+
+    /// Keep a menu on the screen its window is on.
+    fn fit_popup(&self, popup: &PopupSurface) {
+        let kind = PopupKind::Xdg(popup.clone());
+        let Ok(root) = find_popup_root_surface(&kind) else {
+            return;
+        };
+        let bar = self.bar_area(&root);
+        let window = || {
+            let id = self.window_of(&root)?;
+            self.desk
+                .shown()
+                .into_iter()
+                .find(|(w, _)| *w == id)
+                .map(|(_, area)| area)
+        };
+        let Some([x, y, _, _]) = bar.or_else(window) else {
+            return;
+        };
+        let screens = self.desk.screens();
+        let Some(screen) = screens.get(self.desk.screen_at(x, y)) else {
+            return;
+        };
+        let [left, above, w, h] = screen.area;
+        let mut free = Rectangle::new((left - x, above - y).into(), (w, h).into());
+        free.loc -= get_popup_toplevel_coords(&kind);
+        popup.with_pending_state(|state| state.geometry = state.positioner.get_unconstrained_geometry(free));
+    }
+
+    fn popup_committed(&mut self, surface: &WlSurface) {
+        self.popups.commit(surface);
+        if let Some(PopupKind::Xdg(popup)) = self.popups.find_popup(surface)
+            && !popup.is_initial_configure_sent()
+        {
+            let _ = popup.send_configure();
+        }
+    }
+}
+
+impl CompositorHandler for Wm {
+    fn compositor_state(&mut self) -> &mut CompositorState {
+        &mut self.protocols.compositor
+    }
+
+    fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
+        surfaces_of(client)
+    }
+
+    fn commit(&mut self, surface: &WlSurface) {
+        on_commit_buffer_handler::<Self>(surface);
+        if !is_sync_subsurface(surface) {
+            let root = root(surface);
+            if let Some(window) = self.window_of(&root).and_then(|id| self.windows.get(&id)) {
+                window.on_commit();
+            }
+        }
+        self.arrive(surface);
+        self.popup_committed(surface);
+        self.bar_committed(surface);
+        self.dirty = true;
+    }
+}
+
+impl XdgShellHandler for Wm {
+    fn xdg_shell_state(&mut self) -> &mut XdgShellState {
+        &mut self.protocols.xdg
+    }
+
+    fn new_toplevel(&mut self, top: ToplevelSurface) {
+        self.new.push(Window::new_wayland_window(top));
+    }
+
+    fn toplevel_destroyed(&mut self, top: ToplevelSurface) {
+        self.new.retain(|w| !is(w, top.wl_surface()));
+        if let Some(id) = self.window_of(top.wl_surface()) {
+            self.windows.remove(&id);
+            self.desk.close(id);
+        }
+        self.dirty = true;
+    }
+
+    fn title_changed(&mut self, top: ToplevelSurface) {
+        if let Some(id) = self.window_of(top.wl_surface()) {
+            let told = self.told(&top);
+            self.desk.tell(id, told);
+            self.dirty = true;
+        }
+    }
+
+    fn app_id_changed(&mut self, top: ToplevelSurface) {
+        self.title_changed(top);
+    }
+
+    fn maximize_request(&mut self, top: ToplevelSurface) {
+        self.on_window(&top, &["toggle-full-width"]);
+    }
+
+    fn unmaximize_request(&mut self, top: ToplevelSurface) {
+        self.on_window(&top, &["toggle-full-width"]);
+    }
+
+    fn fullscreen_request(&mut self, top: ToplevelSurface, _: Option<WlOutput>) {
+        self.on_window(&top, &["toggle-full-width"]);
+    }
+
+    fn unfullscreen_request(&mut self, top: ToplevelSurface) {
+        self.on_window(&top, &["toggle-full-width"]);
+    }
+
+    fn minimize_request(&mut self, top: ToplevelSurface) {
+        if let Some(id) = self.window_of(top.wl_surface()) {
+            self.desk.put_away(id);
+            self.dirty = true;
+        }
+    }
+
+    fn new_popup(&mut self, popup: PopupSurface, _: PositionerState) {
+        self.fit_popup(&popup);
+        let _ = self.popups.track_popup(PopupKind::Xdg(popup));
+    }
+
+    fn reposition_request(&mut self, popup: PopupSurface, positioner: PositionerState, token: u32) {
+        popup.with_pending_state(|state| {
+            state.geometry = positioner.get_geometry();
+            state.positioner = positioner;
+        });
+        self.fit_popup(&popup);
+        popup.send_repositioned(token);
+    }
+
+    fn grab(&mut self, popup: PopupSurface, seat: WlSeat, serial: Serial) {
+        let kind = PopupKind::Xdg(popup);
+        let (Some(seat), Ok(root)) = (Seat::<Self>::from_resource(&seat), find_popup_root_surface(&kind)) else {
+            return;
+        };
+        let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else {
+            return;
+        };
+        let (Some(keyboard), Some(pointer)) = (seat.get_keyboard(), seat.get_pointer()) else {
+            return;
+        };
+        let before = grab.previous_serial().unwrap_or(serial);
+        let other = |held: bool, ours: bool| held && !ours;
+        if other(
+            keyboard.is_grabbed(),
+            keyboard.has_grab(serial) || keyboard.has_grab(before),
+        ) || other(
+            pointer.is_grabbed(),
+            pointer.has_grab(serial) || pointer.has_grab(before),
+        ) {
+            grab.ungrab(PopupUngrabStrategy::All);
+            return;
+        }
+        keyboard.set_focus(self, grab.current_grab(), serial);
+        keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
+        pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
+    }
+}
+
+/// Close every menu, as when the screen locks.
+pub fn close_menus(wm: &mut Wm) {
+    let serial = SERIAL_COUNTER.next_serial();
+    let (keyboard, pointer) = (wm.seat.get_keyboard(), wm.seat.get_pointer());
+    for window in wm.windows.values() {
+        let Some(top) = window.toplevel() else { continue };
+        for (popup, _) in PopupManager::popups_for_surface(top.wl_surface()) {
+            let _ = PopupManager::dismiss_popup(top.wl_surface(), &popup);
+        }
+    }
+    if let Some(keyboard) = keyboard {
+        keyboard.unset_grab(wm);
+    }
+    if let Some(pointer) = pointer {
+        pointer.unset_grab(wm, serial, smithay::backend::input::InputTime::from_millis(0));
+    }
+}

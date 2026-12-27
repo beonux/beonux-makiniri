@@ -1,0 +1,290 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The keyboard, the pointer, and who gets them.
+
+use crate::{plain, wm::Wm};
+use smithay::{
+    backend::{
+        input::{
+            AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, InputTime, KeyState,
+            KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
+        },
+        libinput::{LibinputInputBackend, LibinputSessionInterface},
+        session::{Event as SessionEvent, Session, libseat::LibSeatSession},
+    },
+    desktop::{WindowSurfaceType, layer_map_for_output},
+    input::{
+        keyboard::{FilterResult, Keysym, keysyms},
+        pointer::{AxisFrame, ButtonEvent, MotionEvent},
+    },
+    reexports::{calloop::LoopHandle, input::Libinput, wayland_server::protocol::wl_surface::WlSurface},
+    utils::{Logical, Point, SERIAL_COUNTER},
+    wayland::shell::wlr_layer::Layer,
+};
+use std::error::Error;
+
+/// Keys that are ours and not the program's.
+enum Pressed {
+    /// Another session, by its number.
+    Console(u32),
+    /// What the pill of a window offers.
+    Offer(u32, &'static str),
+}
+
+/// A surface, and where its corner is.
+type Under = (WlSurface, Point<f64, Logical>);
+
+/// Take the seat: its devices, and word of when another session has it.
+pub fn start(events: &LoopHandle<'static, Wm>) -> Result<LibSeatSession, Box<dyn Error>> {
+    let (session, notifier) = LibSeatSession::new()?;
+    let mut devices = Libinput::new_with_udev(LibinputSessionInterface::from(session.clone()));
+    devices
+        .udev_assign_seat(&session.seat())
+        .map_err(|()| "no input devices on this seat")?;
+    events.insert_source(LibinputInputBackend::new(devices.clone()), |event, (), wm| {
+        if let InputEvent::DeviceAdded { mut device } = event {
+            if device.config_tap_finger_count() > 0 {
+                let _ = device.config_tap_set_enabled(true);
+                let _ = device.config_scroll_set_natural_scroll_enabled(true);
+            }
+        } else {
+            wm.input(event);
+        }
+    })?;
+    events.insert_source(notifier, move |event, (), wm| match event {
+        SessionEvent::PauseSession => {
+            devices.suspend();
+            wm.pause();
+        }
+        SessionEvent::ActivateSession => {
+            let _ = devices.resume();
+            wm.resume();
+        }
+    })?;
+    Ok(session)
+}
+
+impl Wm {
+    /// Where the pointer is.
+    pub fn pointer(&self) -> (f64, f64) {
+        self.seat
+            .get_pointer()
+            .map_or((0.0, 0.0), |p| p.current_location().into())
+    }
+
+    fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {
+        match event {
+            InputEvent::Keyboard { event } => self.key::<B>(&event),
+            InputEvent::PointerMotion { event } => {
+                let at = Point::from(self.pointer()) + event.delta();
+                self.moved(at, event.time());
+            }
+            InputEvent::PointerMotionAbsolute { event } => {
+                if let Some([x, y, w, h]) = self.desk.screens().first().map(|s| s.area) {
+                    let at = event.position_transformed((w, h).into()) + Point::from((x, y)).to_f64();
+                    self.moved(at, event.time());
+                }
+            }
+            InputEvent::PointerButton { event } => self.button::<B>(&event),
+            InputEvent::PointerAxis { event } => self.scrolled::<B>(&event),
+            _ => {}
+        }
+    }
+
+    fn key<B: InputBackend>(&mut self, event: &B::KeyboardKeyEvent) {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return;
+        };
+        let (serial, down) = (SERIAL_COUNTER.next_serial(), event.state() == KeyState::Pressed);
+        let pressed = keyboard.input(
+            self,
+            event.key_code(),
+            event.state(),
+            serial,
+            event.time(),
+            |wm, held, key| {
+                let letter = key.raw_latin_sym_or_raw_current_sym().and_then(Keysym::key_char);
+                if held.logo
+                    && held.alt
+                    && !wm.locked.state.hides()
+                    && let Some((id, name)) = letter.and_then(|l| wm.desk.offer_for(l))
+                {
+                    return FilterResult::Intercept(Pressed::Offer(id, name));
+                }
+                // Ctrl, Alt and a function key: another session, even when locked.
+                let first = keysyms::KEY_XF86Switch_VT_1;
+                match key.modified_sym().raw().checked_sub(first) {
+                    Some(n) if n < 12 => FilterResult::Intercept(Pressed::Console(n + 1)),
+                    _ => FilterResult::Forward,
+                }
+            },
+        );
+        match pressed.filter(|_| down) {
+            Some(Pressed::Console(n)) => {
+                if let Err(why) = self.session.change_vt(n.cast_signed()) {
+                    eprintln!("makiniri: no other session: {why}");
+                }
+            }
+            Some(Pressed::Offer(id, name)) => self.choose(id, name),
+            None => {}
+        }
+    }
+
+    /// Do what the pill of a window offers, chosen by its keys.
+    fn choose(&mut self, id: u32, name: &str) {
+        let action = makiniri_ipc::Action::WindowAction {
+            id: id.into(),
+            name: name.into(),
+        };
+        self.dirty = true;
+        if let Ok(Some(effect)) = self.desk.act(&action) {
+            self.carry_out(&effect);
+        }
+    }
+
+    fn moved(&mut self, at: Point<f64, Logical>, time: InputTime) {
+        let Some(pointer) = self.seat.get_pointer() else { return };
+        let areas: Vec<_> = self.desk.screens().iter().map(|s| s.area).collect();
+        let location = plain::on_screen(&areas, at.x, at.y).into();
+        let under = self.under(location);
+        pointer.motion(
+            self,
+            under,
+            &MotionEvent {
+                location,
+                serial: SERIAL_COUNTER.next_serial(),
+                time,
+            },
+        );
+        pointer.frame(self);
+        self.dirty = true;
+    }
+
+    fn button<B: InputBackend>(&mut self, event: &B::PointerButtonEvent) {
+        let Some(pointer) = self.seat.get_pointer() else { return };
+        if event.state() == ButtonState::Pressed && !pointer.is_grabbed() {
+            self.clicked(pointer.current_location());
+        }
+        let (serial, time) = (SERIAL_COUNTER.next_serial(), event.time());
+        pointer.button(
+            self,
+            &ButtonEvent {
+                button: event.button_code(),
+                state: event.state(),
+                serial,
+                time,
+            },
+        );
+        pointer.frame(self);
+    }
+
+    /// A click gives the focus, unless the screen is locked.
+    fn clicked(&mut self, at: Point<f64, Logical>) {
+        if self.locked.state.hides() {
+            return;
+        }
+        let Some((surface, _)) = self.under(at) else { return };
+        let mut root = surface;
+        while let Some(parent) = smithay::wayland::compositor::get_parent(&root) {
+            root = parent;
+        }
+        match self.window_of(&root) {
+            Some(id) => {
+                self.bar = None;
+                self.desk.focus(id);
+            }
+            None => self.bar = Some(root),
+        }
+        self.dirty = true;
+        self.give_focus();
+    }
+
+    #[allow(clippy::cast_possible_truncation)] // a wheel's steps fit an i32
+    fn scrolled<B: InputBackend>(&mut self, event: &B::PointerAxisEvent) {
+        let Some(pointer) = self.seat.get_pointer() else { return };
+        let mut frame = AxisFrame::new(event.time()).source(event.source());
+        for axis in [Axis::Horizontal, Axis::Vertical] {
+            let steps = event.amount_v120(axis);
+            let amount = event.amount(axis).or(steps.map(|s| s * 15.0 / 120.0));
+            match amount {
+                Some(amount) if amount != 0.0 => {
+                    frame = frame
+                        .relative_direction(axis, event.relative_direction(axis))
+                        .value(axis, amount);
+                    if let Some(steps) = steps {
+                        frame = frame.v120(axis, steps as i32);
+                    }
+                }
+                Some(_) if event.source() == AxisSource::Finger => frame = frame.stop(axis),
+                _ => {}
+            }
+        }
+        pointer.axis(self, frame);
+        pointer.frame(self);
+    }
+
+    /// The surface at a point, front to back. While the screen is locked,
+    /// only the lock's.
+    fn under(&self, at: Point<f64, Logical>) -> Option<Under> {
+        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
+        let screen = self.desk.screen_at(at.x as i32, at.y as i32);
+        let output = self.outputs().get(screen)?.clone();
+        let corner = output.current_location();
+        if self.locked.state.hides() {
+            let surface = self.lock_surface(&output)?.wl_surface();
+            let from = at - corner.to_f64();
+            let kind = WindowSurfaceType::ALL;
+            let found = smithay::desktop::utils::under_from_surface_tree(surface, from, (0, 0), kind);
+            return found.map(|(s, p)| (s, (p + corner).to_f64()));
+        }
+        let bar = |layer| {
+            let map = layer_map_for_output(&output);
+            map.layers_on(layer).rev().find_map(|l| {
+                let place = map.layer_geometry(l)?.loc + corner;
+                let (surface, p) = l.surface_under(at - place.to_f64(), WindowSurfaceType::ALL)?;
+                Some((surface, (p + place).to_f64()))
+            })
+        };
+        let window = || {
+            self.desk.shown().into_iter().rev().find_map(|(id, [x, y, _, _])| {
+                let window = self.windows.get(&id)?;
+                let place = Point::from((x, y)) - window.geometry().loc;
+                let (surface, p) = window.surface_under(at - place.to_f64(), WindowSurfaceType::ALL)?;
+                Some((surface, (p + place).to_f64()))
+            })
+        };
+        bar(Layer::Overlay)
+            .or_else(|| bar(Layer::Top))
+            .or_else(window)
+            .or_else(|| bar(Layer::Bottom))
+            .or_else(|| bar(Layer::Background))
+    }
+
+    /// The keyboard goes to the lock, else to a bar that takes it, else to
+    /// the window with the focus.
+    pub fn give_focus(&mut self) {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return;
+        };
+        let locked = self.locked.state.hides();
+        if keyboard.is_grabbed() && !locked {
+            return; // a menu has it
+        }
+        let to = if locked {
+            let outputs = self.outputs();
+            outputs
+                .iter()
+                .find_map(|o| self.lock_surface(o))
+                .map(|s| s.wl_surface().clone())
+        } else {
+            self.bar_with_keys().or_else(|| {
+                let window = self.windows.get(&self.desk.focused()?)?;
+                Some(window.toplevel()?.wl_surface().clone())
+            })
+        };
+        if keyboard.current_focus() != to {
+            keyboard.set_focus(self, to, SERIAL_COUNTER.next_serial());
+        }
+    }
+}

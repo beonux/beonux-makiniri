@@ -1,0 +1,348 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The graphics card and the screens on it.
+
+use crate::{plain, wm::Wm};
+use makiniri_desk::Screen;
+use smithay::{
+    backend::{
+        allocator::{
+            Fourcc,
+            gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
+        },
+        drm::{
+            DrmDevice, DrmDeviceFd, DrmEvent,
+            compositor::DrmCompositor,
+            exporter::gbm::{GbmFramebufferExporter, NodeFilter},
+            output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
+        },
+        egl::{EGLContext, EGLDisplay},
+        renderer::{element::memory::MemoryRenderBuffer, gles::GlesRenderer},
+        session::Session,
+        udev::{UdevBackend, UdevEvent, primary_gpu},
+    },
+    desktop::layer_map_for_output,
+    output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
+    reexports::{
+        drm::control::{Device, Mode as DrmMode, ModeTypeFlags, connector, crtc},
+        rustix::fs::OFlags,
+        wayland_server::backend::GlobalId,
+    },
+    utils::{DeviceFd, Logical, Size, Transform},
+};
+use std::{error::Error, path::PathBuf};
+
+type Allocator = GbmAllocator<DrmDeviceFd>;
+type Exporter = GbmFramebufferExporter<DrmDeviceFd>;
+/// Each picture carries whether it hid the desktop.
+type Manager = DrmOutputManager<Allocator, Exporter, bool, DrmDeviceFd>;
+
+/// The card that draws and shows.
+pub struct Card {
+    manager: Manager,
+    pub renderer: GlesRenderer,
+    /// Its screens, left to right.
+    pub heads: Vec<Head>,
+    /// False while another session has the screens.
+    pub active: bool,
+}
+
+impl Card {
+    /// Whether a person can see one of its screens.
+    pub fn lit(&self) -> bool {
+        self.active && self.heads.iter().any(|h| h.now != Now::Off)
+    }
+}
+
+/// What a screen does now.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Now {
+    /// It can take a picture.
+    Ready,
+    /// Its last picture is not on the screen yet.
+    Waits,
+    /// Dark, to save power.
+    Off,
+}
+
+/// One screen.
+pub struct Head {
+    pub output: Output,
+    pub drm: DrmOutput<Allocator, Exporter, bool, DrmDeviceFd>,
+    connector: connector::Handle,
+    global: GlobalId,
+    /// The pointer at this screen's scale.
+    pub arrow: MemoryRenderBuffer,
+    /// Something changed since its last picture.
+    pub stale: bool,
+    /// It shows a picture without the desktop.
+    pub covered: bool,
+    pub now: Now,
+}
+
+/// An output's size in the units windows are placed in.
+pub fn size(output: &Output) -> Size<i32, Logical> {
+    let pixels = output.current_mode().map_or((0, 0).into(), |m| m.size);
+    pixels
+        .to_f64()
+        .to_logical(output.current_scale().fractional_scale())
+        .to_i32_round()
+}
+
+impl Wm {
+    /// Find the card, start it and light its screens.
+    pub fn open_card(&mut self) -> Result<(), Box<dyn Error>> {
+        let seat = self.session.seat();
+        let chosen = std::env::var_os("MAKINIRI_CARD").map(PathBuf::from);
+        let path = chosen.or(primary_gpu(&seat)?).ok_or("no graphics card on this seat")?;
+        let fd = self.session.open(
+            &path,
+            OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK,
+        )?;
+        let fd = DrmDeviceFd::new(DeviceFd::from(fd));
+        let (device, notifier) = DrmDevice::new(fd.clone(), true)?;
+        let gbm = GbmDevice::new(fd)?;
+        let renderer = renderer(&gbm)?;
+        let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
+        let formats = renderer.egl_context().dmabuf_render_formats().clone();
+        let exporter = GbmFramebufferExporter::new(gbm.clone(), NodeFilter::None);
+        let colours = [Fourcc::Xrgb8888, Fourcc::Argb8888];
+        let manager = DrmOutputManager::new(device, allocator, exporter, Some(gbm), colours, formats);
+        self.card = Some(Card {
+            manager,
+            renderer,
+            heads: Vec::new(),
+            active: true,
+        });
+        self.events.insert_source(notifier, |event, _, wm| match event {
+            DrmEvent::VBlank(crtc) => wm.shown(crtc),
+            DrmEvent::Error(why) => eprintln!("makiniri: the graphics card: {why}"),
+        })?;
+        self.events.insert_source(UdevBackend::new(&seat)?, |event, _, wm| {
+            if matches!(event, UdevEvent::Changed { .. }) {
+                wm.find_screens();
+            }
+        })?;
+        self.find_screens();
+        Ok(())
+    }
+
+    /// Screens were plugged in or out, or the card just started.
+    pub fn find_screens(&mut self) {
+        let Some(mut card) = self.card.take() else { return };
+        let found = connected(card.manager.device());
+        let stays = |h: &Head| found.iter().any(|(info, _)| info.handle() == h.connector);
+        let (kept, gone) = std::mem::take(&mut card.heads).into_iter().partition(stays);
+        card.heads = kept;
+        for head in gone {
+            for layer in layer_map_for_output(&head.output).layers() {
+                layer.layer_surface().send_close();
+            }
+            self.display.remove_global::<Self>(head.global);
+        }
+        for (info, crtc) in found {
+            if card.heads.iter().all(|h| h.connector != info.handle()) {
+                match self.light(&mut card, &info, crtc) {
+                    Ok(head) => card.heads.push(head),
+                    Err(why) => eprintln!("makiniri: {} does not start: {why}", name(&info)),
+                }
+            }
+        }
+        let mut left = 0;
+        for head in &card.heads {
+            head.output
+                .change_current_state(None, None, None, Some((left, 0).into()));
+            left += size(&head.output).w;
+        }
+        self.card = Some(card);
+        self.screens_changed();
+        self.dirty = true;
+    }
+
+    fn light(&self, card: &mut Card, info: &connector::Info, crtc: crtc::Handle) -> Result<Head, Box<dyn Error>> {
+        let modes: Vec<_> = info.modes().iter().map(plain_mode).collect();
+        let mode = info.modes()[plain::best_mode(&modes).ok_or("it has no mode")?];
+        let (across, down) = info.size().unwrap_or_default();
+        let millimetres = (across.cast_signed(), down.cast_signed());
+        let output = Output::new(
+            name(info),
+            PhysicalProperties {
+                size: millimetres.into(),
+                subpixel: Subpixel::Unknown,
+                make: "Unknown".into(),
+                model: "Unknown".into(),
+                serial_number: "Unknown".into(),
+            },
+        );
+        let (w, h, refresh, _) = plain_mode(&mode);
+        let scale = plain::scale((w, h), millimetres);
+        let wayland = Mode {
+            size: (w, h).into(),
+            refresh,
+        };
+        output.change_current_state(
+            Some(wayland),
+            Some(Transform::Normal),
+            Some(Scale::Fractional(scale)),
+            None,
+        );
+        output.set_preferred(wayland);
+        let nothing = DrmOutputRenderElements::<GlesRenderer, crate::draw::Piece>::default();
+        let drm = card.manager.lock().initialize_output(
+            crtc,
+            mode,
+            &[info.handle()],
+            &output,
+            None,
+            &mut card.renderer,
+            &nothing,
+        )?;
+        Ok(Head {
+            global: output.create_global::<Self>(&self.display),
+            arrow: crate::draw::arrow(scale),
+            connector: info.handle(),
+            output,
+            drm,
+            stale: true,
+            covered: false,
+            now: Now::Ready,
+        })
+    }
+
+    /// Tell the desk what screens there are and what the bars leave free.
+    pub fn screens_changed(&mut self) {
+        let screens = self.outputs().into_iter().map(|output| {
+            let (at, size) = (output.current_location(), size(&output));
+            let free = layer_map_for_output(&output).non_exclusive_zone();
+            let mode = output
+                .current_mode()
+                .map_or((0, 0, 0), |m| (m.size.w, m.size.h, m.refresh));
+            let about = output.physical_properties();
+            Screen {
+                name: output.name(),
+                make: about.make,
+                model: about.model,
+                mode,
+                area: [at.x, at.y, size.w, size.h],
+                free: [at.x + free.loc.x, at.y + free.loc.y, free.size.w, free.size.h],
+                scale: output.current_scale().fractional_scale(),
+            }
+        });
+        if let Err(why) = self.desk.set_screens(screens.collect()) {
+            eprintln!("makiniri: the screens stay as they were: {why}");
+        }
+        self.dirty = true;
+    }
+
+    fn head(&mut self, crtc: crtc::Handle) -> Option<&mut Head> {
+        self.card.as_mut()?.heads.iter_mut().find(|h| h.drm.crtc() == crtc)
+    }
+
+    /// A picture is on the screen.
+    fn shown(&mut self, crtc: crtc::Handle) {
+        let Some(head) = self.head(crtc) else { return };
+        match head.drm.frame_submitted() {
+            Ok(Some(hidden)) => head.covered = hidden,
+            Ok(None) => {}
+            Err(why) => eprintln!("makiniri: a picture was lost: {why}"),
+        }
+        self.ready(crtc);
+    }
+
+    /// The screen may have its next picture.
+    pub fn ready(&mut self, crtc: crtc::Handle) {
+        if let Some(head) = self.head(crtc).filter(|h| h.now == Now::Waits) {
+            head.now = Now::Ready;
+        }
+    }
+
+    /// Another session takes the screens.
+    pub fn pause(&mut self) {
+        if let Some(card) = &mut self.card {
+            card.active = false;
+            card.manager.pause();
+        }
+    }
+
+    /// They are ours again.
+    pub fn resume(&mut self) {
+        if let Some(card) = &mut self.card {
+            if let Err(why) = card.manager.lock().activate(true) {
+                eprintln!("makiniri: the screens do not return: {why}");
+            }
+            card.active = true;
+            for head in &mut card.heads {
+                if head.now == Now::Waits {
+                    head.now = Now::Ready;
+                }
+                head.stale = true;
+                head.drm.reset_buffers();
+            }
+        }
+        self.find_screens();
+    }
+
+    /// Switch every screen off, or on again.
+    pub fn light_screens(&mut self, on: bool) {
+        for head in self.card.iter_mut().flat_map(|c| &mut c.heads) {
+            if !on
+                && head.now != Now::Off
+                && let Err(why) = head.drm.with_compositor(DrmCompositor::clear)
+            {
+                eprintln!("makiniri: {} stays on: {why}", head.output.name());
+                continue;
+            }
+            head.now = if on { Now::Ready } else { Now::Off };
+            head.stale = true;
+        }
+    }
+}
+
+/// What draws, on this card.
+#[allow(unsafe_code)]
+fn renderer(gbm: &GbmDevice<DrmDeviceFd>) -> Result<GlesRenderer, Box<dyn Error>> {
+    // SAFETY: the display is made from a device that it keeps open itself.
+    let display = unsafe { EGLDisplay::new(gbm.clone())? };
+    let context = EGLContext::new(&display)?;
+    // SAFETY: the context is new and is used by no other thread.
+    Ok(unsafe { GlesRenderer::new(context)? })
+}
+
+/// Such as `eDP-1`.
+fn name(info: &connector::Info) -> String {
+    format!("{}-{}", info.interface().as_str(), info.interface_id())
+}
+
+/// Width, height, thousandths of a hertz, and whether the screen prefers it.
+fn plain_mode(mode: &DrmMode) -> (i32, i32, i32, bool) {
+    let ((w, h), exact) = (mode.size(), Mode::from(*mode));
+    (
+        i32::from(w),
+        i32::from(h),
+        exact.refresh,
+        mode.mode_type().contains(ModeTypeFlags::PREFERRED),
+    )
+}
+
+/// Every connector that has a screen, with a part of the card to drive it.
+fn connected(device: &DrmDevice) -> Vec<(connector::Info, crtc::Handle)> {
+    let Ok(all) = device.resource_handles() else {
+        return vec![];
+    };
+    let mut found: Vec<(connector::Info, crtc::Handle)> = Vec::new();
+    for handle in all.connectors() {
+        let Ok(info) = device.get_connector(*handle, true) else {
+            continue;
+        };
+        if info.state() != connector::State::Connected || info.modes().is_empty() {
+            continue;
+        }
+        let encoders = info.encoders().iter().filter_map(|e| device.get_encoder(*e).ok());
+        let mut can = encoders.flat_map(|e| all.filter_crtcs(e.possible_crtcs()));
+        if let Some(crtc) = can.find(|c| found.iter().all(|(_, used)| used != c)) {
+            found.push((info, crtc));
+        }
+    }
+    found
+}

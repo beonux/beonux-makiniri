@@ -216,8 +216,8 @@ build/Makiniri.app/Contents/MacOS/Makiniri --tile   # tile; Control-C puts every
 
 Makiniri is part of the [Beonux](https://github.com/beonux) family. Its layout
 core is the base of the window manager that Beonux is building for Linux. The
-shared parts are here and pass their tests on both systems; the Linux program
-itself does not exist yet. Everything lives in this repository until a split is justified: the Rust
+shared parts are here and pass their tests on both systems; the Linux program,
+in `linux/`, is a trial that no image uses yet. Everything lives in this repository until a split is justified: the Rust
 gate and, from 0.0.4, the core; the Swift app; and the fixture apps used
 to test it.
 

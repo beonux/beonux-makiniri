@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+[workspace]
+
+[package]
+name = "makiniri-linux"
+description = "The window manager of Beonux: a Wayland compositor on the layout core of makiniri."
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/beonux/beonux-makiniri"
+authors = ["Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>"]
+publish = false
+
+[[bin]]
+name = "makiniri"
+path = "src/main.rs"
+
+[dependencies]
+makiniri-desk = { path = "../crates/makiniri-desk" }
+makiniri-ipc = { path = "../crates/makiniri-ipc" }
+makiniri-rules = { path = "../crates/makiniri-rules" }
+
+# The one third-party dependency; ADR 0003 says why and how it is pinned.
+[dependencies.smithay]
+git = "https://github.com/Smithay/smithay"
+rev = "907cdaa774f9d7d62a2767a4de98bd4c6780df12"
+default-features = false
+features = ["backend_drm", "backend_egl", "backend_gbm", "backend_libinput", "backend_session_libseat", "backend_udev", "desktop", "renderer_gl", "use_system_lib", "wayland_frontend"]
+
+[profile.release]
+lto = "thin"
+
+[lints.rust]
+# Allowed in two places, each with its reason: starting the graphics driver,
+# and lending the Wayland display to the event loop.
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+cognitive_complexity = "deny"
+too_many_lines = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

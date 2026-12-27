@@ -1,0 +1,287 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Everything the window manager holds, and what it does after each event.
+
+use crate::{card::Card, lock::Locked, rings::Rings, shell::Shell};
+use makiniri_desk::Desk;
+use smithay::{
+    backend::session::libseat::LibSeatSession,
+    desktop::{PopupManager, Window},
+    input::{Seat, SeatHandler, SeatState, keyboard::XkbConfig, pointer::CursorImageStatus, tablet::TabletSeatHandler},
+    reexports::{
+        calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic},
+        wayland_server::{
+            Client, Display, DisplayHandle, Resource,
+            backend::{ClientData, ClientId, DisconnectReason},
+            protocol::{wl_buffer::WlBuffer, wl_surface::WlSurface},
+        },
+    },
+    wayland::{
+        buffer::BufferHandler,
+        compositor::{CompositorClientState, CompositorState},
+        cursor_shape::CursorShapeManagerState,
+        fractional_scale::{FractionalScaleHandler, FractionalScaleManagerState},
+        output::{OutputHandler, OutputManagerState},
+        pointer_constraints::PointerConstraintsHandler,
+        security_context::{
+            SecurityContext, SecurityContextHandler, SecurityContextListenerSource, SecurityContextState,
+        },
+        selection::{
+            SelectionHandler,
+            data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
+            ext_data_control::{DataControlHandler, DataControlState},
+            primary_selection::{PrimarySelectionHandler, PrimarySelectionState, set_primary_focus},
+        },
+        session_lock::SessionLockManagerState,
+        shell::{wlr_layer::WlrLayerShellState, xdg::XdgShellState},
+        shm::{ShmHandler, ShmState},
+        single_pixel_buffer::SinglePixelBufferState,
+        socket::ListeningSocketSource,
+        viewporter::ViewporterState,
+    },
+};
+use std::{
+    collections::BTreeMap,
+    error::Error,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+/// The space between windows: Beonux's third step, 13.
+const GAP: f64 = 13.0;
+
+/// The Wayland protocols' own state.
+pub struct Protocols {
+    pub compositor: CompositorState,
+    pub xdg: XdgShellState,
+    pub layers: WlrLayerShellState,
+    pub shm: ShmState,
+    pub seats: SeatState<Wm>,
+    pub data: DataDeviceState,
+    pub primary: PrimarySelectionState,
+    pub control: DataControlState,
+    pub locks: SessionLockManagerState,
+}
+
+/// The window manager.
+pub struct Wm {
+    pub display: DisplayHandle,
+    pub events: LoopHandle<'static, Wm>,
+    pub running: bool,
+    pub start: Instant,
+    pub protocols: Protocols,
+    pub seat: Seat<Wm>,
+    pub popups: PopupManager,
+    pub cursor: CursorImageStatus,
+    pub session: LibSeatSession,
+    pub card: Option<Card>,
+    /// Screens and windows, and where each is.
+    pub desk: Desk,
+    /// The windows of the desk, by its numbers.
+    pub windows: BTreeMap<u32, Window>,
+    /// Windows that have not said yet what they are.
+    pub new: Vec<Window>,
+    /// The bar or launcher that was clicked and takes the keyboard.
+    pub bar: Option<WlSurface>,
+    pub locked: Locked,
+    pub shell: Shell,
+    pub rings: Rings,
+    /// Whether something changed since the last picture.
+    pub dirty: bool,
+}
+
+/// What we know of a program.
+#[derive(Default)]
+pub struct Program {
+    compositor: CompositorClientState,
+    /// It runs in a sandbox, such as one from Flathub.
+    sandboxed: bool,
+}
+
+impl ClientData for Program {
+    fn initialized(&self, _: ClientId) {}
+    fn disconnected(&self, _: ClientId, _: DisconnectReason) {}
+}
+
+/// Whether a program may draw over others, lock the screen and read the
+/// clipboard unasked: not from a sandbox.
+fn trusted(client: &Client) -> bool {
+    client.get_data::<Program>().is_some_and(|p| !p.sandboxed)
+}
+
+impl Wm {
+    /// Start: the socket for programs, the seat, and the screens.
+    pub fn new(events: &LoopHandle<'static, Self>) -> Result<Self, Box<dyn Error>> {
+        let display: Display<Self> = Display::new()?;
+        let handle = display.handle();
+        let mut protocols = Self::protocols(&handle);
+        let mut seat = protocols.seats.new_wl_seat(&handle, "seat0");
+        seat.add_keyboard(XkbConfig::default(), 400, 30)?;
+        seat.add_pointer();
+        let session = crate::input::start(events)?;
+        listen(display, events)?;
+        let mut wm = Self {
+            display: handle,
+            events: events.clone(),
+            running: true,
+            start: Instant::now(),
+            protocols,
+            seat,
+            popups: PopupManager::default(),
+            cursor: CursorImageStatus::default_named(),
+            session,
+            card: None,
+            desk: Desk::new(GAP),
+            windows: BTreeMap::new(),
+            new: Vec::new(),
+            bar: None,
+            locked: Locked::default(),
+            shell: Shell::listen(events)?,
+            rings: Rings::default(),
+            dirty: true,
+        };
+        wm.open_card()?;
+        Ok(wm)
+    }
+
+    fn protocols(d: &DisplayHandle) -> Protocols {
+        OutputManagerState::new_with_xdg_output::<Self>(d);
+        ViewporterState::new::<Self>(d);
+        FractionalScaleManagerState::new::<Self>(d);
+        CursorShapeManagerState::new::<Self>(d);
+        SinglePixelBufferState::new::<Self>(d);
+        SecurityContextState::new::<Self, _>(d, trusted);
+        let primary = PrimarySelectionState::new::<Self>(d);
+        Protocols {
+            compositor: CompositorState::new::<Self>(d),
+            xdg: XdgShellState::new::<Self>(d),
+            layers: WlrLayerShellState::new_with_filter::<Self, _>(d, trusted),
+            shm: ShmState::new::<Self>(d, vec![]),
+            seats: SeatState::new(),
+            data: DataDeviceState::new::<Self>(d),
+            control: DataControlState::new::<Self, _>(d, Some(&primary), trusted),
+            primary,
+            locks: SessionLockManagerState::new::<Self, _>(d, trusted),
+        }
+    }
+
+    /// How long to sleep when nothing happens: for good, unless the lock
+    /// waits for something that sends no event.
+    pub fn look_again(&self) -> Option<Duration> {
+        self.locked.waits().then_some(Duration::from_millis(100))
+    }
+
+    /// After each event: everything that follows from it, once.
+    pub fn settle(&mut self) {
+        self.popups.cleanup();
+        self.check_lock();
+        if self.dirty {
+            self.place_windows();
+            self.give_focus();
+            self.tell_shell();
+        }
+        self.draw();
+        if let Err(why) = self.display.flush_clients() {
+            eprintln!("makiniri: a program could not be told: {why}");
+        }
+    }
+}
+
+/// Take programs that connect, and what they say.
+fn listen(display: Display<Wm>, events: &LoopHandle<'static, Wm>) -> Result<(), Box<dyn Error>> {
+    let socket = ListeningSocketSource::new_auto()?;
+    println!("WAYLAND_DISPLAY={}", socket.socket_name().to_string_lossy());
+    events.insert_source(socket, |stream, (), wm| {
+        let _ = wm.display.insert_client(stream, Arc::new(Program::default()));
+    })?;
+    let display = Generic::new(display, Interest::READ, Mode::Level);
+    #[allow(unsafe_code)]
+    events.insert_source(display, |_, display, wm| {
+        // SAFETY: the display is not dropped while its source is here.
+        unsafe { display.get_mut() }.dispatch_clients(wm)?;
+        Ok(PostAction::Continue)
+    })?;
+    Ok(())
+}
+
+/// The part of a program that the surfaces need.
+pub fn surfaces_of(client: &Client) -> &CompositorClientState {
+    static NONE: std::sync::OnceLock<CompositorClientState> = std::sync::OnceLock::new();
+    client
+        .get_data::<Program>()
+        .map_or_else(|| NONE.get_or_init(CompositorClientState::default), |p| &p.compositor)
+}
+
+impl SecurityContextHandler for Wm {
+    fn context_created(&mut self, source: SecurityContextListenerSource, _: SecurityContext) {
+        let added = self.events.insert_source(source, |stream, (), wm| {
+            let program = Program {
+                sandboxed: true,
+                ..Program::default()
+            };
+            let _ = wm.display.insert_client(stream, Arc::new(program));
+        });
+        if let Err(why) = added {
+            eprintln!("makiniri: a sandbox could not connect: {why}");
+        }
+    }
+}
+
+impl SeatHandler for Wm {
+    type KeyboardFocus = WlSurface;
+    type PointerFocus = WlSurface;
+    type TouchFocus = WlSurface;
+
+    fn seat_state(&mut self) -> &mut SeatState<Self> {
+        &mut self.protocols.seats
+    }
+
+    fn cursor_image(&mut self, _: &Seat<Self>, image: CursorImageStatus) {
+        self.cursor = image;
+        self.dirty = true;
+    }
+
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
+        let client = focused.and_then(|s| self.display.get_client(s.id()).ok());
+        set_data_device_focus(&self.display, seat, client.clone());
+        set_primary_focus(&self.display, seat, client);
+    }
+}
+
+impl PointerConstraintsHandler for Wm {}
+impl TabletSeatHandler for Wm {
+    type ToolFocus = WlSurface;
+}
+impl BufferHandler for Wm {
+    fn buffer_destroyed(&mut self, _: &WlBuffer) {}
+}
+impl ShmHandler for Wm {
+    fn shm_state(&self) -> &ShmState {
+        &self.protocols.shm
+    }
+}
+impl SelectionHandler for Wm {
+    type SelectionUserData = ();
+}
+impl DataDeviceHandler for Wm {
+    fn data_device_state(&mut self) -> &mut DataDeviceState {
+        &mut self.protocols.data
+    }
+}
+impl PrimarySelectionHandler for Wm {
+    fn primary_selection_state(&mut self) -> &mut PrimarySelectionState {
+        &mut self.protocols.primary
+    }
+}
+impl DataControlHandler for Wm {
+    fn data_control_state(&mut self) -> &mut DataControlState {
+        &mut self.protocols.control
+    }
+}
+impl smithay::input::dnd::DndGrabHandler for Wm {}
+impl WaylandDndGrabHandler for Wm {}
+impl FractionalScaleHandler for Wm {}
+impl OutputHandler for Wm {}
+
+smithay::delegate_dispatch2!(Wm);

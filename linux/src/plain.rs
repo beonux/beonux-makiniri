@@ -1,0 +1,135 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What is decided from plain numbers, so that it is tested without a
+//! screen.
+
+/// The mode a screen starts with: the one it prefers, else the one with
+/// the most pixels, the fastest of those. Each is width, height, rate in
+/// thousandths of a hertz, and whether the screen prefers it.
+pub fn best_mode(modes: &[(i32, i32, i32, bool)]) -> Option<usize> {
+    let rank = |m: &(i32, i32, i32, bool)| (m.3, i64::from(m.0) * i64::from(m.1), m.2);
+    (0..modes.len()).max_by_key(|at| rank(&modes[*at]))
+}
+
+/// How large things are drawn on a screen of this many pixels and
+/// millimetres: 1, 1.5 or 2. A screen that does not know its size gets 1.
+pub fn scale(pixels: (i32, i32), millimetres: (i32, i32)) -> f64 {
+    let ((w, h), (across, down)) = (pixels, millimetres);
+    if across < 100 || down < 50 || h < 1000 {
+        return 1.0;
+    }
+    match f64::from(w) * 25.4 / f64::from(across) {
+        dots if dots >= 192.0 => 2.0,
+        dots if dots >= 144.0 => 1.5,
+        _ => 1.0,
+    }
+}
+
+/// The parent in a line of `/proc/<pid>/stat`: number, name, state, parent.
+/// The name is in brackets and may hold any character, brackets too.
+pub fn parent(stat: &str) -> Option<i32> {
+    let (_, rest) = stat.rsplit_once(") ")?;
+    rest.split(' ').nth(1)?.parse().ok()
+}
+
+/// The nearest point to `(x, y)` that is on one of the screens, each left,
+/// top, width and height.
+pub fn on_screen(screens: &[[i32; 4]], x: f64, y: f64) -> (f64, f64) {
+    let clamp = |v: f64, start: i32, length: i32| {
+        let start = f64::from(start);
+        v.clamp(start, start + f64::from(length.max(1)) - 1.0)
+    };
+    let near = screens.iter().map(|[l, t, w, h]| (clamp(x, *l, *w), clamp(y, *t, *h)));
+    let far = |(a, b): &(f64, f64)| (a - x).powi(2) + (b - y).powi(2);
+    near.min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or((x, y))
+}
+
+/// Side of the pointer's picture, in pixels at a scale of 1.
+pub const ARROW: i32 = 24;
+
+/// The pointer: a black arrow with a white edge, `side` pixels square, as
+/// blue, green, red and opacity.
+pub fn arrow(side: i32) -> Vec<u8> {
+    let unit = f64::from(side) / f64::from(ARROW);
+    let mut pixels = Vec::new();
+    for y in 0..side {
+        for x in 0..side {
+            let (x, y) = ((f64::from(x) + 0.5) / unit, (f64::from(y) + 0.5) / unit);
+            pixels.extend(match (in_arrow(x, y, 0.0), in_arrow(x, y, 1.0)) {
+                (true, true) => [0, 0, 0, 255],
+                (true, false) => [255; 4],
+                _ => [0; 4],
+            });
+        }
+    }
+    pixels
+}
+
+/// Whether a point is in the arrow, `edge` units away from its outline.
+fn in_arrow(x: f64, y: f64, edge: f64) -> bool {
+    // Its left side is upright, its right one falls at 45 degrees, and the
+    // lower one goes up to the left at the golden ratio.
+    let lower = 19.0 - x / 1.618;
+    x >= edge && y - x >= edge * 1.42 && y <= lower - edge * 1.2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_parent_is_found_behind_any_name() {
+        assert_eq!(parent("7 (foot) S 5 7 7 0"), Some(5));
+        assert_eq!(parent("7 (a) R 9 (b) S 5 7"), Some(5), "brackets in the name");
+        assert_eq!(parent(""), None);
+        assert_eq!(parent("7 (foot) S"), None);
+    }
+
+    #[test]
+    fn a_screen_starts_with_the_mode_it_prefers() {
+        let modes = [
+            (1920, 1080, 60_000, false),
+            (1280, 800, 60_000, true),
+            (1920, 1080, 144_000, false),
+        ];
+        assert_eq!(best_mode(&modes), Some(1));
+        assert_eq!(
+            best_mode(&[modes[0], modes[2]]),
+            Some(1),
+            "else the largest and fastest"
+        );
+        assert_eq!(best_mode(&[]), None);
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp)] // three exact values
+    fn a_dense_screen_draws_larger() {
+        assert_eq!(scale((2560, 1600), (286, 179)), 2.0, "a 13-inch laptop");
+        assert_eq!(scale((2560, 1440), (344, 194)), 1.5, "a 15-inch laptop");
+        assert_eq!(scale((1920, 1080), (527, 296)), 1.0, "a 24-inch screen");
+        assert_eq!(scale((3840, 2160), (0, 0)), 1.0, "a projector that does not say");
+        assert_eq!(scale((1280, 800), (120, 75)), 1.0, "too few lines to spare");
+    }
+
+    #[test]
+    fn the_pointer_stays_on_a_screen() {
+        let two = [[0, 0, 100, 100], [100, 0, 50, 50]];
+        assert_eq!(on_screen(&two, 30.0, 40.0), (30.0, 40.0));
+        assert_eq!(on_screen(&two, -5.0, 200.0), (0.0, 99.0));
+        assert_eq!(on_screen(&two, 140.0, 60.0), (140.0, 49.0));
+        assert_eq!(on_screen(&[], 7.0, 8.0), (7.0, 8.0));
+    }
+
+    #[test]
+    fn the_arrow_has_its_tip_at_the_corner_and_an_edge_all_round() {
+        let side = ARROW * 2;
+        let pixels = arrow(side);
+        assert_eq!(pixels.len(), usize::try_from(side * side * 4).unwrap());
+        let at = |x: usize, y: usize| pixels[(y * 48 + x) * 4 + 3];
+        assert_eq!((at(0, 1), at(47, 0), at(47, 47)), (255, 0, 0));
+        let whites = pixels.chunks(4).filter(|p| p == &[255; 4]).count();
+        let blacks = pixels.chunks(4).filter(|p| p == &[0, 0, 0, 255]).count();
+        assert!(whites > 100 && blacks > whites, "{whites} {blacks}");
+    }
+}

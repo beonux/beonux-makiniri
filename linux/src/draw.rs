@@ -1,0 +1,238 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What each screen shows, front to back.
+
+use crate::{
+    card::{Head, Now},
+    plain,
+    wm::Wm,
+};
+use smithay::{
+    backend::{
+        allocator::Fourcc,
+        drm::compositor::FrameFlags,
+        renderer::{
+            element::{
+                AsRenderElements, Kind,
+                memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
+                solid::SolidColorRenderElement,
+                surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
+            },
+            gles::GlesRenderer,
+        },
+    },
+    desktop::{layer_map_for_output, utils::send_frames_surface_tree},
+    input::pointer::{CursorImageStatus, CursorImageSurfaceData},
+    output::Output,
+    reexports::{
+        calloop::timer::{TimeoutAction, Timer},
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
+    utils::{IsAlive, Logical, Physical, Point, Scale, Transform},
+    wayland::{compositor::with_states, shell::wlr_layer::Layer},
+};
+use std::time::Duration;
+
+smithay::backend::renderer::element::render_elements! {
+    /// One thing on the screen.
+    pub Piece<=GlesRenderer>;
+    /// What a program drew.
+    Surface=WaylandSurfaceRenderElement<GlesRenderer>,
+    /// What we drew: the pointer.
+    Picture=MemoryRenderBufferRenderElement<GlesRenderer>,
+    /// A line of a ring.
+    Line=SolidColorRenderElement,
+}
+
+/// The pointer's picture at `scale`.
+pub fn arrow(scale: f64) -> MemoryRenderBuffer {
+    #[allow(clippy::cast_possible_truncation)] // 24, 36 or 48
+    let side = (f64::from(plain::ARROW) * scale).round() as i32;
+    MemoryRenderBuffer::from_slice(
+        &plain::arrow(side),
+        Fourcc::Argb8888,
+        (side, side),
+        1,
+        Transform::Normal,
+        None,
+    )
+}
+
+impl Wm {
+    /// Draw every screen that changed and is ready for a new picture.
+    pub fn draw(&mut self) {
+        self.turn_rings();
+        let Some(mut card) = self.card.take() else { return };
+        for head in &mut card.heads {
+            head.stale |= self.dirty;
+            if head.stale && head.now == Now::Ready && card.active {
+                head.stale = false;
+                self.draw_head(&mut card.renderer, head);
+            }
+        }
+        self.dirty = false;
+        self.card = Some(card);
+    }
+
+    fn draw_head(&self, renderer: &mut GlesRenderer, head: &mut Head) {
+        let hidden = self.locked.state.hides();
+        let pieces = self.pieces(renderer, head, hidden);
+        let drawn = head
+            .drm
+            .render_frame(renderer, &pieces, [0.0, 0.0, 0.0, 1.0], FrameFlags::DEFAULT);
+        let same = match drawn {
+            Ok(frame) => frame.is_empty,
+            Err(why) => {
+                eprintln!("makiniri: {} was not drawn: {why}", head.output.name());
+                self.rest(head);
+                head.stale = true;
+                return;
+            }
+        };
+        self.drawn(&head.output, hidden);
+        if same {
+            // The picture on the screen is already this one.
+            head.covered = hidden;
+            self.rest(head);
+        } else if let Err(why) = head.drm.queue_frame(hidden) {
+            eprintln!("makiniri: {} was not shown: {why}", head.output.name());
+            self.rest(head);
+            head.stale = true;
+        } else {
+            head.now = Now::Waits;
+        }
+    }
+
+    /// Wait as long as one picture lasts, so that a program that asks for
+    /// the next one without drawing does not keep us busy.
+    fn rest(&self, head: &mut Head) {
+        head.now = Now::Waits;
+        let (crtc, rate) = (
+            head.drm.crtc(),
+            head.output.current_mode().map_or(60_000, |m| m.refresh.max(1_000)),
+        );
+        let time = Duration::from_secs_f64(1000.0 / f64::from(rate));
+        let added = self.events.insert_source(Timer::from_duration(time), move |_, (), wm| {
+            wm.ready(crtc);
+            TimeoutAction::Drop
+        });
+        if added.is_err() {
+            head.now = Now::Ready;
+        }
+    }
+
+    /// Everything on this screen, the front first. `hidden` is a locked
+    /// desktop: then it is the lock's surface and nothing else.
+    fn pieces(&self, renderer: &mut GlesRenderer, head: &Head, hidden: bool) -> Vec<Piece> {
+        let output = &head.output;
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        let mut pieces = self.pointer_pieces(renderer, head, scale);
+        if hidden {
+            if let Some(lock) = self.lock_surface(output) {
+                pieces.extend(tree(
+                    renderer,
+                    lock.wl_surface(),
+                    (0, 0).into(),
+                    scale,
+                    Kind::Unspecified,
+                ));
+            }
+            return pieces;
+        }
+        for layer in [Layer::Overlay, Layer::Top] {
+            pieces.extend(bars(renderer, output, layer, scale));
+        }
+        let corner = output.current_location();
+        for (id, [x, y, _, _]) in self.desk.shown().into_iter().rev() {
+            if let Some(window) = self.windows.get(&id) {
+                let at = Point::<i32, Logical>::from((x, y)) - corner - window.geometry().loc;
+                pieces.extend(window.render_elements(renderer, at.to_physical_precise_round(scale), scale, 1.0));
+            }
+            pieces.extend(self.rings.pieces(id, corner, scale));
+        }
+        for layer in [Layer::Bottom, Layer::Background] {
+            pieces.extend(bars(renderer, output, layer, scale));
+        }
+        pieces
+    }
+
+    fn pointer_pieces(&self, renderer: &mut GlesRenderer, head: &Head, scale: Scale<f64>) -> Vec<Piece> {
+        let at = Point::<f64, Logical>::from(self.pointer()) - head.output.current_location().to_f64();
+        match &self.cursor {
+            CursorImageStatus::Hidden => vec![],
+            CursorImageStatus::Surface(surface) if surface.alive() => {
+                let spot = with_states(surface, |states| {
+                    let data = states
+                        .data_map
+                        .get::<CursorImageSurfaceData>()
+                        .and_then(|d| d.lock().ok());
+                    data.map(|d| d.hotspot).unwrap_or_default()
+                });
+                let at = (at - spot.to_f64()).to_physical_precise_round(scale);
+                tree(renderer, surface, at, scale, Kind::Cursor)
+            }
+            _ => {
+                let at = at.to_physical(scale);
+                let size = Some((plain::ARROW, plain::ARROW).into());
+                let drawn = MemoryRenderBufferRenderElement::from_buffer(
+                    renderer,
+                    at,
+                    &head.arrow,
+                    None,
+                    None,
+                    size,
+                    Kind::Cursor,
+                );
+                drawn.map(Piece::from).into_iter().collect()
+            }
+        }
+    }
+
+    /// Tell the programs that were drawn to go on. Hidden ones wait, which
+    /// saves power.
+    fn drawn(&self, output: &Output, hidden: bool) {
+        let time = self.start.elapsed();
+        let on = |_: &WlSurface, _: &smithay::wayland::compositor::SurfaceData| Some(output.clone());
+        if let CursorImageStatus::Surface(surface) = &self.cursor {
+            send_frames_surface_tree(surface, output, time, None, on);
+        }
+        if hidden {
+            if let Some(lock) = self.lock_surface(output) {
+                send_frames_surface_tree(lock.wl_surface(), output, time, None, on);
+            }
+            return;
+        }
+        for layer in layer_map_for_output(output).layers() {
+            layer.send_frame(output, time, None, on);
+        }
+        for (id, _) in self.desk.shown() {
+            if let Some(window) = self.windows.get(&id) {
+                window.send_frame(output, time, None, on);
+            }
+        }
+    }
+}
+
+/// A surface and everything on it.
+fn tree(
+    renderer: &mut GlesRenderer,
+    surface: &WlSurface,
+    at: Point<i32, Physical>,
+    scale: Scale<f64>,
+    kind: Kind,
+) -> Vec<Piece> {
+    render_elements_from_surface_tree(renderer, surface, at, scale, 1.0, kind)
+}
+
+/// The bars of one layer, the front first.
+fn bars(renderer: &mut GlesRenderer, output: &Output, layer: Layer, scale: Scale<f64>) -> Vec<Piece> {
+    let map = layer_map_for_output(output);
+    let mut pieces = Vec::new();
+    for bar in map.layers_on(layer).rev() {
+        if let Some(area) = map.layer_geometry(bar) {
+            pieces.extend(bar.render_elements(renderer, area.loc.to_physical_precise_round(scale), scale, 1.0));
+        }
+    }
+    pieces
+}

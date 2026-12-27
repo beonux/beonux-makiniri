@@ -1,0 +1,128 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The bar, the dock, the wallpaper and everything else that is not a
+//! window: surfaces that hold on to an edge of the screen.
+
+use crate::wm::Wm;
+use smithay::{
+    desktop::{LayerSurface, PopupKind, WindowSurfaceType, layer_map_for_output},
+    output::Output,
+    reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface},
+    wayland::{
+        compositor::with_states,
+        shell::{
+            wlr_layer::{
+                KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData, WlrLayerShellHandler,
+                WlrLayerShellState,
+            },
+            xdg::PopupSurface,
+        },
+    },
+};
+
+impl Wm {
+    /// Every output, left to right.
+    pub fn outputs(&self) -> Vec<Output> {
+        self.card
+            .iter()
+            .flat_map(|c| c.heads.iter().map(|h| h.output.clone()))
+            .collect()
+    }
+
+    /// Where the bar `surface` is: left, top, width and height.
+    pub fn bar_area(&self, surface: &WlSurface) -> Option<[i32; 4]> {
+        self.outputs().iter().find_map(|output| {
+            let map = layer_map_for_output(output);
+            let area = map.layer_geometry(map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL)?)?;
+            let at = output.current_location() + area.loc;
+            Some([at.x, at.y, area.size.w, area.size.h])
+        })
+    }
+
+    /// A bar has drawn or changed: give it its place, and the windows what
+    /// is left.
+    pub fn bar_committed(&mut self, surface: &WlSurface) {
+        for output in self.outputs() {
+            let mut map = layer_map_for_output(&output);
+            let Some(layer) = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).cloned() else {
+                continue;
+            };
+            map.arrange();
+            let sent = with_states(surface, |states| {
+                let data = states.data_map.get::<LayerSurfaceData>().and_then(|d| d.lock().ok());
+                data.is_some_and(|d| d.initial_configure_sent)
+            });
+            if !sent {
+                layer.layer_surface().send_configure();
+            }
+            drop(map);
+            self.screens_changed();
+        }
+    }
+
+    /// The bar or launcher that takes the keyboard now: one that insists,
+    /// else the one that was clicked.
+    pub fn bar_with_keys(&self) -> Option<WlSurface> {
+        let wants = |layer: &LayerSurface, how| layer.cached_state().keyboard_interactivity == how;
+        for output in self.outputs() {
+            let map = layer_map_for_output(&output);
+            for on in [Layer::Overlay, Layer::Top] {
+                if let Some(layer) = map
+                    .layers_on(on)
+                    .rev()
+                    .find(|l| wants(l, KeyboardInteractivity::Exclusive))
+                {
+                    return Some(layer.wl_surface().clone());
+                }
+            }
+        }
+        let clicked = self.bar.as_ref()?;
+        let here = self.outputs().iter().any(|output| {
+            let map = layer_map_for_output(output);
+            let layer = map.layer_for_surface(clicked, WindowSurfaceType::TOPLEVEL);
+            layer.is_some_and(LayerSurface::can_receive_keyboard_focus)
+        });
+        here.then(|| clicked.clone())
+    }
+}
+
+impl WlrLayerShellHandler for Wm {
+    fn shell_state(&mut self) -> &mut WlrLayerShellState {
+        &mut self.protocols.layers
+    }
+
+    fn new_layer_surface(&mut self, surface: WlrLayerSurface, output: Option<WlOutput>, _: Layer, namespace: String) {
+        let (x, y) = self.pointer();
+        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
+        let here = self.desk.screen_at(x as i32, y as i32);
+        let output = output
+            .as_ref()
+            .and_then(Output::from_resource)
+            .or_else(|| self.outputs().get(here).cloned());
+        let Some(output) = output else {
+            surface.send_close();
+            return;
+        };
+        let layer = LayerSurface::new(surface, namespace);
+        if let Err(why) = layer_map_for_output(&output).map_layer(&layer) {
+            eprintln!("makiniri: a bar has no place: {why}");
+        }
+    }
+
+    fn new_popup(&mut self, _: WlrLayerSurface, popup: PopupSurface) {
+        let _ = self.popups.track_popup(PopupKind::Xdg(popup));
+    }
+
+    fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
+        for output in self.outputs() {
+            let mut map = layer_map_for_output(&output);
+            let gone = map.layers().find(|l| l.layer_surface() == &surface).cloned();
+            if let Some(layer) = gone {
+                map.unmap_layer(&layer);
+            }
+        }
+        self.screens_changed();
+        self.dirty = true;
+    }
+}

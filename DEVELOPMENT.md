@@ -19,10 +19,14 @@
 
 ```text
 Cargo.toml, crates/xtask   the gate (cargo xtask ci)
+crates/makiniri-desk           screens, windows and what is asked of them, for both systems
 crates/makiniri-ipc            the messages between the window manager and its shell
 crates/makiniri-layout         the layout model; makiniri-strip, its line protocol
 crates/makiniri-rules          rules in whole numbers, written to be proven
 fuzz/                      fuzz targets, seeds and dictionaries
+linux/                     the window manager for Linux, its own workspace (ADR 0003)
+  tests/lock_test.py       the lock on a virtual screen: load `vkms`, run as root
+  tests/ring_test.py       the ring around windows, run the same way
 .clusterfuzzlite/          ClusterFuzzLite's build
 app/Package.swift          the macOS host and fixtures (no dependencies)
   Sources/MakiniriPlatform     capability model, observer, private inventory
