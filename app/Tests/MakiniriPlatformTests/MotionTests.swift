@@ -334,6 +334,7 @@ extension WindowTests {
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         }
         #expect(tiler.motion?.isRunning == false)
+        try drain(tiler) // the glide's last writes leave the main thread too
         let shown: [CGRect] = tiler.tiled.values.compactMap { AXWindows.frame(of: $0.element) }
         for column in tiler.layout.windows where column.intersects(area) {
             let match = shown.contains { (frame: CGRect) -> Bool in

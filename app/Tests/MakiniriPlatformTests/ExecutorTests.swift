@@ -142,19 +142,27 @@ extension WindowTests {
         let area = viewport(visible: NSScreen.main?.visibleFrame, primary: NSScreen.screens.first?.frame)
         #expect(throws: Never.self) { try tiler.start(viewport: area).get() }
         try drain(tiler)
+        // The columns swap and glide, timed the same way both times: how
+        // fast this Mac is counts in both, a wait for A only in the second.
+        func timed(_ command: String) -> Double {
+            let started = DispatchTime.now().uptimeNanoseconds
+            #expect(throws: Never.self) { try tiler.perform(command).get() }
+            RunLoop.main.run(until: Date().addingTimeInterval(Motion.duration * 2))
+            #expect(tiler.motion?.isRunning == false, "the glide ran its course")
+            return Double(DispatchTime.now().uptimeNanoseconds - started) / 1e9
+        }
+        let free = timed("move-left")
+        try drain(tiler)
         #expect(Fixtures.request("stall 3000", .a) == "stalling 3000")
         usleep(100_000)
-        let started = DispatchTime.now().uptimeNanoseconds
-        #expect(throws: Never.self) { try tiler.perform("move-left").get() } // the columns swap and glide
-        RunLoop.main.run(until: Date().addingTimeInterval(Motion.duration * 2))
-        let took = Double(DispatchTime.now().uptimeNanoseconds - started) / 1e9
-        #expect(tiler.motion?.isRunning == false, "the glide ran its course")
-        #expect(took < Motion.duration * 2 + 0.1, "the glide waits for no app: \(took) s")
+        let took = timed("move-right")
+        // One write that waited would cost its whole time limit, 0.25 s.
+        #expect(took < free + 0.1, "the glide waits for no app: \(took) s, \(free) s when all answer")
         try wait("A to answer again", seconds: 10) { Fixtures.request("ping", .a) != nil }
         try drain(tiler)
         #expect(throws: Never.self) { try tiler.refresh().get() }
         try drain(tiler)
-        // Swapped, so each window is checked against its own frame.
+        // Swapped and back, so each window is checked against its own frame.
         try wait("both where the plan says", seconds: 5) {
             tiler.tiled.allSatisfy { id, window in
                 guard let shown = AXWindows.frame(of: window.element), let planned = tiler.placed[id] else {
