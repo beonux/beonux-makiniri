@@ -9,7 +9,7 @@
 import AppKit
 
 enum ProblemReport {
-    static let issues = "https://github.com/sebastienrousseau/makiniri/issues/new"
+    static let issues = "https://github.com/beonux/beonux-makiniri/issues/new"
     /// Longer links are cut short by browsers and by GitHub.
     static let limit = 8000
 

@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sebastienrousseau/makiniri/actions"><img src="https://img.shields.io/github/actions/workflow/status/sebastienrousseau/makiniri/ci.yml?style=for-the-badge&logo=github" alt="Build" height="28" /></a>
-  <a href="https://github.com/sebastienrousseau/makiniri/releases"><img src="https://img.shields.io/github/v/release/sebastienrousseau/makiniri?style=for-the-badge&color=fc8d62&logo=apple" alt="Registry" height="28" /></a>
-  <a href="https://github.com/sebastienrousseau/makiniri/tree/main/docs"><img src="https://img.shields.io/badge/docs-in%20repository-blue?style=for-the-badge&labelColor=555555&logo=markdown" alt="Docs" height="28" /></a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/sebastienrousseau/makiniri"><img src="https://img.shields.io/ossf-scorecard/github.com/sebastienrousseau/makiniri?style=for-the-badge&label=OpenSSF%20Scorecard&logo=openssf" alt="OpenSSF Scorecard" height="28" /></a>
+  <a href="https://github.com/beonux/beonux-makiniri/actions"><img src="https://img.shields.io/github/actions/workflow/status/beonux/beonux-makiniri/ci.yml?style=for-the-badge&logo=github" alt="Build" height="28" /></a>
+  <a href="https://github.com/beonux/beonux-makiniri/releases"><img src="https://img.shields.io/github/v/release/beonux/beonux-makiniri?style=for-the-badge&color=fc8d62&logo=apple" alt="Registry" height="28" /></a>
+  <a href="https://github.com/beonux/beonux-makiniri/tree/main/docs"><img src="https://img.shields.io/badge/docs-in%20repository-blue?style=for-the-badge&labelColor=555555&logo=markdown" alt="Docs" height="28" /></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/beonux/beonux-makiniri"><img src="https://img.shields.io/ossf-scorecard/github.com/beonux/beonux-makiniri?style=for-the-badge&label=OpenSSF%20Scorecard&logo=openssf" alt="OpenSSF Scorecard" height="28" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg?style=for-the-badge" alt="License: GPL-3.0-or-later" height="28" /></a>
-  <a href="https://github.com/sebastienrousseau/makiniri/blob/main/docs/POLICIES.md"><img src="https://img.shields.io/badge/macOS-27.3%20%7C%20Rust%201.85-93450a.svg?style=for-the-badge&logo=apple" alt="macOS 27.3, Rust 1.85" height="28" /></a>
+  <a href="https://github.com/beonux/beonux-makiniri/blob/main/docs/POLICIES.md"><img src="https://img.shields.io/badge/macOS-27.3%20%7C%20Rust%201.85-93450a.svg?style=for-the-badge&logo=apple" alt="macOS 27.3, Rust 1.85" height="28" /></a>
 </p>
 
 <p align="center">
@@ -68,7 +68,7 @@ Not offered: Makiniri is an app. MakiniriPlatform is internal and unpublished.
 Build the app from source:
 
 ```sh
-git clone https://github.com/sebastienrousseau/makiniri && cd makiniri
+git clone https://github.com/beonux/beonux-makiniri && cd beonux-makiniri
 make bundle   # builds and signs build/Makiniri.app
 make install  # bundles, then copies Makiniri.app into ~/Applications
 ```
@@ -214,7 +214,9 @@ build/Makiniri.app/Contents/MacOS/Makiniri --tile   # tile; Control-C puts every
 
 ## The Makiniri ecosystem
 
-Everything lives in this repository until a split is justified: the Rust
+Makiniri is part of the [Beonux](https://github.com/beonux) family. Its layout
+core is the base of the window manager that Beonux is building for Linux; none
+of that exists here yet. Everything lives in this repository until a split is justified: the Rust
 gate and, from 0.0.4, the core; the Swift app; and the fixture apps used
 to test it.
 

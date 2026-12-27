@@ -16,7 +16,7 @@ final class Updater {
     typealias Fetch = @Sendable (URL) async throws -> Data
 
     /// Where each release's feed is: the latest GitHub release for now.
-    static let feed = URL(string: "https://github.com/sebastienrousseau/makiniri/releases/latest/download/update.json")
+    static let feed = URL(string: "https://github.com/beonux/beonux-makiniri/releases/latest/download/update.json")
     /// The Info.plist key holding the owner's public key, base64.
     static let keyName = "MakiniriUpdateKey"
 

@@ -76,7 +76,7 @@ Fill every {{PLACEHOLDER}} from real evidence. Delete these instructions only
 in the rendered artifact, never in the repository copy.
 -->
 
-# makiniri - Plan
+# beonux-makiniri - Plan
 
 **Build the first release around one question, "can I always get back to my
 work?": confirmed focus, recoverable parking and safe behaviour under partial
@@ -95,7 +95,7 @@ with the scores where section 5 shows them (D33, superseding D25).
 | --- | --- |
 | Status | Draft |
 | As of | 2026-12-20 |
-| Baseline | `sebastienrousseau/makiniri` (public, `feat/v0.0.1` after `a35ddf3`, release PR #5, merged by D33), no tagged release yet (the 0.0.1 pre-release withdrawn, D31); standards v0.0.25 |
+| Baseline | `beonux/beonux-makiniri` (public, `feat/v0.0.1` after `a35ddf3`, release PR #5, merged by D33), no tagged release yet (the 0.0.1 pre-release withdrawn, D31); standards v0.0.25 |
 | Family | makiniri (lead; Rust core, Swift app and shell, CLI in one repository) |
 | Owner | Sebastien Rousseau |
 | Next review | 2027-01-15 |
@@ -235,7 +235,7 @@ Earlier status, one line a day:
 
 | Item | State | Evidence | What Is Left |
 | --- | --- | --- | --- |
-| P0.1 Repository bootstrap | Partial | gate passes locally and in CI; public at `sebastienrousseau/makiniri`, release PR #1; signed host; ADR 0001; CodeQL code scanning for Rust, Swift and workflows (ADR 0002, 2026-12-18) | 27.2.1 baseline with a grant; 27.3 comparison (P0.11) |
+| P0.1 Repository bootstrap | Partial | gate passes locally and in CI; public at `beonux/beonux-makiniri`, release PR #1; signed host; ADR 0001; CodeQL code scanning for Rust, Swift and workflows (ADR 0002, 2026-12-18) | 27.2.1 baseline with a grant; 27.3 comparison (P0.11) |
 | P0.4 Private API inventory (read-only) | Partial | lookup without calls; build without private symbols passes | per-build verification arrives with first use |
 | P0.5 Name, licence and provenance | Partial | `LICENSE`, `PROVENANCE.md`, `THIRD_PARTY_NOTICES.md` | trademark search; note to niri maintainers |
 | P0.7 Fixture apps | Done | four apps, socket protocol, driver moved both live; `stall <ms>` (delayed replies) refuses AX writes in a window test; on 2026-12-18 `reject on` makes the driver's move and its new `width` command fail with AXError -25200 and leave the frame unchanged, and `minwidth`/`maxwidth` hold a driver resize to the limits (each test seen failing before its control existed; on 2026-12-18 `key` says whether the fixture app holds the keyboard and which window is key, as the app itself sees it) | none for 0.0.2. Done 2026-12-19: `late <ms>`, `step <pt>`, `nokey`, `sheet`, `redraw <ms>` and `confidential`, each with a self-test through the socket (the driver where a window moves) seen failing without its override; the sheet test pins that macOS keeps a sheet out of an app's AX windows |
@@ -281,6 +281,8 @@ everyday-app latency and keyboard walk (4), the overnight soak (5).
 
 | ID | Decision | Date | Effect on the Plan |
 | --- | --- | --- | --- |
+| D35 | The next window manager of Beonux, on Linux, is built on `makiniri-layout` (the owner, 2026-12-27: "yes build the next beonux window manager on makiniri"). It lifts "Linux support" out of section 9 | 2026-12-27 | The Mac app is unchanged. The core stays free of any platform; what draws, reads input and speaks Wayland lives beside it. Its goal, limits and order are P1.35 in the plan of beonux-core. Every third-party crate it needs is a decision of its own (D13) |
+| D34 | The repository moved to the Beonux organisation as `beonux/beonux-makiniri` and supersedes D10 (the owner, 2026-12-27: "Move makiniri to beonux organisation and call it beonux-makiniri as a repo") | 2026-12-27 | All branches, pull requests and protection rules were the same after the move; GitHub forwards the old address. The app keeps its name and its bundle identifiers, on which macOS keys permission grants (ADR 0001) |
 | D33 | Release PR #5 merges now, superseding D25: the owner, 2026-12-20, "merge PR #5", with Engineering at 6.6 and the Repository Standard at 6.9, Performance at 5 the lowest. 8 in every category stays the target for the next version, not a merge condition | 2026-12-20 | `feat/v0.0.1` is merged into `main` once its CI passes on the signed commits; "Left to Do" items 3 to 9 and 11 carry on for the next version, on `feat/v0.0.2`; tagging, notarising and publishing 0.0.1 stay the owner's |
 | D32 | 0.0.1 is not in the App Store and amends D31: it ships on GitHub signed with Developer ID, notarised, with the in-house updater. The App Store requires the App Sandbox, and on macOS 27.3 a sandboxed app granted control is refused other apps' windows ("Left to Do", item 10). The code for an App Store copy (an Info.plist key that hid the updater) is removed. Revisit if Apple adds a sandbox entitlement for window control (the owner, 2026-12-20: "you have to fix D31") | 2026-12-20 | DEVELOPMENT, the changelog, the updater and this plan say so; 0.0.1 is still the first release anywhere |
 | D31 | The release is 0.0.1 and supersedes D30: the first version released anywhere (the App Store left out by D32), so the source-only 0.0.1 pre-release of 2026-12-18 and its tag were deleted (the commit stays in history, `62e18ff`) and every 0.0.2 target in this plan now means 0.0.1; the branch became `feat/v0.0.1` and the release PR #5 (the owner, 2026-12-20: "the release MUST be v0.0.1 this is the first version that will be released in the Apple AppStore and everywhere else") | 2026-12-20 | Cargo, CITATION, the changelog and README say 0.0.1; D23 and D25 apply to 0.0.1; the logo's published file name keeps 0.0.2, as published images are immutable |
@@ -297,7 +299,7 @@ everyday-app latency and keyboard walk (4), the overnight soak (5).
 | D4 | Name Makiniri; makiniri.com and makiniri.app bought | 2026-12-16 | Kept provisionally until name diligence (P0.5) is done; original artwork only |
 | D13 | Zero third-party runtime dependencies stays (`~/Code/AGENTS.md` §11) | 2026-12-16 | In-house KDL v2 parser and JSON codec, priced in P1.3 and P1.9; window matching uses exact and bounded wildcard patterns, no regex engine, until a need is proven (F37). Reviewed tools may serve as development-only differential oracles if the owner approves each by name |
 | D5 | GPL-3.0-or-later, matching niri's `Cargo.toml`; SPDX headers, `LICENSE`, `PROVENANCE.md` and `THIRD_PARTY_NOTICES.md` from the first commit | 2026-12-16 | P0.5 provenance check; Corresponding Source beside every binary (P1.12) |
-| D10 | The repository lives under the owner's personal account, `sebastienrousseau/makiniri`, as one monorepo (changed from a dedicated organisation on 2026-12-16, by the owner, before the organisation was created). A transfer to an organisation stays possible later; GitHub redirects the old URLs | 2026-12-16 | No organisation to create; the repository name was free on 2026-12-16 |
+| D10 | Superseded by D34. The repository lives under the owner's personal account, `sebastienrousseau/makiniri`, as one monorepo (changed from a dedicated organisation on 2026-12-16, by the owner, before the organisation was created). A transfer to an organisation stays possible later; GitHub redirects the old URLs | 2026-12-16 | No organisation to create; the repository name was free on 2026-12-16 |
 | D11 | Apple silicon. 27.3 (26C62) primary; 27.2.1 (26B131) baseline and upgrade path; 26.x after core stability; later builds and betas need explicit qualification; no Intel. Deployment target (26.0) is separate from support | 2026-12-16 | `docs/POLICIES.md`; P0.11 |
 | D15 | A second test Mac with measured 120 Hz and three displays (a 14-inch MacBook Pro M4 or equivalent), isolated from signing. Access is enough; it must not block 0.0.1. Display matrix: one 60 Hz, one 120 Hz, mixed 60 and 120 Hz, three horizontal, portrait and landscape, mixed scaling, external above and below, dock, undock and clamshell | 2026-12-16 | P0.2, P0.3, P0.6, P0.10 |
 | D14 | The shell is a committed phase, gated by an entry condition, not an option list | 2026-12-16 | Shell work (P2.8 to P2.13) starts after two consecutive qualified candidates, a passed recovery study and capacity for app quirks; the shell restarts independently of the window manager and is off during soaks (F44) |
@@ -1604,7 +1606,7 @@ one week of maintenance can sustain.
 - **Cut** the notification-only update feed for now: manual releases suffice (P1.12).
 - **Cut** a lock screen, login window, notification replacement, Intel support and telemetry: unchanged from plan 1. The App Store build stays cut: D31 brought it back, and D32 removed it again once the sandbox probe showed a sandboxed build cannot move windows (2026-12-20).
 
-**Unchanged and still out of scope:** Linux support (niri exists there), any framework dependency such as an ECS (F8).
+**Unchanged and still out of scope:** any framework dependency such as an ECS (F8). Linux support was on this list until D35.
 
 ## 10. Definition of Done
 
@@ -1687,7 +1689,7 @@ trigger.
 
 | Repository | Role | Latest Release | Plan Coverage |
 | --- | --- | --- | --- |
-| `makiniri` (owner per D10) | lead: core, app, shell, CLI, fixtures, site | none | this plan |
+| `beonux-makiniri` (owner per D34) | lead: core, app, shell, CLI, fixtures, site | none | this plan |
 
 ## 13. Sources
 

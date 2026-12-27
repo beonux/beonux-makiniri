@@ -13,7 +13,7 @@
 use std::fmt::Write as _;
 
 /// The repository, as the SBOM names where the source comes from.
-const REPOSITORY: &str = "https://github.com/sebastienrousseau/makiniri";
+const REPOSITORY: &str = "https://github.com/beonux/beonux-makiniri";
 /// Crates that build or check the release but are not in it.
 const DEVELOPMENT: &[&str] = &["xtask"];
 
@@ -170,7 +170,7 @@ mod tests {
         assert!(sbom.contains("\"name\": \"Makiniri\""));
         assert!(sbom.contains("\"SPDXRef-Package-crate-makiniri-layout\""));
         assert!(!sbom.contains("xtask\""), "development tools are not in the release");
-        assert!(sbom.contains("\"downloadLocation\": \"git+https://github.com/sebastienrousseau/makiniri@v0.0.2\""));
+        assert!(sbom.contains("\"downloadLocation\": \"git+https://github.com/beonux/beonux-makiniri@v0.0.2\""));
         assert_eq!(sbom.matches("\"relationshipType\": \"CONTAINS\"").count(), 1);
         assert_eq!(
             sbom,

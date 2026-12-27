@@ -9,6 +9,9 @@ value is that a person can always get back to their work. A defect that
 sends input to the wrong window, leaves a window unreachable or exposes
 content outranks any feature.
 
+The repository belongs to the Beonux family (plan D34), and its layout core
+is also the base of the Beonux window manager for Linux (plan D35).
+
 The workspace rules in `~/Code/AGENTS.md` apply, at the version of
 [sebastienrousseau/standards](https://github.com/sebastienrousseau/standards)
 pinned in `.standards-version`. `make standards`

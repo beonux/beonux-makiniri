@@ -140,7 +140,7 @@ its zip and attached to the release with it:
 ```sh
 .build/debug/makiniri-update sign ~/.config/makiniri-release/update.key \
   build/dist/Makiniri-<version>.zip <version> \
-  https://github.com/sebastienrousseau/makiniri/releases/download/v<version>/Makiniri-<version>.zip 26.0
+  https://github.com/beonux/beonux-makiniri/releases/download/v<version>/Makiniri-<version>.zip 26.0
 ```
 
 The feed expires after 90 days unless a number of days follows; a
