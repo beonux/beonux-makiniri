@@ -61,7 +61,7 @@ pub fn ramps(bytes: &[u8]) -> Option<Ramps> {
     if bytes.is_empty() || !bytes.len().is_multiple_of(6) {
         return None;
     }
-    let ramp = |part: &[u8]| part.chunks_exact(2).map(|b| u16::from_ne_bytes([b[0], b[1]])).collect();
+    let ramp = |part: &[u8]| part.as_chunks().0.iter().map(|two| u16::from_ne_bytes(*two)).collect();
     let mut parts = bytes.chunks_exact(bytes.len() / 3).map(ramp);
     Some([parts.next()?, parts.next()?, parts.next()?])
 }
