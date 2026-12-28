@@ -40,6 +40,16 @@ pub(super) fn points(units: i32) -> f64 {
     f64::from(units) / f64::from(UNITS)
 }
 
+/// The same share of `is` free units as `off` is of `was`; `off` itself
+/// when nothing was free.
+fn share(off: i32, was: i32, is: i32) -> i32 {
+    if was <= 0 {
+        return off;
+    }
+    let whole = i64::from(off) * i64::from(is.max(0)) / i64::from(was);
+    i32::try_from(whole).unwrap_or(0)
+}
+
 impl Spot {
     fn of(r: Rect) -> Self {
         Self {
@@ -244,13 +254,24 @@ impl Strip {
     }
 
     /// The area changed from `old`: each floating window keeps its place
-    /// from the area's corner, within the new area.
+    /// from the area's corner, within the new area. When both sides
+    /// changed, the screen has another scale or resolution, and a window
+    /// keeps the shares of free space around it: in the middle stays in
+    /// the middle, at an edge stays at the edge.
     pub(super) fn reframe_loose(&mut self, old: Rect) {
         let (from, to) = (Spot::of(old), Spot::of(self.viewport));
         for l in &mut self.loose {
+            let other = from.w != to.w && from.h != to.h;
+            let side = |at: i32, size, (from, was), (to, is)| {
+                to + if other {
+                    share(at - from, was - size, is - size)
+                } else {
+                    at - from
+                }
+            };
             let moved = Spot {
-                x: l.spot.x - from.x + to.x,
-                y: l.spot.y - from.y + to.y,
+                x: side(l.spot.x, l.spot.w, (from.x, from.w), (to.x, to.w)),
+                y: side(l.spot.y, l.spot.h, (from.y, from.h), (to.y, to.h)),
                 ..l.spot
             };
             l.spot = moved.inside(to);

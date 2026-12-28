@@ -17,8 +17,8 @@ import unittest
 from unittest import mock
 
 import screen
-from guest import Guest
-from keyboard import keyboard, pointer
+from guest import COLOUR, Guest
+from keyboard import glass, keyboard, pointer
 from locker import paint
 from trial import HERE, Trial, colours
 
@@ -236,6 +236,48 @@ class ProgramTests(Trial):
         self.assertEqual(struct.unpack("<I", program.last_of(popup, 2))[0], 34)
         second = struct.unpack("<4i", program.last_of(popup, 0))
         self.assertEqual((second[0] - first[0], second[1] - first[1], second[2:]), (50, 21, (90, 55)))
+
+    def test_a_finger_beside_a_menu_closes_it(self):
+        """And does nothing else; a finger on the menu is the menu's."""
+        program = self.program()
+        mouse = program.new()
+        program.send(program.seat, 0, mouse)
+        program.open()
+        program.look()
+        (window,) = program.windows
+        with pointer() as go, glass() as tap:
+            fingers = program.new()  # there is a touch screen only now
+            program.send(program.seat, 2, fingers)
+            go(0.75, 0.5)
+            program.look()
+            serial = struct.unpack_from("<I", program.last_of(mouse, 3))[0]
+            spot, surface, frame, popup = (program.new() for _ in range(4))
+            program.send(program.shell, 1, spot)
+            program.send(spot, 1, 90, 55)
+            program.send(spot, 2, 0, 0, 1, 1)
+            program.send(spot, 4, 8)  # to the right of the corner and below it
+            program.send(program.compositor, 0, surface)
+            program.send(program.shell, 2, frame, surface)
+            program.send(frame, 2, popup, window, spot)
+            program.send(popup, 1, program.seat, serial)
+            program.windows[frame], program.sizes[popup] = (surface, popup), (90, 55)
+            program.send(surface, 6)
+            program.look()
+            wide, _, pixels = screen.grab(self.card)
+            high = len(pixels) // 3 // wide
+            left = self.where(COLOUR)
+            tap((left[0] + 21) / wide, (left[1] + 13) / high)
+            program.look()
+            self.assertIsNone(program.last_of(popup, 1), "a finger on it")
+            self.assertEqual(struct.unpack_from("<III", program.last_of(fingers, 0))[2], surface)
+            before = len([1 for sender, code, _ in program.heard if (sender, code) == (fingers, 0)])
+            tap(0.25, 0.5)
+            program.look()
+            self.assertIsNotNone(program.last_of(popup, 1), "it is told to close")
+            after = len([1 for sender, code, _ in program.heard if (sender, code) == (fingers, 0)])
+            self.assertEqual(before, after)
+            focused = next(w["id"] for w in self.ask("Windows")["Ok"]["Windows"] if w["is_focused"])
+            self.assertEqual(focused, 2)
 
     def test_a_film_that_ends_lets_the_screen_rest(self):
         """Nobody touches anything for half a second then."""

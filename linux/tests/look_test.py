@@ -7,6 +7,7 @@ Run it as `lock_test.py` is run. It takes about five seconds.
 """
 
 import pathlib
+import sys
 import time
 import unittest
 
@@ -84,6 +85,19 @@ class LookTests(Trial):
         self.act("LoadConfigFile")
         _, seen = self.picture()
         self.assertEqual(seen[:2], (left + 21, top + 21), "the included file")
+
+    def test_the_window_in_use_sits_in_the_middle(self):
+        """As soon as Settings says so. Before, it is at the left of two."""
+        self.start([sys.executable, str(trial.HERE / "window.py"), "1e6b52"]).stdout.readline()
+        self.act("FocusWindow", id=1)
+        width, _, _ = screen.grab(self.card)
+        _, (left, _, right, _) = self.picture()
+        self.assertGreater(width - left - right, 100)
+        self.config.write_text(CORNERS + 'layout { center-focused-column "always"; }\n', encoding="utf-8")
+        self.act("LoadConfigFile")
+        time.sleep(0.4)
+        _, (left, _, right, _) = self.picture()
+        self.assertAlmostEqual(left + right, width, delta=2)
 
     def test_a_shadow_falls(self):
         """Below the window more than above, and only when it is asked for."""
