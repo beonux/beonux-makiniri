@@ -89,6 +89,14 @@ class HandTests(Trial):
             said, _ = self.heard("super+a", app=app)
             self.assertEqual(said[0][2] & (SHIFT | CONTROL | LOGO), wanted, app)
 
+    def test_a_terminal_writes_no_signs_for_a_key_that_does_nothing(self):
+        """Super, Alt and A is bound to nothing. Kitty wrote "[97;11u" for it. Another app may use it."""
+        said, held = self.heard("super+alt+a", "a", app="kitty")
+        self.assertEqual([(key, down) for key, down, _ in said], [(LETTER_A, 1), (LETTER_A, 0)])
+        self.assertEqual((said[0][2], held), (0, 0))
+        said, _ = self.heard("super+alt+a", app="org.gnome.TextEditor")
+        self.assertEqual(said[0][2] & (CONTROL | LOGO), LOGO)
+
     def test_our_own_keys_reach_no_app(self):
         """Super and T is ours here."""
         said, _ = self.heard("super+t")
@@ -103,6 +111,7 @@ class SignTests(HandTests):
     )
     test_a_letter_comes_with_control = test_shift_stays = None
     test_a_terminal_and_another_computer_are_different = test_our_own_keys_reach_no_app = None
+    test_a_terminal_writes_no_signs_for_a_key_that_does_nothing = None
 
     def test_it_hears_of_shortcuts_and_not_of_typing(self):
         """Not of letters alone, nor of Control, which belongs to the app."""
@@ -123,7 +132,7 @@ class EveryKeyTests(HandTests):
     """A program that asks for every key, as Settings does for a new shortcut."""
 
     test_a_letter_comes_with_control = test_shift_stays = None
-    test_a_terminal_and_another_computer_are_different = None
+    test_a_terminal_and_another_computer_are_different = test_a_terminal_writes_no_signs_for_a_key_that_does_nothing = None
 
     def asked(self, program, surface):
         """It asks as soon as it has a window."""
@@ -140,6 +149,7 @@ class AsPressedTests(HandTests):
     """Without the setting an app hears what a person presses."""
 
     asks = ""
+    test_a_terminal_writes_no_signs_for_a_key_that_does_nothing = None  # it does, and nobody asked for more
 
     def test_a_letter_comes_with_control(self):
         """It comes with Super."""
@@ -163,6 +173,7 @@ class NumberTests(HandTests):
     asks = 'input { keyboard { xkb { layout "fr"; }; }; }'
     test_a_letter_comes_with_control = test_shift_stays = None
     test_a_terminal_and_another_computer_are_different = test_our_own_keys_reach_no_app = None
+    test_a_terminal_writes_no_signs_for_a_key_that_does_nothing = None
 
     def test_a_number_is_known_by_its_place(self):
         """Super and the key of the 1, and one that puts the window away."""

@@ -81,7 +81,7 @@ pub enum Pressed {
     See(Way),
     /// The app gets it, as if these were held.
     Hand(Held),
-    /// Nothing more: it was let go.
+    /// Nothing more: it was let go, or it is bound to nothing.
     LetGo,
 }
 
@@ -137,9 +137,16 @@ impl Wm {
                     self.tell_keys(held, &name);
                     FilterResult::Intercept(Pressed::Hand(instead))
                 }
+                None if self.is_lost(held, key.modified_sym()) => FilterResult::Intercept(Pressed::LetGo),
                 None => FilterResult::Forward,
             },
         }
+    }
+
+    /// Whether nobody hears of this key: see `hand::is_lost`. Super itself,
+    /// Alt and the others that are held go on.
+    fn is_lost(&self, held: Held, key: Keysym) -> bool {
+        self.setup.keyboard.hands && !key.is_modifier_key() && hand::is_lost(held, &self.app_in_use())
     }
 
     /// The shell shows for a moment which shortcut was used. It hears of

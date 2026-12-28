@@ -99,6 +99,14 @@ pub fn for_app(held: Held, key: char, app: &str) -> Option<Held> {
     })
 }
 
+/// Whether a key with Super stops here when nothing is bound to it. A
+/// terminal would write it out as signs, such as `[108;11u`.
+#[must_use]
+pub fn is_lost(held: Held, app: &str) -> bool {
+    let app = app.to_ascii_lowercase();
+    held.logo && TERMINALS.iter().any(|name| app.starts_with(name))
+}
+
 /// `Mod+Shift+H`: the keys held, and the key.
 pub(crate) fn chord(name: &str) -> Result<(Held, String), &'static str> {
     let mut held = Held::default();
@@ -212,6 +220,12 @@ mod tests {
         assert_eq!(for_app(SUPER, 'c', "kitty"), Some(shift(CONTROL)), "a terminal");
         assert_eq!(for_app(SUPER, 'c', "org.gnome.Ptyxis"), Some(shift(CONTROL)));
         assert_eq!(for_app(SUPER, 'c', "org.beonux.Install"), Some(shift(CONTROL)));
+    }
+
+    #[test]
+    fn a_terminal_hears_of_no_key_with_super() {
+        assert!(is_lost(SUPER, "kitty") && is_lost(Held { alt: true, ..SUPER }, "org.gnome.Ptyxis"));
+        assert!(!is_lost(CONTROL, "kitty") && !is_lost(SUPER, "org.gnome.TextEditor"));
     }
 
     #[test]

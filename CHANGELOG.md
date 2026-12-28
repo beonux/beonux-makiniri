@@ -35,6 +35,7 @@ All notable changes are recorded here, in the form of
 - On Linux, a finger holds the rim of a window: 22 beside it, and its two lower
   corners. The edge that programs draw is 9 to 16 wide.
 - The answer to `BeonuxKeys` says which signs are accents that wait for a letter.
+- A key with Super that is bound to nothing writes no signs into a terminal.
 - Moving one of two screens is enough. Its place was ignored until the other had one too.
 - The shell stays when it locks the screen of a computer without 3D graphics.
 - `msg output` takes `position set X Y`, `position auto` and `transform`, which
