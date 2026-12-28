@@ -85,7 +85,16 @@ pub(crate) fn chord(name: &str) -> Result<(Held, String), &'static str> {
     if key.is_empty() {
         return Err("names no key");
     }
-    Ok((held, key.to_ascii_lowercase()))
+    Ok((held, common(key).to_ascii_lowercase()))
+}
+
+/// What is written on this key. The system has older names for two of them,
+/// and a config file may use either.
+#[must_use]
+pub fn common(key: &str) -> &str {
+    let old = [("Prior", "Page_Up"), ("Next", "Page_Down")];
+    let known = old.iter().find(|(name, _)| key.eq_ignore_ascii_case(name));
+    known.map_or(key, |(_, name)| name)
 }
 
 /// The other way round: these keys as the config file names them. A letter
@@ -122,6 +131,15 @@ mod tests {
             }
         }
         assert_eq!(name_of(SUPER, "c"), "Super+C");
+    }
+
+    #[test]
+    fn a_key_with_two_names_is_one_key() {
+        for (old, new) in [("Prior", "Page_Up"), ("Next", "Page_Down")] {
+            assert_eq!(common(old), new);
+            assert_eq!(chord(&format!("Mod+{old}")), chord(&format!("Mod+{new}")));
+        }
+        assert_eq!(common("Right"), "Right");
     }
 
     const SUPER: Held = Held {

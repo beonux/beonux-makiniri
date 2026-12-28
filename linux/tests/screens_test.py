@@ -72,7 +72,7 @@ def make():
     raise RuntimeError("the card did not come")
 
 
-class ScreensTests(Trial):
+class Screens(Trial):
     """One window manager and two screens for each test."""
 
     def setUp(self):
@@ -90,6 +90,23 @@ class ScreensTests(Trial):
         """The screens and where each starts, left to right."""
         outputs = self.ask("Outputs")["Ok"]["Outputs"]
         return sorted((o["logical"]["x"], name) for name, o in outputs.items())
+
+    def homes(self):
+        """The screen of each window."""
+        spaces = {s["id"]: s["output"] for s in self.ask("Workspaces")["Ok"]["Workspaces"]}
+        return {w["id"]: spaces[w["workspace_id"]] for w in self.ask("Windows")["Ok"]["Windows"]}
+
+    def waits(self, ready):
+        """Go on when this is so, within three seconds."""
+        for _ in itertools.repeat(None, 30):
+            if ready():
+                return
+            time.sleep(0.1)
+        self.fail("the screens did not change")
+
+
+class ScreensTests(Screens):
+    """What the screens do, and the windows on them."""
 
     def test_a_window_stays_on_its_screen(self):
         """One that is scrolled out of view does not appear beside it."""
@@ -197,11 +214,6 @@ class ScreensTests(Trial):
             self.waits(lambda: len(self.places()) == 2)
             self.waits(lambda: self.homes() == before)
 
-    def homes(self):
-        """The screen of each window."""
-        spaces = {s["id"]: s["output"] for s in self.ask("Workspaces")["Ok"]["Workspaces"]}
-        return {w["id"]: spaces[w["workspace_id"]] for w in self.ask("Windows")["Ok"]["Windows"]}
-
     def test_a_window_opens_on_the_screen_in_use(self):
         """Where the pointer rests does not matter, and it has the keyboard."""
         for _, name in reversed(self.places()):
@@ -214,14 +226,6 @@ class ScreensTests(Trial):
             spaces = self.ask("Workspaces")["Ok"]["Workspaces"]
             (space,) = (s for s in spaces if s["id"] == new["workspace_id"])
             self.assertEqual((space["output"], new["is_focused"]), (name, True))
-
-    def waits(self, ready):
-        """Go on when this is so, within three seconds."""
-        for _ in itertools.repeat(None, 30):
-            if ready():
-                return
-            time.sleep(0.1)
-        self.fail("the screens did not change")
 
 
 if __name__ == "__main__":

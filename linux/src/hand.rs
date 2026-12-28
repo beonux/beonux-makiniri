@@ -118,7 +118,7 @@ impl Wm {
             shift: held.shift,
             logo: held.logo,
         };
-        let name = xkb::keysym_get_name(key.raw_latin_sym_or_raw_current_sym().unwrap_or(key.modified_sym()));
+        let name = name_of(key.raw_latin_sym_or_raw_current_sym().unwrap_or(key.modified_sym()));
         if raw && !(held.ctrl && held.alt && name == "Delete") {
             return FilterResult::Forward;
         }
@@ -259,9 +259,44 @@ impl KeyboardShortcutsInhibitHandler for Wm {
     }
 }
 
+/// The name of a key, as config files write it.
+fn name_of(key: Keysym) -> String {
+    hand::common(&xkb::keysym_get_name(key)).to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_has_the_name_that_config_files_use() {
+        for name in [
+            "Page_Up",
+            "Page_Down",
+            "Home",
+            "End",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Delete",
+            "Tab",
+            "Print",
+            "space",
+            "minus",
+            "equal",
+            "backslash",
+            "bracketleft",
+            "bracketright",
+            "XF86AudioPlay",
+            "XF86AudioRaiseVolume",
+            "XF86MonBrightnessUp",
+        ] {
+            assert_eq!(name_of(xkb::keysym_from_name(name, xkb::KEYSYM_NO_FLAGS)), name);
+        }
+    }
 
     #[test]
     fn only_the_four_keys_change() {
