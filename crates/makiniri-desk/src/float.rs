@@ -52,6 +52,15 @@ fn pull(start: i32, length: i32, edge: i32, by: f64, least: f64) -> (f64, f64) {
     (if edge < 0 { start + length - now } else { start }, now)
 }
 
+/// The size of a window popped out in this room: the golden share of its
+/// width, and itself golden. In a low room it is smaller, so that a border
+/// of the room stays free above and below.
+fn golden(wide: f64, high: f64) -> (f64, f64) {
+    let most = high * (1.0 - SHARE.powi(3)) / SHARE;
+    let wide = (wide * SHARE).min(most).round();
+    (wide, (wide * SHARE).round())
+}
+
 impl Desk {
     /// Whether this window floats, and is on a workspace.
     pub(crate) fn floats(&self, id: u32) -> bool {
@@ -68,7 +77,7 @@ impl Desk {
         };
         strip.toggle_floating(WindowId(id));
         if let Some([x, y, w, h]) = free.filter(|_| strip.floats(WindowId(id))) {
-            let (wide, high) = ((w * SHARE).round(), (h * SHARE).round());
+            let (wide, high) = golden(w, h);
             strip.resize_to(WindowId(id), wide, high);
             strip.move_to(
                 WindowId(id),
@@ -197,6 +206,14 @@ mod tests {
     use makiniri_ipc::Action;
 
     #[test]
+    fn a_window_that_pops_out_is_golden_in_every_room() {
+        assert_eq!(super::golden(1920.0, 985.0), (1187.0, 734.0));
+        assert_eq!(super::golden(1080.0, 1800.0), (667.0, 412.0));
+        // A very wide screen would leave no room above and below.
+        assert_eq!(super::golden(3440.0, 1385.0), (1712.0, 1058.0));
+    }
+
+    #[test]
     fn a_window_pops_out_to_the_golden_middle_and_back() {
         let mut desk = desk(1);
         let id = desk.focused().unwrap();
@@ -213,8 +230,8 @@ mod tests {
         assert_eq!(desk.mark(id).offers[1][1], "Put Back");
         let (screen, [x, y, w, h]) = desk.place_of(id).unwrap();
         let [left, top, wide, high] = screen.free;
-        assert!((f64::from(w) - f64::from(wide) * 0.618).abs() < 1.0);
-        assert!((f64::from(h) - f64::from(high) * 0.618).abs() < 1.0);
+        assert!((f64::from(w) * 0.618 - f64::from(h)).abs() < 1.0);
+        assert!(w <= wide && h < high);
         assert!(((x - left) * 2 + w - wide).abs() <= 2 && ((y - top) * 2 + h - high).abs() <= 2);
         act(&mut desk).unwrap();
         assert!(!desk.floats(id));
