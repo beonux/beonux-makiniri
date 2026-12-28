@@ -4,18 +4,20 @@
 //! Windows that a person drags with the mouse: with Super held, anywhere on
 //! the window, or by the bar and the edges that a program draws itself. Left
 //! moves, right sizes by the nearest corner. While it lasts, no program has
-//! the pointer. A finger drags by the bar and the edges too.
+//! the pointer. A finger drags by the bar and the edges too, and the edges
+//! reach further for it.
 
-use crate::wm::Wm;
-use makiniri_desk::Drag;
+use crate::{rest::Rest, wm::Wm};
+use makiniri_desk::{Drag, Edges};
 use smithay::{
-    backend::input::InputTime,
+    backend::input::{InputTime, TouchSlot},
     input::pointer::MotionEvent,
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge,
         wayland_server::protocol::wl_surface::WlSurface,
     },
     utils::{Logical, Point, SERIAL_COUNTER, Serial},
+    wayland::shell::wlr_layer::Layer,
 };
 
 const LEFT: u32 = 0x110;
@@ -103,6 +105,38 @@ impl Wm {
             // The program needed a moment to answer, and the finger went on.
             self.drag_to(self.clocks.finger.into());
         }
+    }
+
+    /// The rim of a window under the only finger, unless a bar is there.
+    #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
+    pub fn rim_under(&self, finger: TouchSlot, at: Point<f64, Logical>) -> Option<(Rest, u32, Edges)> {
+        let bar = self
+            .under(at)
+            .and_then(|(s, _)| self.layer_of(&crate::windows::root(&s)));
+        let covered = bar.is_some_and(|b| matches!(b.layer(), Layer::Overlay | Layer::Top));
+        if covered || self.locked.state.hides() || !self.hands.glass.is_one() {
+            return None;
+        }
+        let (id, edges) = self.desk.rim_at(at.x as i32, at.y as i32)?;
+        Some((Rest::new(finger, at), id, edges))
+    }
+
+    /// A finger that came down on the rim of a window is here now. Once it has
+    /// moved it holds that window, and the program below hears no more of it.
+    pub fn pulls_rim(&mut self, finger: TouchSlot, at: Point<f64, Logical>, time: InputTime) -> bool {
+        let moved = self.hands.rim.take_if(|(rest, ..)| !rest.holds(finger, at));
+        let Some((rest, id, edges)) = moved.filter(|_| self.hands.glass.is_one()) else {
+            return false;
+        };
+        let from = rest.at();
+        let drag = self.desk.hold_by_bar(id, (from.x, from.y), edges);
+        if !self.takes_hold(drag) {
+            return false;
+        }
+        self.no_fingers(time);
+        self.lifted();
+        self.hands.drags = Some(finger);
+        self.drag_to(at)
     }
 
     fn hold_window(&mut self, drag: Option<Drag>, at: Point<f64, Logical>, time: InputTime) {

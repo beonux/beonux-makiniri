@@ -32,6 +32,9 @@ All notable changes are recorded here, in the form of
   sizes a window by the bar and the edges that its program draws.
 - On Linux, the keyboard on the screen stays in front of a launcher, so that a
   person with only a finger can type into it.
+- On Linux, a finger holds the rim of a window: 22 beside it, and its two lower
+  corners. The edge that programs draw is 9 to 16 wide.
+- The answer to `BeonuxKeys` says which signs are accents that wait for a letter.
 - `msg output` takes `position set X Y`, `position auto` and `transform`, which
   the shell sends and which were refused.
 - On Linux, a finger that rests on a part of the shell, such as an icon in the

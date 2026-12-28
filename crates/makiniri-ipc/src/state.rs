@@ -169,12 +169,19 @@ pub fn touched(output: Option<&str>) -> String {
 }
 
 /// What the keys say in the layout in use: the place of each, and its signs
-/// alone, with Shift, with `AltGr` and with both. An empty one says nothing.
+/// alone, with Shift, with `AltGr` and with both. An empty one says nothing,
+/// and one that waits is an accent for the next letter.
 #[must_use]
-pub fn keys(layout: &str, layouts: u32, keys: &[(u32, Vec<String>)]) -> String {
-    let key = |(code, says): &(u32, Vec<String>)| {
-        let says = says.iter().map(|s| s.as_str().into()).collect();
-        map([("code", u64::from(*code).into()), ("says", Value::List(says))])
+pub fn keys(layout: &str, layouts: u32, keys: &[(u32, Vec<(String, bool)>)]) -> String {
+    let key = |(code, signs): &(u32, Vec<(String, bool)>)| {
+        let says = signs.iter().map(|(sign, _)| sign.as_str().into()).collect();
+        let waits = signs.iter().map(|(_, waits)| (*waits).into()).collect();
+        let place = u64::from(*code).into();
+        map([
+            ("code", place),
+            ("says", Value::List(says)),
+            ("waits", Value::List(waits)),
+        ])
     };
     let told = map([
         ("layout", layout.into()),

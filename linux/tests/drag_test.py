@@ -12,7 +12,7 @@ import time
 import unittest
 
 import screen
-from keyboard import keyboard, pointer
+from keyboard import glass, keyboard, pointer
 from trial import HERE, WINDOW, Trial
 
 
@@ -87,6 +87,27 @@ class DragTests(Trial):
         start = ((left + 40) / self.wide, (top + 40) / self.high)
         self.mouse(*start, to=(start[0] + 0.05, start[1] + 0.05))
         self.assertEqual(self.place(), (left, top, right, bottom))
+
+    def test_a_finger_holds_the_rim(self):
+        """Beside the window and at its lower corners. A tap there, or a finger that moves further inside, does not."""
+        self.act("ToggleWindowFloating")
+        left, top, right, bottom = self.place()
+        plug = glass()
+        tap = plug.__enter__()
+        self.addCleanup(plug.__exit__, None, None, None)
+        share = lambda x, y: (x / self.wide, y / self.high)
+        tap(*share(right + 18, top + 90))
+        tap(*share(right - 60, bottom - 60), seconds=0.2, to=share(right - 160, bottom - 60))
+        self.assertEqual(self.place(), (left, top, right, bottom))
+        tap(*share(right + 18, top + 90), seconds=0.2, to=share(right - 62, top + 90))
+        now = self.place()
+        self.assertEqual((now[0], now[1], now[3]), (left, top, bottom))
+        self.assertAlmostEqual(now[2], right - 80, delta=1)
+        tap(*share(now[2] - 18, bottom - 18), seconds=0.2, to=share(now[2] + 22, bottom - 48))
+        after = self.place()
+        self.assertEqual(after[:2], (left, top))
+        self.assertAlmostEqual(after[2], now[2] + 40, delta=1)
+        self.assertAlmostEqual(after[3], bottom - 30, delta=1)
 
     def test_a_pinned_window_stays_while_the_others_scroll(self):
         """And they have the rest of the screen."""

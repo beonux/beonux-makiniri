@@ -90,9 +90,18 @@ fn the_shell_hears_how_the_work_in_a_window_stands() {
     assert_eq!(used("Super+Q", Some("Close")), line);
     assert_eq!(touched(Some("eDP-1")), r#"{"BeonuxTouchUsed":{"output":"eDP-1"}}"#);
     assert_eq!(touched(None), r#"{"BeonuxTouchUsed":{"output":null}}"#);
-    let line = r#"{"Ok":{"BeonuxKeys":{"layout":"German","layouts":2,"keys":[{"code":16,"says":["q","Q","@",""]}]}}}"#;
+    let line = r#"{"Ok":{"BeonuxKeys":{"layout":"German","layouts":2,"keys":[{"code":16,"says":["q","","^",""],"waits":[false,false,true,false]}]}}}"#;
     assert_eq!(
-        keys("German", 2, &[(16, ["q", "Q", "@", ""].map(String::from).into())]),
+        keys(
+            "German",
+            2,
+            &[(
+                16,
+                [("q", false), ("", false), ("^", true), ("", false)]
+                    .map(|(s, w)| (s.into(), w))
+                    .into()
+            )]
+        ),
         line
     );
     let asked = Request::parse(r#""BeonuxKeys""#).unwrap();

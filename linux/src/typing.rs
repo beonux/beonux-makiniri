@@ -50,16 +50,18 @@ impl Typing {
 }
 
 /// What this key says there: a sign, the accent it waits with, or nothing.
-fn says(map: &xkb::Keymap, code: u32, layout: u32, level: u32) -> String {
+/// And whether it waits.
+fn says(map: &xkb::Keymap, code: u32, layout: u32, level: u32) -> (String, bool) {
     let [sym] = map.key_get_syms_by_level(Keycode::new(code + 8), layout, level) else {
-        return String::new();
+        return (String::new(), false);
     };
     let sign = xkb::keysym_to_utf8(*sym);
     let sign = sign.trim_end_matches('\0');
     if sign.chars().any(|c| !c.is_control()) {
-        return sign.to_owned();
+        return (sign.to_owned(), false);
     }
-    hand::accent(&xkb::keysym_get_name(*sym)).unwrap_or_default().to_owned()
+    let accent = hand::accent(&xkb::keysym_get_name(*sym));
+    (accent.unwrap_or_default().to_owned(), accent.is_some())
 }
 
 impl Wm {

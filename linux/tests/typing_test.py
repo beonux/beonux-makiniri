@@ -122,7 +122,9 @@ class TypingTests(Trial):
         self.assertEqual((told["layout"], told["layouts"]), ("German", 2))
         self.assertEqual(signs[LETTER_Q][:3], ["q", "Q", "@"])
         self.assertEqual(signs[NUMBER_1][:2], ["1", "!"])
-        self.assertEqual(signs[41][0], "^", "an accent that waits")
+        self.assertEqual(signs[41][0], "^")
+        waits = {key["code"]: key["waits"] for key in told["keys"]}
+        self.assertEqual((waits[41][0], waits[LETTER_Q]), (True, [False] * 4), "an accent waits for its letter")
         self.says({"Action": {"SwitchLayout": {"layout": "Next"}}})
         told = self.says("BeonuxKeys")["Ok"]["BeonuxKeys"]
         self.assertEqual((told["layout"], told["keys"][13]["says"][:2]), ("Russian", ["й", "Й"]))

@@ -42,6 +42,11 @@ impl Rest {
         finger == self.finger && way.x.hypot(way.y) <= STILL
     }
 
+    /// Where it came down.
+    pub fn at(&self) -> Point<f64, Logical> {
+        self.at
+    }
+
     /// Where it asks for a menu when this finger leaves.
     fn asks(&self, finger: TouchSlot) -> Option<Point<f64, Logical>> {
         (finger == self.finger && self.since.elapsed() >= LONG).then_some(self.at)

@@ -59,6 +59,7 @@ impl Wm {
         }
         let alone = self.hands.glass.is_one() && self.is_for_menus(location);
         self.hands.rests = alone.then(|| Rest::new(event.slot(), location));
+        self.hands.rim = self.rim_under(event.slot(), location);
         self.clocks.finger = location.into();
         let mut under = self.under(location);
         let mut root = under.as_ref().map(|(surface, _)| surface.clone());
@@ -134,6 +135,9 @@ impl Wm {
         }
         self.clocks.finger = location.into();
         self.hands.rests.take_if(|rest| !rest.holds(event.slot(), location));
+        if self.pulls_rim(event.slot(), location, event.time()) {
+            return;
+        }
         let under = self.under(location);
         self.near_edge(location, under.as_ref().map(|(surface, _)| surface), true);
         let motion = MotionEvent {
@@ -154,6 +158,7 @@ impl Wm {
             self.dirty = true;
             return;
         }
+        self.hands.rim = None;
         if self.hands.glass.up(finger) {
             return;
         }
