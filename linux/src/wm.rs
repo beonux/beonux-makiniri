@@ -203,6 +203,7 @@ impl Wm {
         let pointers = Pointers::start(&setup, &mut programs);
         let mut wm = Self {
             idle: Idle::new(&handle, events),
+            ours: crate::hand::Ours::new(&handle),
             display: handle,
             events: events.clone(),
             running: true,
@@ -230,7 +231,6 @@ impl Wm {
             wishes: Vec::new(),
             config,
             programs,
-            ours: crate::hand::Ours::new(&handle),
             held: None,
             dirty: true,
             gliding: false,
