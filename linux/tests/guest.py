@@ -4,8 +4,8 @@
 """A program that asks for one thing, for `guest_test.py`.
 
 Its first argument says what: "frame", "front", "scale", "idle", "film",
-"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "touch", "asks"
-or "fixed". It prints what it is told. "front" waits for a line on its input
+"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "touch", "asks",
+"fixed" or "choice". It prints what it is told. "front" waits for a line on its input
 between two tries.
 """
 
@@ -272,16 +272,42 @@ def dialog(way):
     way.until(0, 0)
 
 
-def menu(way):
+class Typed:
+    """Says which window hears each key: 1 is the first."""
+
+    def __init__(self, way):
+        self.keyboard, self.windows, self.heard = way.new(), [], None
+        way.send(way.seat, 1, self.keyboard)
+
+    def hear(self, sender, code, body):
+        """Where the keys go now, and each one that is pressed."""
+        if (sender, code) == (self.keyboard, 1):
+            self.heard = struct.unpack_from("<2I", body)[1]
+        if (sender, code) == (self.keyboard, 3) and struct.unpack("<4I", body)[3] == 1:
+            number = self.windows.index(self.heard) + 1 if self.heard in self.windows else 0
+            print("key", struct.unpack("<4I", body)[2], "in", number, flush=True)
+
+
+def choice(way):
+    """As `menu`, and a second window opens when the menu closes, as the
+    question for a password does after a choice from a list."""
+    menu(way, Typed(way))
+
+
+def menu(way, typed=None):
     """A click opens a menu, the next one closes it. Say each move."""
     pointer = way.new()
     way.send(way.seat, 0, pointer)
-    way.open()
+    first = way.open()
     (window,) = way.windows
     menus = []
+    if typed:
+        typed.windows.append(first)
     while True:
         sender, code, body = way.next()
         way.draw(sender, code, body)
+        if typed:
+            typed.hear(sender, code, body)
         if (sender, code) in ((pointer, 0), (pointer, 2)):
             x, y = struct.unpack("<2i", body[-8:])
             print("move", x // 256, y // 256, flush=True)
@@ -291,6 +317,8 @@ def menu(way):
             for thing in menus:
                 way.send(thing, 0)
             print("closed", flush=True)
+            if typed:
+                typed.windows.append(way.open())
             continue
         place, surface, frame, popup = way.new(), way.new(), way.new(), way.new()
         way.send(way.shell, 1, place)
@@ -352,7 +380,7 @@ def main():
         idle(way, what == "film")
     elif what not in ("still", "inside"):
         others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "touch": touch,
-                  "asks": asks, "fixed": fixed}
+                  "asks": asks, "fixed": fixed, "choice": choice}
         others[what](way)
     else:
         hold(way, what)

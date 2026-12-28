@@ -443,9 +443,6 @@ impl Wm {
             return;
         };
         let locked = self.locked.state.hides();
-        if keyboard.is_grabbed() && !locked {
-            return; // a menu has it
-        }
         let to = if locked {
             let outputs = self.outputs();
             outputs
@@ -461,7 +458,10 @@ impl Wm {
                 Some(window.toplevel()?.wl_surface().clone())
             })
         };
-        if keyboard.current_focus() != to {
+        // An open menu keeps the keys whatever is said here. One that was closed
+        // must hear it: it would give the next key to the window below it, and
+        // that may be the first letter of a password.
+        if keyboard.current_focus() != to || keyboard.is_grabbed() {
             keyboard.set_focus(self, to, SERIAL_COUNTER.next_serial());
         }
     }
