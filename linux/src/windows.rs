@@ -60,6 +60,13 @@ fn shape(top: &ToplevelSurface) -> Shape {
     (top.parent(), fixed.then_some((min.w, min.h)))
 }
 
+/// The app of a window that does not name one, when Flatpak started it.
+/// Chrome's first window, its terms, is such a window.
+fn sandbox(pid: Option<i32>) -> Option<String> {
+    let cgroup = std::fs::read_to_string(format!("/proc/{}/cgroup", pid?)).ok()?;
+    plain::flatpak(&cgroup)
+}
+
 /// The program that started this one, the one that started that, and so on.
 /// None when it cannot be known, as for a program that has ended.
 fn parents(pid: Option<i32>) -> Vec<i32> {
@@ -91,7 +98,10 @@ impl Wm {
             let (title, app) = data.map(|d| (d.title.clone(), d.app_id.clone())).unwrap_or_default();
             Told {
                 title: title.unwrap_or_default(),
-                app: app.unwrap_or_default(),
+                app: app
+                    .filter(|app| !app.is_empty())
+                    .or_else(|| sandbox(pid))
+                    .unwrap_or_default(),
                 pid,
             }
         })

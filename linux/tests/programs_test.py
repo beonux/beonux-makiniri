@@ -9,6 +9,7 @@ Run it as `session_test.py` is run. It takes about twenty seconds.
 
 import os
 import select
+import shutil
 import socket
 import struct
 import sys
@@ -54,6 +55,22 @@ class Program(Guest):
     def last_of(self, thing, code):
         """The body of the last such event."""
         return next((body for sender, which, body in reversed(self.heard) if (sender, which) == (thing, code)), None)
+
+
+class NamelessTests(Trial):
+    """Windows that do not say which app they are of."""
+
+    def test_flatpak_names_a_window_that_does_not(self):
+        """Its first window has no name, as Chrome's; systemd knows whose it is."""
+        if not shutil.which("systemd-run") or not os.path.isdir("/run/systemd/system"):
+            self.skipTest("no systemd runs here")
+        unit = f"app-flatpak-org.example.Two\\x2dwords-{os.getpid()}.scope"
+        window = self.start(
+            ["systemd-run", "--quiet", "--scope", f"--unit={unit}", sys.executable, str(HERE / "window.py"), "1e6b52"]
+        )
+        window.stdout.readline()
+        names = [w["app_id"] for w in self.ask("Windows")["Ok"]["Windows"]]
+        self.assertEqual(sorted(name or "" for name in names), ["", "org.example.Two-words"])
 
 
 class ProgramTests(Trial):

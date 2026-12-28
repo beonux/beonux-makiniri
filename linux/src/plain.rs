@@ -95,6 +95,15 @@ pub fn parent(stat: &str) -> Option<i32> {
     rest.split(' ').nth(1)?.parse().ok()
 }
 
+/// The app in `/proc/<pid>/cgroup`, for a program that Flatpak started: it
+/// runs in `app-flatpak-<app>-<number>.scope`, a hyphen written as `\x2d`.
+pub fn flatpak(cgroup: &str) -> Option<String> {
+    let units = cgroup.lines().filter_map(|line| line.trim_end().rsplit('/').next());
+    let mut names = units.filter_map(|unit| unit.strip_prefix("app-flatpak-")?.strip_suffix(".scope"));
+    let (app, _) = names.next()?.rsplit_once('-')?;
+    (!app.is_empty()).then(|| app.replace("\\x2d", "-"))
+}
+
 /// The nearest point to `(x, y)` that is on one of the screens, each left,
 /// top, width and height.
 pub fn on_screen(screens: &[[i32; 4]], x: f64, y: f64) -> (f64, f64) {
@@ -173,6 +182,26 @@ mod tests {
         assert_eq!(parent("7 (a) R 9 (b) S 5 7"), Some(5), "brackets in the name");
         assert_eq!(parent(""), None);
         assert_eq!(parent("7 (foot) S"), None);
+    }
+
+    #[test]
+    fn flatpak_says_whose_program_it_is() {
+        let of = |unit: &str| flatpak(&format!("0::/user.slice/user@1000.service/app.slice/{unit}\n"));
+        assert_eq!(
+            of("app-flatpak-com.google.Chrome-4242.scope").unwrap(),
+            "com.google.Chrome"
+        );
+        assert_eq!(of("app-flatpak-org.a\\x2db.C-7.scope").unwrap(), "org.a-b.C");
+        for other in [
+            "foot.service",
+            "app-flatpak-.scope",
+            "app-flatpak--7.scope",
+            "app-flatpak-a-7.service",
+            "",
+        ] {
+            assert_eq!(of(other), None, "{other}");
+        }
+        assert_eq!(flatpak(""), None);
     }
 
     #[test]
