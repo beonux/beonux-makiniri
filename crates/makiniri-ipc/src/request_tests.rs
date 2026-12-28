@@ -88,6 +88,7 @@ fn every_action_of_the_shell_is_understood() {
     let named = |n: &str| Some(Which::Name(n.into()));
     for (words, action) in [
         ("{\"Quit\":{\"skip_confirmation\":true}}", Action::Quit),
+        ("{\"LoadConfigFile\":{}}", Action::Reload),
         ("{\"PowerOnMonitors\":{}}", Action::Screens(true)),
         ("{\"PowerOffMonitors\":{}}", Action::Screens(false)),
         ("{\"FocusColumnLeft\":{}}", Action::FocusColumn { left: true }),
