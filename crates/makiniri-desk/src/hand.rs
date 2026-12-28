@@ -11,7 +11,7 @@
 use crate::setup::Held;
 
 /// Terminals, by the start of their names.
-const TERMINALS: [&str; 8] = [
+const TERMINALS: [&str; 9] = [
     "kitty",
     "foot",
     "alacritty",
@@ -20,6 +20,8 @@ const TERMINALS: [&str; 8] = [
     "org.gnome.ptyxis",
     "org.gnome.terminal",
     "org.wezfurlong.wezterm",
+    // Our installer: Control and C alone would stop it.
+    "org.beonux.install",
 ];
 
 /// Apps that show another computer, which wants the key itself.
@@ -209,6 +211,7 @@ mod tests {
         assert_eq!(for_app(shift(SUPER), 'z', ""), Some(shift(CONTROL)));
         assert_eq!(for_app(SUPER, 'c', "kitty"), Some(shift(CONTROL)), "a terminal");
         assert_eq!(for_app(SUPER, 'c', "org.gnome.Ptyxis"), Some(shift(CONTROL)));
+        assert_eq!(for_app(SUPER, 'c', "org.beonux.Install"), Some(shift(CONTROL)));
     }
 
     #[test]
