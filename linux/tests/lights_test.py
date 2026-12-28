@@ -8,6 +8,7 @@ in the bar, so a dark light also hides that sign. It needs a console of its
 own: without one the kernel itself lights them, and nothing is tested.
 """
 
+import fcntl
 import pathlib
 import sys
 import time
@@ -17,14 +18,19 @@ from keyboard import keyboard
 from trial import Trial
 
 DEVICES = pathlib.Path("/sys/class/input")
+# Asks a device which of its lights are on, one bit for each; and their order.
+EVIOCGLED = 0x80014519
+LOCKS = ("numlock", "capslock", "scrolllock")
 CONSOLES = pathlib.Path("/sys/class/tty/tty0/active")
 
 
 def light(name, lock):
     """Whether this light of the keyboard with this name is on."""
     (board,) = [b for b in DEVICES.glob("input*") if (b / "name").read_text().strip() == name]
-    (state,) = board.glob(f"*::{lock}/brightness")
-    return state.read_text().strip() != "0"
+    (event,) = board.glob("event*")
+    with open(f"/dev/input/{event.name}", "rb", buffering=0) as device:
+        (lights,) = fcntl.ioctl(device, EVIOCGLED, bytes(1))
+    return bool(lights >> LOCKS.index(lock) & 1)
 
 
 @unittest.skipUnless(CONSOLES.exists(), "no consoles here")
