@@ -60,11 +60,30 @@ impl Desk {
         }
     }
 
+    pub(crate) fn is_pinned(&self, id: u32) -> bool {
+        self.layout.is_pinned(WindowId(id))
+    }
+
+    /// Keep a window at one side while the others scroll, or let it scroll
+    /// with them again.
+    pub(crate) fn pin(&mut self, id: u32) {
+        self.set_full(id, false);
+        let pinned = self.is_pinned(id);
+        if let Some(strip) = self.layout.strip_of(WindowId(id)) {
+            if pinned {
+                strip.unpin();
+            } else {
+                strip.pin(WindowId(id));
+            }
+        }
+    }
+
     /// A person takes hold of a window at this point, by `edges` or, with
     /// none, by the whole of it. A window in a column does not move, and
     /// only its sides can be held.
     pub fn hold(&mut self, window: u32, from: (f64, f64), edges: (i32, i32)) -> Option<Drag> {
-        let (_, area) = self.place_of(window).filter(|_| !self.overview)?;
+        let held = !self.overview && !self.is_pinned(window);
+        let (_, area) = self.place_of(window).filter(|_| held)?;
         let edges = if self.floats(window) {
             edges
         } else {
@@ -116,10 +135,10 @@ mod tests {
                 name: "pop_out".into(),
             })
         };
-        assert_eq!(desk.mark(id).offers[0][1], "Pop Out");
+        assert_eq!(desk.mark(id).offers[1][1], "Pop Out");
         act(&mut desk).unwrap();
         assert!(desk.floats(id));
-        assert_eq!(desk.mark(id).offers[0][1], "Put Back");
+        assert_eq!(desk.mark(id).offers[1][1], "Put Back");
         let (screen, [x, y, w, h]) = desk.place_of(id).unwrap();
         let [left, top, wide, high] = screen.free;
         assert!((f64::from(w) - f64::from(wide) * 0.618).abs() < 1.0);
@@ -137,6 +156,35 @@ mod tests {
         desk.pop_out(id);
         assert_eq!(desk.away(), [id]);
         assert!(desk.act(&Action::Float(Some(99))).is_err());
+    }
+
+    #[test]
+    fn a_window_is_pinned_and_let_go() {
+        let mut desk = desk(1);
+        let first = desk.focused().unwrap();
+        let names = |desk: &crate::Desk| desk.mark(first).offers.iter().map(|o| o[1]).collect::<Vec<_>>();
+        assert_eq!(
+            names(&desk),
+            ["Pin to Strip", "Pop Out", "Yield to Background", "Dismiss"]
+        );
+        for n in 0..4 {
+            desk.open(told(&n.to_string()), 0).unwrap();
+        }
+        let pin = Action::WindowAction {
+            id: first.into(),
+            name: "pin".into(),
+        };
+        desk.act(&pin).unwrap();
+        assert_eq!(names(&desk), ["Unpin", "Yield to Background", "Dismiss"]);
+        let place = desk.place_of(first).unwrap().1;
+        for id in 2..6 {
+            desk.focus(id);
+            assert_eq!(desk.place_of(first).unwrap().1, place, "it stays");
+        }
+        assert_eq!(desk.hold(first, (0.0, 0.0), (0, 0)), None);
+        desk.act(&pin).unwrap();
+        assert!(desk.places().contains_key(&first));
+        desk.pin(99);
     }
 
     #[test]

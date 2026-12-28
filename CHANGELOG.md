@@ -53,6 +53,8 @@ All notable changes are recorded here, in the form of
 - `linux/session/` runs the window manager as a service of the person who
   signs in, and `makiniri msg` puts a request to the one that runs. No
   image has them yet, and the service itself is not tested yet.
+- A window can be pinned: it stays at the side it is nearer to while the
+  others scroll in the rest of the screen.
 - A person can choose the size, the rate, the scale, the turn and the place
   of a screen, and switch it off, in the config file or by a message.
   Screens that would overlap stand side by side, and one always stays on.

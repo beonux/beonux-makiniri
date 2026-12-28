@@ -92,6 +92,7 @@ impl Column {
 /// One workspace on one display.
 #[derive(Clone, Debug)]
 pub struct Strip {
+    /// The area the columns have.
     viewport: Rect,
     gap: f64,
     columns: Vec<Column>,
@@ -110,6 +111,8 @@ pub struct Strip {
     loose: Vec<loose::Loose>,
     /// Whether the focus is on the top floating window.
     on_loose: bool,
+    /// The window that stays at a side while the columns scroll.
+    pin: Option<pin::Pin>,
     number: u64,
 }
 
@@ -128,6 +131,7 @@ impl Strip {
             shown: 0,
             loose: Vec::new(),
             on_loose: false,
+            pin: None,
             number: number::fresh(),
         }
     }
@@ -183,6 +187,7 @@ impl Strip {
     /// The first invariant that does not hold.
     pub fn check(&self) -> Result<(), String> {
         self.check_loose()?;
+        self.check_pin()?;
         if self.columns.is_empty() {
             return if self.focus == 0 {
                 Ok(())
@@ -248,6 +253,7 @@ impl Strip {
     /// move up.
     pub fn close(&mut self, window: WindowId) {
         self.forget_loose(window);
+        self.settle_pin();
         self.close_tile(window);
     }
 
@@ -466,6 +472,8 @@ pub(crate) use loose::{Group, Loose};
 
 #[path = "strip_moves.rs"]
 mod moves;
+#[path = "strip_pin.rs"]
+mod pin;
 
 #[path = "strip_niri.rs"]
 mod niri;

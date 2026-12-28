@@ -18,7 +18,8 @@ pub struct Screen {
     pub model: String,
     /// What tells it from another of the same kind.
     pub serial: Option<String>,
-    /// Width, height and rate, in pixels and thousandths of a hertz.
+    /// What it can show: width, height and rate, in pixels and thousandths
+    /// of a hertz, and whether it prefers this.
     pub modes: Vec<(i32, i32, i32, bool)>,
     /// Which of them it shows; none while it is off.
     pub mode: Option<usize>,
@@ -58,9 +59,9 @@ pub struct Desk {
     last: u32,
     gap: f64,
     pub(crate) look: Look,
-    /// All windows are shown, small.
     /// Screens that are off.
     pub(crate) dark: Vec<Screen>,
+    /// All windows are shown, small.
     pub(crate) overview: bool,
     /// What a person does that shows a pill.
     pub(crate) asked: Asked,

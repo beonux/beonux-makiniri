@@ -6,13 +6,14 @@
 Run it as `session_test.py` is run. It takes about ten seconds.
 """
 
+import sys
 import threading
 import time
 import unittest
 
 import screen
 from keyboard import keyboard, pointer
-from trial import WINDOW, Trial
+from trial import HERE, WINDOW, Trial
 
 
 class DragTests(Trial):
@@ -81,6 +82,20 @@ class DragTests(Trial):
         start = ((left + 40) / self.wide, (top + 40) / self.high)
         self.mouse(*start, to=(start[0] + 0.05, start[1] + 0.05))
         self.assertEqual(self.place(), (left, top, right, bottom))
+
+    def test_a_pinned_window_stays_while_the_others_scroll(self):
+        """And they have the rest of the screen."""
+        for colour in ("1e6b52", "5a2d82", "2d5a82"):
+            window = self.start([sys.executable, str(HERE / "window.py"), colour])
+            window.stdout.readline()
+        self.act("WindowAction", id=1, action="pin")
+        stays = self.place()
+        self.assertLessEqual(stays[2] - stays[0], 0.382 * self.wide)
+        for number in (4, 3, 2):
+            self.act("FocusWindow", id=number)
+            self.assertEqual(self.place(), stays, number)
+        self.act("WindowAction", id=1, action="pin")
+        self.assertGreater(self.place()[2] - stays[0], stays[2] - stays[0])
 
 
 if __name__ == "__main__":

@@ -144,7 +144,7 @@ fn a_dialog_belongs_to_its_window() {
 fn the_pill_does_what_it_offers_and_nothing_else() {
     let mut desk = desk(2);
     assert!(pill(&mut desk, 1, "approve").is_err(), "nothing to approve");
-    assert!(pill(&mut desk, 1, "pin").is_err(), "not built, so not offered");
+    assert!(pill(&mut desk, 1, "spawn_agent").is_err(), "not built, so not offered");
     assert_eq!(pill(&mut desk, 1, "dismiss"), Ok(Some(Effect::Close(vec![1]))));
     say(&mut desk, 1, "awaiting_approval", "agent");
     assert_eq!(pill(&mut desk, 1, "approve"), Ok(Some(Effect::Tell(1, "approve"))));

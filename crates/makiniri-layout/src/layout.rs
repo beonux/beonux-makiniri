@@ -228,15 +228,21 @@ impl Layout {
     }
 
     /// Focus the next column, or past the strip's end the display beside;
-    /// from a floating window, the column focused before.
+    /// from a floating window, the column focused before. A pinned window
+    /// is past the end of its side.
     pub fn focus_column(&mut self, left: bool) {
-        if self.current().on_loose() {
+        let beside = self.beside(left);
+        let pin = self.current().pinned().filter(|(_, side)| *side == left);
+        let on_pin = pin.is_some_and(|(window, _)| self.focused() == Some(window));
+        if self.current().on_loose() && !(on_pin && beside.is_some()) {
             self.current_mut().switch_layer();
             return;
         }
-        let beside = self.beside(left);
+        if let Some((window, _)) = pin.filter(|_| !on_pin && self.current().at_end(left)) {
+            return self.current_mut().focus(window);
+        }
         match beside {
-            Some(next) if self.current().at_end(left) => self.focus = next,
+            Some(next) if on_pin || self.current().at_end(left) => self.focus = next,
             _ if left => self.current_mut().focus_left(),
             _ => self.current_mut().focus_right(),
         }

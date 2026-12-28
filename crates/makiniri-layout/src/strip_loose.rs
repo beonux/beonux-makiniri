@@ -29,14 +29,14 @@ struct Spot {
 }
 
 /// Points as units, the nearest one; anything beyond the limit is at it.
-fn units(points: f64) -> i32 {
+pub(super) fn units(points: f64) -> i32 {
     let limit = f64::from(LIMIT);
     #[expect(clippy::cast_possible_truncation, reason = "within LIMIT, an i32")]
     let whole = (points * f64::from(UNITS)).round().clamp(-limit, limit) as i32;
     whole
 }
 
-fn points(units: i32) -> f64 {
+pub(super) fn points(units: i32) -> f64 {
     f64::from(units) / f64::from(UNITS)
 }
 
@@ -88,6 +88,10 @@ pub(crate) struct Loose {
 }
 
 impl Loose {
+    pub(super) fn window(&self) -> WindowId {
+        self.window
+    }
+
     /// A window of `size` over the middle of `over`, within `area`.
     pub(crate) fn new(window: WindowId, parent: Option<WindowId>, (w, h): (f64, f64), over: Rect, area: Rect) -> Self {
         let size = Spot::of(Rect { x: 0.0, y: 0.0, w, h });
@@ -221,8 +225,19 @@ impl Strip {
         self.place(window, |r| Rect { w, h, ..r });
     }
 
+    /// Put a floating window at this place, wherever that is.
+    pub(super) fn put_loose(&mut self, window: WindowId, frame: Rect) {
+        let mut all = self.loose.iter_mut();
+        all.find(|l| l.window == window)
+            .into_iter()
+            .for_each(|l| l.spot = Spot::of(frame));
+    }
+
     fn place(&mut self, window: WindowId, to: impl FnOnce(Rect) -> Rect) {
         let area = Spot::of(self.viewport);
+        if self.is_pinned(window) {
+            return;
+        }
         if let Some(l) = self.loose.iter_mut().find(|l| l.window == window) {
             l.spot = Spot::of(to(l.spot.rect())).inside(area);
         }
@@ -249,6 +264,7 @@ impl Strip {
         let Some((_, frame)) = frame else { return };
         if self.floats(window) {
             self.loose.retain(|l| l.window != window);
+            self.settle_pin();
             self.on_loose = false;
             self.put(Column::single(window, Width::Fixed(frame.w)));
             return;
@@ -268,6 +284,7 @@ impl Strip {
     pub(crate) fn take_group(&mut self, window: WindowId) -> Group {
         let window = self.owner(window);
         let loose = self.take_loose(window);
+        self.settle_pin();
         let column = self.set_aside(window).map(|(_, column, _)| column);
         Group { column, loose }
     }
@@ -311,7 +328,7 @@ impl Strip {
     pub(super) fn check_loose(&self) -> Result<(), String> {
         let area = Spot::of(self.viewport);
         for (at, l) in self.loose.iter().enumerate() {
-            if l.spot != l.spot.inside(area) {
+            if !self.is_pinned(l.window) && l.spot != l.spot.inside(area) {
                 return Err(format!("floating window {} is out of its area", l.window.0));
             }
             let below = |p| self.locate(p).is_some() || self.loose[..at].iter().any(|b| b.window == p);

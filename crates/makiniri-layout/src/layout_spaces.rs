@@ -27,6 +27,12 @@ pub struct Space<'a> {
 }
 
 impl Layout {
+    /// Whether `window` stays at a side while its columns scroll.
+    #[must_use]
+    pub fn is_pinned(&self, window: WindowId) -> bool {
+        self.strips().any(|s| s.is_pinned(window))
+    }
+
     /// Every workspace, display by display, top to bottom.
     pub fn spaces(&self) -> impl Iterator<Item = Space<'_>> + '_ {
         self.displays.iter().enumerate().flat_map(move |(d, display)| {

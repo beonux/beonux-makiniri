@@ -145,7 +145,9 @@ pub static YIELD: Offer = offer("yield", "Yield to Background", "Super+Alt+Y", B
 /// End the agent.
 pub static TERMINATE: Offer = offer("terminate", "Terminate", "Super+Alt+X", By::Desk);
 /// Stay in place while the strip scrolls.
-pub static PIN: Offer = offer("pin", "Pin to Strip", "Super+Alt+P", By::Later);
+pub static PIN: Offer = offer("pin", "Pin to Strip", "Super+Alt+P", By::Desk);
+/// Scroll with the strip again.
+pub static UNPIN: Offer = offer("pin", "Unpin", "Super+Alt+P", By::Desk);
 /// Float over the strip.
 pub static POP_OUT: Offer = offer("pop_out", "Pop Out", "Super+Alt+O", By::Desk);
 /// Back into the strip.

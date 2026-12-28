@@ -18,6 +18,7 @@ struct StripHead {
     columns: usize,
     loose: usize,
     on_loose: bool,
+    pin: Option<super::pin::Pin>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,6 +59,7 @@ impl Flat {
             columns: strip.columns.len(),
             loose: strip.loose.len(),
             on_loose: strip.on_loose,
+            pin: strip.pin,
         });
         self.loose.extend(&strip.loose);
         for column in &strip.columns {
@@ -92,6 +94,7 @@ impl Flat {
                 shown: head.focus,
                 loose: loose.by_ref().take(head.loose).collect(),
                 on_loose: head.on_loose,
+                pin: head.pin,
                 // Undo gives new numbers: a step back is a new arrangement.
                 number: super::number::fresh(),
                 columns: columns
