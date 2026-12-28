@@ -27,6 +27,7 @@ fn a_key_starts_a_program_closes_a_window_or_moves_the_focus() {
             Mod+Return { spawn "kitty" "--single-instance"; }
             Super+Shift+E { quit; }
             F11 { fullscreen-window; }
+            F10 { toggle-window-floating; }
             Mod+Q { close-window; }
             Ctrl+Alt+T { spawn-sh "kitty | cat"; }
             Mod+H { focus-column-left; }
@@ -39,6 +40,7 @@ fn a_key_starts_a_program_closes_a_window_or_moves_the_focus() {
     assert_eq!(setup.does(LOGO, "q", false), Some(&Does::Close));
     assert_eq!(setup.does(Held { shift: true, ..LOGO }, "e", false), Some(&Does::Quit));
     assert_eq!(setup.does(Held::default(), "F11", false), Some(&Does::Full));
+    assert_eq!(setup.does(Held::default(), "F10", false), Some(&Does::Float));
     assert_eq!(setup.does(LOGO, "e", false), None);
     let both = Held {
         ctrl: true,
@@ -194,7 +196,7 @@ fn every_seed_reads_one_way() {
 fn a_screen_has_its_size_and_scale() {
     let setup = alone(
         r#"output "DP-1" { mode "2560x1440@59.9"; scale 1.5; }
-        output "BOE X 1" { mode "800x600"; mode "wide"; mode "1x1@fast"; mode "ax1"; mode "1xa"; scale 99; off; }
+        output "BOE X 1" { mode "800x600"; mode "wide"; mode "1x1@fast"; mode "ax1"; mode "1xa"; scale 99; max-bpc 8; }
         output { off; }"#,
     );
     let shapes = [
@@ -204,7 +206,24 @@ fn a_screen_has_its_size_and_scale() {
     ];
     assert_eq!(setup.screens, shapes);
     assert_eq!(setup.left.len(), 6);
-    assert_eq!(setup.left[5], "line 2: output off: not on Linux yet");
+    assert_eq!(setup.left[5], "line 2: output max-bpc: not on Linux yet");
+}
+
+#[test]
+fn a_screen_is_turned_and_put_in_its_place() {
+    let setup = alone(
+        r#"output "DP-1" { transform "90"; position x=1920 y=-40; }
+        output "DP-2" { transform "flipped-270"; transform "normal"; transform "up"; position x=1; position x=99999 y=0; off; }"#,
+    );
+    let shapes = [
+        ("DP-1".to_owned(), Shape::Turn(1)),
+        ("DP-1".to_owned(), Shape::Place(Some((1920, -40)))),
+        ("DP-2".to_owned(), Shape::Turn(7)),
+        ("DP-2".to_owned(), Shape::Turn(0)),
+        ("DP-2".to_owned(), Shape::On(false)),
+    ];
+    assert_eq!(setup.screens, shapes);
+    assert_eq!(setup.left.len(), 3);
 }
 
 #[test]

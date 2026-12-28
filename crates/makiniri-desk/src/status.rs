@@ -147,7 +147,9 @@ pub static TERMINATE: Offer = offer("terminate", "Terminate", "Super+Alt+X", By:
 /// Stay in place while the strip scrolls.
 pub static PIN: Offer = offer("pin", "Pin to Strip", "Super+Alt+P", By::Later);
 /// Float over the strip.
-pub static POP_OUT: Offer = offer("pop_out", "Pop Out", "Super+Alt+O", By::Later);
+pub static POP_OUT: Offer = offer("pop_out", "Pop Out", "Super+Alt+O", By::Desk);
+/// Back into the strip.
+pub static PUT_BACK: Offer = offer("pop_out", "Put Back", "Super+Alt+O", By::Desk);
 /// Close the window.
 pub static DISMISS: Offer = offer("dismiss", "Dismiss", "Super+Alt+W", By::Desk);
 /// Start an agent beside this window.

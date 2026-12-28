@@ -26,9 +26,8 @@ All notable changes are recorded here, in the form of
   windows of programs, and gives bars and docks their edges. A window can
   be put away. A locked screen stays locked when
   the program that locked it stops, and a test on a virtual screen shows
-  it. Missing: moving floating windows, real full screen,
-  screenshots, blur and shadows, gestures, input methods, and more than
-  one graphics card.
+  it. Missing: blur, animations, touch and gestures, input methods, X11
+  programs, screen sharing, and more than one graphics card.
 - Keys on Linux come from a config file in niri's format, the one Beonux
   has already: they start programs, move the focus, close a window and end
   the session. A locked screen takes only the keys that the file allows
@@ -42,6 +41,11 @@ All notable changes are recorded here, in the form of
   Super is held, when the pointer rests on the middle of a window's top
   edge, and as long as the window in use waits for a person. Windows that
   belong together have a second row, for all of them at once.
+- A window can pop out of its column, float at the golden share of the
+  screen, and go back: by the pill, by a key, or by niri's message. With
+  Super held, the left button moves a floating window and the right one
+  sizes it; in a column the right button changes the width. A program's own
+  title bar and edges do the same.
 - The overview on Linux: every workspace of a screen, small, one below the
   other, with the one in use in the middle. Arrow keys move, Return and
   Escape leave, and a click goes to a window or a workspace. Windows keep
@@ -49,9 +53,9 @@ All notable changes are recorded here, in the form of
 - `linux/session/` runs the window manager as a service of the person who
   signs in, and `makiniri msg` puts a request to the one that runs. No
   image has them yet, and the service itself is not tested yet.
-- A person can choose the size, the rate and the scale of a screen, in the
-  config file or by a message. Missing: turning one, placing it, and
-  switching a single one off.
+- A person can choose the size, the rate, the scale, the turn and the place
+  of a screen, and switch it off, in the config file or by a message.
+  Screens that would overlap stand side by side, and one always stays on.
 - A window can fill its screen, over the bar and without a ring, when its
   program asks or by a key. Another window that gets the focus is seen at
   once; going back fills the screen again.

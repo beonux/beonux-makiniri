@@ -9,10 +9,12 @@ pub(crate) fn screen(name: &str, x: i32, w: i32) -> Screen {
         make: "Maker".into(),
         model: "Model".into(),
         serial: None,
-        mode: (w, 1080, 60_000),
+        modes: vec![(w, 1080, 60_000, true)],
+        mode: Some(0),
         area: [x, 0, w, 1080],
         free: [x, 39, w, 1041],
         scale: 1.0,
+        turn: 0,
     }
 }
 

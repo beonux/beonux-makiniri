@@ -11,9 +11,11 @@ fn state() -> State {
         make: "Beonux".into(),
         model: "Test".into(),
         serial: Some("7".into()),
-        mode: (2560, 1600, 60_000),
+        modes: vec![(2560, 1600, 60_000, true)],
+        mode: Some(0),
         area: [0, 0, 1280, 800],
         scale: 2.0,
+        turn: 0,
     };
     let workspace = |id, focused| Workspace {
         id,
@@ -99,6 +101,11 @@ fn the_shell_finds_every_field_it_reads() {
     );
     let mode = "[{\"width\":2560,\"height\":1600,\"refresh_rate\":60000,\"is_preferred\":true}]";
     assert_eq!(member(screen, "modes"), mode);
+    let mut dark = state();
+    dark.outputs[0].mode = None;
+    let outputs = ask(&dark, &Request::Outputs, "Outputs");
+    let screen = outputs.get("eDP-1").unwrap();
+    assert_eq!(member(screen, "logical") + &member(screen, "current_mode"), "nullnull");
 
     let workspaces = list(ask(&s, &Request::Workspaces, "Workspaces"));
     let second = "{\"id\":2,\"idx\":2,\"name\":null,\"output\":\"eDP-1\",\"is_urgent\":false,\"is_active\":true,\"is_focused\":true,\"active_window_id\":8}";

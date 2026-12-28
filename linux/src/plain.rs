@@ -49,6 +49,28 @@ pub fn cross([x, y, w, h]: [i32; 4], radius: i32) -> [[i32; 4]; 3] {
     ]
 }
 
+/// The corner of each screen, from its size and the place wished for it. If
+/// one has no wish or two would overlap, they stand side by side in order.
+pub fn corners(sizes: &[(i32, i32)], wishes: &[Option<(i32, i32)>]) -> Vec<(i32, i32)> {
+    let asked: Option<Vec<_>> = wishes.iter().copied().collect();
+    let apart = |all: &Vec<(i32, i32)>| {
+        let areas: Vec<_> = all.iter().zip(sizes).collect();
+        let clear = |((x, y), (w, h)): (&(i32, i32), &(i32, i32)), ((p, q), (v, z)): (&(i32, i32), &(i32, i32))| {
+            x + w <= *p || p + v <= *x || y + h <= *q || q + z <= *y
+        };
+        let pairs = |at: usize| areas[at + 1..].iter().all(|other| clear(areas[at], *other));
+        (0..areas.len()).all(pairs)
+    };
+    asked.filter(apart).unwrap_or_else(|| {
+        let side = |left: &mut i32, (w, _): &(i32, i32)| {
+            let at = *left;
+            *left += w;
+            Some((at, 0))
+        };
+        sizes.iter().scan(0, side).collect()
+    })
+}
+
 /// The pixels of a part of a screen, given in the units windows are placed
 /// in: left, top, width and height. None is all of it; what is beyond the
 /// screen is left out.
@@ -199,6 +221,22 @@ mod tests {
             assert_eq!(has(x, y), !corner, "{x} {y}");
         }
         assert_eq!(cross([0, 0, 10, 10], 99)[1], [0, 5, 10, 0], "no more than there is");
+    }
+
+    #[test]
+    fn screens_stand_where_a_person_puts_them() {
+        let sizes = [(1920, 1080), (1080, 1920)];
+        let beside = vec![(0, 0), (1920, 0)];
+        assert_eq!(corners(&sizes, &[None, None]), beside);
+        assert_eq!(corners(&sizes, &[Some((0, 0)), None]), beside, "one has no wish");
+        let above = [Some((0, 1920)), Some((420, 0))];
+        assert_eq!(corners(&sizes, &above), [(0, 1920), (420, 0)]);
+        assert_eq!(
+            corners(&sizes, &[Some((0, 0)), Some((1919, 0))]),
+            beside,
+            "they overlap"
+        );
+        assert_eq!(corners(&[], &[]), []);
     }
 
     #[test]

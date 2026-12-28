@@ -19,13 +19,17 @@ pub struct Screen {
     /// What tells it from another of the same kind.
     pub serial: Option<String>,
     /// Width, height and rate, in pixels and thousandths of a hertz.
-    pub mode: (i32, i32, i32),
+    pub modes: Vec<(i32, i32, i32, bool)>,
+    /// Which of them it shows; none while it is off.
+    pub mode: Option<usize>,
     /// Left, top, width and height among the screens.
     pub area: [i32; 4],
     /// The part of `area` that no bar and no dock takes.
     pub free: [i32; 4],
     /// Pixels to a unit.
     pub scale: f64,
+    /// How it is turned: a place in [`makiniri_ipc::TURNS`].
+    pub turn: u8,
 }
 
 /// What a window says of itself.
@@ -55,6 +59,8 @@ pub struct Desk {
     gap: f64,
     pub(crate) look: Look,
     /// All windows are shown, small.
+    /// Screens that are off.
+    pub(crate) dark: Vec<Screen>,
     pub(crate) overview: bool,
     /// What a person does that shows a pill.
     pub(crate) asked: Asked,
@@ -96,6 +102,7 @@ impl Desk {
             last: 0,
             gap,
             look: Look::default(),
+            dark: Vec::new(),
             overview: false,
             asked: Asked::default(),
             share: None,
@@ -139,6 +146,11 @@ impl Desk {
         }
         self.screens = screens;
         Ok(())
+    }
+
+    /// These screens are there and off: the shell can turn them on.
+    pub fn set_dark(&mut self, dark: Vec<Screen>) {
+        self.dark = dark;
     }
 
     /// The screens, left to right.

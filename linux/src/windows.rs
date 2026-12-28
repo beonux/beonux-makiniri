@@ -16,7 +16,7 @@ use smithay::{
     },
     input::{Seat, pointer::Focus},
     reexports::{
-        wayland_protocols::xdg::shell::server::xdg_toplevel::State,
+        wayland_protocols::xdg::shell::server::xdg_toplevel::{ResizeEdge, State},
         wayland_server::{
             Client, Resource,
             protocol::{wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
@@ -268,6 +268,14 @@ impl XdgShellHandler for Wm {
 
     fn app_id_changed(&mut self, top: ToplevelSurface) {
         self.title_changed(top);
+    }
+
+    fn move_request(&mut self, top: ToplevelSurface, _: WlSeat, serial: Serial) {
+        self.grip_for(top.wl_surface(), serial, (0, 0));
+    }
+
+    fn resize_request(&mut self, top: ToplevelSurface, _: WlSeat, serial: Serial, edge: ResizeEdge) {
+        self.grip_for(top.wl_surface(), serial, crate::drag::edges(edge));
     }
 
     fn maximize_request(&mut self, top: ToplevelSurface) {

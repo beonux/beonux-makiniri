@@ -9,7 +9,7 @@
 //! picture of a locked screen shows the lock, as the screen does.
 
 use crate::{
-    card::{Card, Head},
+    card::{Card, Head, pixels},
     draw::{Piece, window_pieces},
     plain, png,
     round::Shaders,
@@ -130,7 +130,13 @@ impl Wm {
         pieces.extend(window_pieces(&mut card.renderer, &card.shaders, window, look, scale));
         let size: Size<i32, Physical> = area.size.to_physical_precise_round(scale);
         let whole = Rectangle::from_size((size.w, size.h).into());
-        let pixels = paint(&mut card.renderer, size, scale, &pieces, (Fourcc::Abgr8888, whole))?;
+        let pixels = paint(
+            &mut card.renderer,
+            (size, Transform::Normal),
+            scale,
+            &pieces,
+            (Fourcc::Abgr8888, whole),
+        )?;
         Ok((u32::try_from(size.w)?, pixels))
     }
 }
@@ -138,7 +144,7 @@ impl Wm {
 /// Draw into memory of ours and read a part of it.
 fn paint(
     renderer: &mut GlesRenderer,
-    size: Size<i32, Physical>,
+    (size, turn): (Size<i32, Physical>, Transform),
     scale: Scale<f64>,
     pieces: &[Piece],
     (format, part): (Fourcc, Rectangle<i32, Buffer>),
@@ -147,7 +153,7 @@ fn paint(
     let mut target = renderer.bind(&mut picture)?;
     // Where nothing is drawn, a screen is black and a window is clear.
     let cover = if format == Fourcc::Xrgb8888 { 1.0 } else { 0.0 };
-    OutputDamageTracker::new(size, scale, Transform::Normal).render_output(
+    OutputDamageTracker::new(size, scale, turn).render_output(
         renderer,
         &mut target,
         0,
@@ -163,7 +169,9 @@ impl Shot {
         let scale = self.output.current_scale().fractional_scale().into();
         let [x, y, w, h] = self.area;
         let part = (Fourcc::Xrgb8888, Rectangle::new((x, y).into(), (w, h).into()));
-        let picture = paint(renderer, pixels(&self.output), scale, pieces, part)?;
+        let size = self.output.current_mode().map_or((0, 0).into(), |m| m.size);
+        let canvas = (size, self.output.current_transform());
+        let picture = paint(renderer, canvas, scale, pieces, part)?;
         store(&self.buffer, (w, h), &picture)
     }
 
@@ -179,8 +187,15 @@ impl Shot {
     }
 }
 
-fn pixels(output: &Output) -> Size<i32, Physical> {
-    output.current_mode().map_or((0, 0).into(), |m| m.size)
+/// The part of an output's own picture, which is not turned, that shows
+/// this part of the desktop.
+fn within(output: &Output, wish: Option<[i32; 4]>) -> Option<[i32; 4]> {
+    let whole = pixels(output);
+    let scale = output.current_scale().fractional_scale();
+    let [x, y, w, h] = plain::part([whole.w, whole.h], scale, wish)?;
+    let part = Rectangle::new((x, y).into(), (w, h).into());
+    let turned = output.current_transform().invert().transform_rect_in(part, &whole);
+    Some([turned.loc.x, turned.loc.y, turned.size.w, turned.size.h])
 }
 
 /// Copy a picture into the memory of a program, which must be as large as
@@ -250,10 +265,7 @@ impl Dispatch2<ZwlrScreencopyManagerV1, Wm> for Offer {
             _ => return,
         };
         let output = Output::from_resource(&output);
-        let area = output.as_ref().and_then(|o| {
-            let (size, scale) = (pixels(o), o.current_scale().fractional_scale());
-            plain::part([size.w, size.h], scale, part)
-        });
+        let area = output.as_ref().and_then(|o| within(o, part));
         let frame = init.init(
             frame,
             Wish {

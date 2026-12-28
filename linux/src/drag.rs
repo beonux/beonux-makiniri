@@ -1,0 +1,103 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Windows that a person drags with the mouse: with Super held, anywhere on
+//! the window, or by the bar and the edges that a program draws itself. Left
+//! moves, right sizes by the nearest corner. While it lasts, no program has
+//! the pointer.
+
+use crate::wm::Wm;
+use smithay::{
+    backend::input::InputTime,
+    input::pointer::MotionEvent,
+    reexports::{
+        wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge,
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
+    utils::{Logical, Point, SERIAL_COUNTER, Serial},
+};
+
+const LEFT: u32 = 0x110;
+const RIGHT: u32 = 0x111;
+
+/// The edges that a program names, as the desk has them.
+pub fn edges(edge: ResizeEdge) -> (i32, i32) {
+    match edge {
+        ResizeEdge::Top => (0, -1),
+        ResizeEdge::Bottom => (0, 1),
+        ResizeEdge::Left => (-1, 0),
+        ResizeEdge::Right => (1, 0),
+        ResizeEdge::TopLeft => (-1, -1),
+        ResizeEdge::TopRight => (1, -1),
+        ResizeEdge::BottomLeft => (-1, 1),
+        ResizeEdge::BottomRight => (1, 1),
+        _ => (0, 0),
+    }
+}
+
+impl Wm {
+    /// A button went down here. With Super held it takes hold of the window
+    /// under it.
+    pub fn grip(&mut self, button: u32, at: Point<f64, Logical>, time: InputTime) {
+        let held = self.seat.get_keyboard().is_some_and(|k| k.modifier_state().logo);
+        if !held || self.locked.state.hides() {
+            return;
+        }
+        let Some((surface, _)) = self.under(at) else { return };
+        let Some(id) = self.window_of(&crate::windows::root(&surface)) else {
+            return;
+        };
+        let Some((_, [x, y, w, h])) = self.desk.place_of(id) else {
+            return;
+        };
+        let side = |at: f64, start: i32, length: i32| if at < f64::from(start + length / 2) { -1 } else { 1 };
+        let edges = match button {
+            LEFT => (0, 0),
+            RIGHT => (side(at.x, x, w), side(at.y, y, h)),
+            _ => return,
+        };
+        self.hold_window(id, at, edges, time);
+    }
+
+    /// A program says that a person drags its window. Only for the button
+    /// that is down on it now.
+    pub fn grip_for(&mut self, surface: &WlSurface, serial: Serial, edges: (i32, i32)) {
+        let (Some(pointer), Some(id)) = (self.seat.get_pointer(), self.window_of(surface)) else {
+            return;
+        };
+        let on = pointer.grab_start_data().and_then(|start| start.focus);
+        if !pointer.has_grab(serial) || on.is_none_or(|(s, _)| crate::windows::root(&s) != *surface) {
+            return;
+        }
+        let time = InputTime::from_millis(0);
+        pointer.unset_grab(self, serial, time);
+        self.hold_window(id, pointer.current_location(), edges, time);
+    }
+
+    fn hold_window(&mut self, id: u32, at: Point<f64, Logical>, edges: (i32, i32), time: InputTime) {
+        self.drag = self.desk.hold(id, (at.x, at.y), edges);
+        if self.drag.is_some() {
+            self.bar = None;
+            self.desk.near_pill(None);
+            self.leave_all(at, time);
+        }
+    }
+
+    /// The pointer is here, and on no window. Whether a window is dragged.
+    pub fn dragged(&mut self, at: Point<f64, Logical>, time: InputTime) -> bool {
+        self.drag = self.drag.take().filter(|_| !self.locked.state.hides());
+        let Some(drag) = self.drag else { return false };
+        self.desk.drag(&drag, (at.x, at.y));
+        self.leave_all(at, time);
+        true
+    }
+
+    fn leave_all(&mut self, location: Point<f64, Logical>, time: InputTime) {
+        if let Some(pointer) = self.seat.get_pointer() {
+            let serial = SERIAL_COUNTER.next_serial();
+            pointer.motion(self, None, &MotionEvent { location, serial, time });
+            pointer.frame(self);
+        }
+        self.dirty = true;
+    }
+}

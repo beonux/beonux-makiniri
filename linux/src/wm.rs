@@ -15,7 +15,7 @@ use crate::{
     watch::Watch,
 };
 use makiniri_desk::{
-    Desk,
+    Desk, Drag,
     setup::{Does, Keyboard, Setup},
 };
 use makiniri_ipc::{Action, Shape};
@@ -131,6 +131,8 @@ pub struct Wm {
     pub ours: Vec<Keycode>,
     /// The clock of the one that is held and goes on.
     pub held: Option<RegistrationToken>,
+    /// The window that a person drags.
+    pub drag: Option<Drag>,
     /// What may show the pill of a window.
     pub clocks: Clocks,
     /// Pictures that programs wait for.
@@ -197,6 +199,7 @@ impl Wm {
             locked: Locked::default(),
             shell,
             rings: Rings::default(),
+            drag: None,
             clocks: Clocks::default(),
             shots: Vec::new(),
             setup,
@@ -269,6 +272,7 @@ impl Wm {
             }
             Does::Close => Action::CloseWindow(None),
             Does::Full => Action::Full(None),
+            Does::Float => Action::Float(None),
             Does::Overview => Action::Overview(None),
             Does::Quit => Action::Quit,
         };

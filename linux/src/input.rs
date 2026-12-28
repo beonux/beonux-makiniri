@@ -225,6 +225,9 @@ impl Wm {
         let Some(pointer) = self.seat.get_pointer() else { return };
         let areas: Vec<_> = self.desk.screens().iter().map(|s| s.area).collect();
         let location = plain::on_screen(&areas, at.x, at.y).into();
+        if self.dragged(location, time) {
+            return;
+        }
         let under = self.under(location);
         self.near_edge(location, under.as_ref().map(|(surface, _)| surface));
         pointer.motion(
@@ -245,6 +248,7 @@ impl Wm {
         let Some(pointer) = self.seat.get_pointer() else { return };
         if event.state() == ButtonState::Pressed && !pointer.is_grabbed() {
             self.clicked(pointer.current_location());
+            self.grip(event.button_code(), pointer.current_location(), event.time());
         }
         let (serial, time) = (SERIAL_COUNTER.next_serial(), event.time());
         pointer.button(
@@ -257,6 +261,9 @@ impl Wm {
             },
         );
         pointer.frame(self);
+        if event.state() == ButtonState::Released && self.drag.take().is_some() {
+            self.moved(pointer.current_location(), time); // it is over a program again
+        }
     }
 
     /// What a key without others does in the overview, unless a program

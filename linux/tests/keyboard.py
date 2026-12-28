@@ -95,14 +95,17 @@ def pointer():
     pointer does: right and down as shares of the screen."""
     with plugged(b"Beonux test pointer", (0x110, 0x111), (), (0, 1)) as send:
 
-        def click(right, down, press=True):
-            """Go there, then press and let go."""
+        def click(right, down, press=True, button=0x110, to=None):
+            """Go there, then press and let go; `to` is where it is let go."""
             for axis, share in enumerate((right, down)):
                 send(EV_ABS, axis, round(share * FAR))
             send(EV_SYN, 0, 0)
             for value in (1, 0) if press else ():
                 time.sleep(0.05)
-                send(EV_KEY, 0x110, value)
+                if to and not value:
+                    click(*to, press=False)
+                    time.sleep(0.05)
+                send(EV_KEY, button, value)
                 send(EV_SYN, 0, 0)
 
         yield click

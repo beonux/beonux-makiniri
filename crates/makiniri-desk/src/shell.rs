@@ -56,13 +56,8 @@ impl Desk {
                 let id = self.window(*id)?;
                 self.focus(id);
             }
-            Action::Full(id) => {
-                if let Some(id) = id {
-                    let id = self.window(*id)?;
-                    self.focus(id);
-                }
-                self.toggle_full();
-            }
+            Action::Full(id) => self.fill(*id)?,
+            Action::Float(id) => self.pop_out(self.meant(*id)?),
             Action::Overview(open) => self.overview = open.unwrap_or(!self.overview),
             Action::StepWorkspace { up } => self.layout.switch_workspace(*up),
             Action::FocusColumn { left } => self.layout.focus_column(*left),
@@ -98,6 +93,16 @@ impl Desk {
             }
         }
         Ok(None)
+    }
+
+    /// Let this window, or the one in use, fill its screen, or no longer.
+    fn fill(&mut self, id: Option<u64>) -> Result<(), String> {
+        if let Some(id) = id {
+            let id = self.window(id)?;
+            self.focus(id);
+        }
+        self.toggle_full();
+        Ok(())
     }
 
     fn window(&self, id: u64) -> Result<u32, String> {
@@ -174,7 +179,7 @@ impl Desk {
     #[must_use]
     pub fn state(&self) -> State {
         State {
-            outputs: self.screens.iter().map(output).collect(),
+            outputs: self.screens.iter().chain(&self.dark).map(output).collect(),
             workspaces: self.told_workspaces(),
             windows: self.told_windows(),
             overview: self.overview,
@@ -254,9 +259,11 @@ fn output(s: &crate::Screen) -> Output {
         make: s.make.clone(),
         model: s.model.clone(),
         serial: s.serial.clone(),
+        modes: s.modes.clone(),
         mode: s.mode,
         area: s.area,
         scale: s.scale,
+        turn: s.turn,
     }
 }
 

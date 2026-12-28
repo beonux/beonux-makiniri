@@ -8,7 +8,7 @@
 
 use crate::{
     Desk, Effect, Line, Told, ring, shadow,
-    status::{By, Offer, Role, Signal, Status, offers},
+    status::{By, Offer, POP_OUT, PUT_BACK, Role, Signal, Status, offers},
     step_ms,
 };
 use makiniri_ipc::Mark;
@@ -136,7 +136,12 @@ impl Desk {
 
     fn offers(&self, id: u32) -> Vec<&'static Offer> {
         let role = self.kept.get(&id).map(|k| k.role).unwrap_or_default();
-        offers(role, self.status(id))
+        let mut offers = offers(role, self.status(id));
+        if self.floats(id) {
+            let out = offers.iter_mut().filter(|o| ***o == POP_OUT);
+            out.for_each(|o| *o = &PUT_BACK);
+        }
+        offers
     }
 
     /// Do what the pill of a window offers.
@@ -147,6 +152,7 @@ impl Desk {
         match (offer.by, offer.name) {
             (By::Desk, "yield") => self.put_away(id),
             (By::Desk, "acknowledge") => self.acknowledge(id),
+            (By::Desk, "pop_out") => self.pop_out(id),
             (By::Desk, "archive") => self.park(id),
             (By::Desk, "split_column") => {
                 let first = self.places().get(&id).is_some_and(|(column, _)| *column == 1);

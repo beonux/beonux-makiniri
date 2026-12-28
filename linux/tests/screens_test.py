@@ -103,6 +103,38 @@ class ScreensTests(Trial):
         self.assertIn(bytes(WINDOW), colours(self.card, 0))
         self.assertEqual(colours(self.card, 1), {bytes(BLACK)})
 
+    def test_a_screen_goes_where_a_person_puts_it(self):
+        """Above the other; and over the other is no place."""
+        (_, first), (beside, second) = self.places()
+        for x, y, seen in ((0, -768, (0, -768)), (10, 10, (beside, 0))):
+            for name, at in ((first, (0, 0)), (second, (x, y))):
+                place = {"Position": {"position": {"Specific": dict(zip("xy", at))}}}
+                self.ask({"Output": {"output": name, "action": place}})
+            where = self.ask("Outputs")["Ok"]["Outputs"][second]["logical"]
+            self.assertEqual((where["x"], where["y"]), seen)
+
+    def test_a_screen_is_switched_off_and_on(self):
+        """The shell still hears of it, and one of them always stays on."""
+        before = self.places()
+        first, second = (name for _, name in before)
+
+        def switch(name, action):
+            self.ask({"Output": {"output": name, "action": action}})
+            time.sleep(0.5)
+            return self.ask("Outputs")["Ok"]["Outputs"]
+
+        for name, other in ((first, second), (second, first)):
+            told = switch(name, "Off")
+            self.assertIsNone(told[name]["logical"])
+            self.assertIsNone(told[name]["current_mode"])
+            self.assertGreater(len(told[name]["modes"]), 1)
+            self.assertEqual(told[other]["logical"]["x"], 0)
+            told = switch(name, "On")
+            self.assertEqual(self.places(), before)
+        switch(first, "Off")
+        told = switch(second, "Off")
+        self.assertTrue(all(told[name]["logical"] for name in (first, second)))
+
     def test_a_screen_returns_to_its_place(self):
         """Unplugged and plugged in again, it is where it was."""
         before = self.places()

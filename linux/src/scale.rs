@@ -10,7 +10,6 @@ use smithay::{
     desktop::{layer_map_for_output, utils::with_surfaces_surface_tree},
     output::Output,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::Transform,
     wayland::{
         compositor::{SurfaceData, send_surface_state, with_states},
         fractional_scale::{FractionalScaleHandler, with_fractional_scale},
@@ -21,7 +20,7 @@ use smithay::{
 fn tell(surface: &WlSurface, data: &SurfaceData, output: &Output) {
     let scale = output.current_scale();
     with_fractional_scale(data, |f| f.set_preferred_scale(scale.fractional_scale()));
-    send_surface_state(surface, data, scale.integer_scale(), Transform::Normal);
+    send_surface_state(surface, data, scale.integer_scale(), output.current_transform());
 }
 
 /// Tell the bars of a screen.

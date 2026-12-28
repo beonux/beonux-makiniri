@@ -9,6 +9,7 @@ Run it as `lock_test.py` is run. It takes about five seconds.
 import pathlib
 import struct
 import sys
+import time
 import unittest
 import zlib
 
@@ -45,6 +46,33 @@ class CopyTests(Trial):
         self.assertEqual(self.shot("0", "0", str(width), "9", "now")[2:], names(BLACK))
         self.assertEqual(self.shot("100", "100", "50", "20", "now"), ["50", "20", *names(WINDOW)])
         self.assertEqual(self.shot("0", "0", "5", "9", "now"), ["5", "9", *names(BLACK)])
+
+    def test_a_turned_screen_is_turned_in_pictures_too(self):
+        """The desktop is turned as a whole; a part is where it is seen."""
+        wide, high, _ = screen.grab(self.card)
+        (name,) = self.ask("Outputs")["Ok"]["Outputs"]
+        # Which corner of the panel shows the top left of the desktop.
+        corners = {
+            "Normal": (0, 0), "90": (0, 1), "180": (1, 1), "270": (1, 0),
+            "Flipped": (1, 0), "Flipped90": (0, 0), "Flipped180": (0, 1), "Flipped270": (1, 1),
+        }  # fmt: skip
+        for turn, (right, low) in corners.items():
+            with self.subTest(turn=turn):
+                turned = {"Transform": {"transform": turn}}
+                self.ask({"Output": {"output": name, "action": turned}})
+                time.sleep(0.5)
+                logical = self.ask("Outputs")["Ok"]["Outputs"][name]["logical"]
+                self.assertEqual(logical["transform"], turn)
+                sides = (high, wide) if turn.endswith(("90", "270")) else (wide, high)
+                self.assertEqual((logical["width"], logical["height"]), sides)
+                _, _, pixels = screen.grab(self.card)
+                near = (wide - 41 if right else 40) + (high - 41 if low else 40) * wide
+                self.assertEqual(pixels[3 * near :][:3], bytes(WINDOW))
+                size = self.ask("Windows")["Ok"]["Windows"][0]["layout"]["window_size"]
+                part = ["20", "20", str(size[0] - 20), str(size[1] - 20), "now"]
+                self.assertEqual(self.shot(*part)[2:], names(WINDOW))
+                self.assertEqual(self.shot("0", "0", str(sides[0]), "9", "now")[2:], names(BLACK))
+                self.assertEqual(self.shot("0", "0", "9", str(sides[1]), "now")[2:], names(BLACK))
 
     def test_a_picture_waits_for_a_change(self):
         """As a recorder wants, which has the last picture already."""

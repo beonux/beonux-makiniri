@@ -35,7 +35,26 @@ pub enum Shape {
     Mode(Option<(i32, i32, Option<f64>)>),
     /// How much larger everything is drawn.
     Scale(Option<f64>),
+    /// How it is turned: a place in [`TURNS`].
+    Turn(u8),
+    /// On, or dark while another one is on.
+    On(bool),
+    /// Where its corner is, in the units windows are placed in.
+    Place(Option<(i32, i32)>),
 }
+
+/// The ways to turn a screen, against the clock; the last four are
+/// mirrored too.
+pub const TURNS: [&str; 8] = [
+    "Normal",
+    "90",
+    "180",
+    "270",
+    "Flipped",
+    "Flipped90",
+    "Flipped180",
+    "Flipped270",
+];
 
 /// Which workspace is meant.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,6 +107,9 @@ pub enum Action {
     ShapeScreen(String, Shape),
     /// Let a window, or the one in use, fill its screen, or no longer.
     Full(Option<u64>),
+    /// Let a window, or the one in use, float over the others, or put it
+    /// back into the strip.
+    Float(Option<u64>),
     /// Write a picture of a window, or of the one in use, to a new file.
     ShootWindow {
         /// The window.
@@ -170,6 +192,9 @@ impl Shape {
     fn read(value: &Value) -> Option<(String, Self)> {
         let name = value.get("output")?.text()?.to_owned();
         let action = value.get("action")?;
+        if let Some(on @ ("On" | "Off")) = action.text() {
+            return Some((name, Self::On(on == "On")));
+        }
         let to = |kind, member| action.get(kind)?.get(member);
         let auto = |v: &Value| v.text() == Some("Automatic");
         if let Some(mode) = to("Mode", "mode") {
@@ -180,6 +205,22 @@ impl Shape {
             let side = |member| i32::try_from(exact.get(member)?.count()?).ok().filter(|n| *n > 0);
             let rate = exact.get("refresh").and_then(Value::number);
             return Some((name, Self::Mode(Some((side("width")?, side("height")?, rate)))));
+        }
+        if let Some(turn) = to("Transform", "transform") {
+            let (at, _) = (0..).zip(TURNS).find(|(_, t)| Some(*t) == turn.text())?;
+            return Some((name, Self::Turn(at)));
+        }
+        if let Some(place) = to("Position", "position") {
+            if auto(place) {
+                return Some((name, Self::Place(None)));
+            }
+            let exact = place.get("Specific")?;
+            #[allow(clippy::cast_possible_truncation)] // the range is checked
+            let at = |member| {
+                let far = exact.get(member)?.number().filter(|n| n.abs() <= 65_536.0)?;
+                Some(far.round() as i32)
+            };
+            return Some((name, Self::Place(Some((at("x")?, at("y")?)))));
         }
         let scale = to("Scale", "scale")?;
         if auto(scale) {
@@ -238,6 +279,9 @@ impl Action {
             "FullscreenWindow" => matches!(words.get("id"), None | Some(Value::Null))
                 .then_some(Self::Full(None))
                 .or(id.map(|id| Self::Full(Some(id)))),
+            "ToggleWindowFloating" => matches!(words.get("id"), None | Some(Value::Null))
+                .then_some(Self::Float(None))
+                .or(id.map(|id| Self::Float(Some(id)))),
             "FocusWorkspace" => Which::read(words, "reference").ok()?.map(Self::FocusWorkspace),
             "ReduceMotion" => words.get("on").and_then(Value::truth).map(Self::ReduceMotion),
             "FocusMonitor" => named("output").map(Self::FocusMonitor),

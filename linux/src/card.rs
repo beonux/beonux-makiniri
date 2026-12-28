@@ -9,11 +9,7 @@ use crate::{
     round::Shaders,
     wm::Wm,
 };
-use makiniri_desk::{
-    Screen,
-    edid::{self, About},
-};
-use makiniri_ipc::Shape;
+use makiniri_desk::edid::{self, About};
 use smithay::{
     backend::{
         allocator::{
@@ -32,13 +28,13 @@ use smithay::{
         udev::{UdevBackend, UdevEvent, primary_gpu},
     },
     desktop::layer_map_for_output,
-    output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
+    output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::{
         drm::control::{Device, Mode as DrmMode, ModeTypeFlags, connector, crtc, property},
         rustix::fs::OFlags,
         wayland_server::backend::GlobalId,
     },
-    utils::{DeviceFd, Logical, Size, Transform},
+    utils::{DeviceFd, Logical, Physical, Size},
 };
 use std::{error::Error, path::PathBuf};
 
@@ -89,7 +85,9 @@ pub enum Now {
 pub struct Head {
     pub output: Output,
     pub drm: DrmOutput<Allocator, Exporter, bool, DrmDeviceFd>,
-    connector: connector::Handle,
+    pub connector: connector::Handle,
+    /// What it can show.
+    pub modes: Vec<(i32, i32, i32, bool)>,
     global: GlobalId,
     /// The pointer at this screen's scale.
     pub arrow: MemoryRenderBuffer,
@@ -102,10 +100,15 @@ pub struct Head {
     pub now: Now,
 }
 
+/// An output's size in pixels, as it is turned.
+pub fn pixels(output: &Output) -> Size<i32, Physical> {
+    let mode = output.current_mode().map_or((0, 0).into(), |m| m.size);
+    output.current_transform().transform_size(mode)
+}
+
 /// An output's size in the units windows are placed in.
 pub fn size(output: &Output) -> Size<i32, Logical> {
-    let pixels = output.current_mode().map_or((0, 0).into(), |m| m.size);
-    pixels
+    pixels(output)
         .to_f64()
         .to_logical(output.current_scale().fractional_scale())
         .to_i32_round()
@@ -155,7 +158,7 @@ impl Wm {
     /// Screens were plugged in or out, or the card just started.
     pub fn find_screens(&mut self) {
         let Some(mut card) = self.card.take() else { return };
-        let found = connected(card.manager.device());
+        let found = self.wanted(card.manager.device());
         let order: Vec<_> = found.iter().map(|(info, _)| info.handle()).collect();
         let stays = |h: &Head| found.iter().any(|(info, _)| info.handle() == h.connector);
         let (kept, gone) = std::mem::take(&mut card.heads).into_iter().partition(stays);
@@ -181,11 +184,11 @@ impl Wm {
         }
         // In the order of the card, so that a screen returns to its place.
         card.heads.sort_by_key(|h| order.iter().position(|c| *c == h.connector));
-        let mut left = 0;
-        for head in &card.heads {
-            head.output
-                .change_current_state(None, None, None, Some((left, 0).into()));
-            left += size(&head.output).w;
+        let outputs: Vec<_> = card.heads.iter().map(|h| h.output.clone()).collect();
+        let sizes: Vec<_> = outputs.iter().map(|o| (size(o).w, size(o).h)).collect();
+        let wishes: Vec<_> = outputs.iter().map(|o| self.wished_place(o)).collect();
+        for (output, at) in outputs.iter().zip(plain::corners(&sizes, &wishes)) {
+            output.change_current_state(None, None, None, Some(at.into()));
         }
         self.card = Some(card);
         self.screens_changed();
@@ -193,19 +196,7 @@ impl Wm {
     }
 
     fn light(&self, card: &mut Card, info: &connector::Info, crtc: crtc::Handle) -> Result<Head, Box<dyn Error>> {
-        let (across, down) = info.size().unwrap_or_default();
-        let about = about(card.manager.device(), info).unwrap_or_default();
-        let said = |text: Option<String>| text.unwrap_or_else(|| UNKNOWN.into());
-        let output = Output::new(
-            name(info),
-            PhysicalProperties {
-                size: (across.cast_signed(), down.cast_signed()).into(),
-                subpixel: Subpixel::Unknown,
-                make: said(about.make),
-                model: said(about.model),
-                serial_number: said(about.serial),
-            },
-        );
+        let output = Output::new(name(info), properties(card.manager.device(), info));
         let mode = self.shape(&output, info).ok_or("it has no mode")?;
         let scale = output.current_scale().fractional_scale();
         let nothing = DrmOutputRenderElements::<GlesRenderer, crate::draw::Piece>::default();
@@ -222,6 +213,7 @@ impl Wm {
             global: output.create_global::<Self>(&self.display),
             arrow: crate::draw::arrow(scale),
             connector: info.handle(),
+            modes: info.modes().iter().map(plain_mode).collect(),
             output,
             drm,
             stale: true,
@@ -229,93 +221,6 @@ impl Wm {
             light: None,
             now: Now::Ready,
         })
-    }
-
-    /// Give an output the size and the scale that a person asked for, or
-    /// else ours. The last wish counts. Its mode comes back.
-    fn shape(&self, output: &Output, info: &connector::Info) -> Option<DrmMode> {
-        let about = output.physical_properties();
-        let identity = format!("{} {} {}", about.make, about.model, about.serial_number);
-        let (mut size, mut scale) = (None, None);
-        for (name, wish) in self.setup.screens.iter().chain(&self.wishes) {
-            if *name == output.name() || *name == identity {
-                match wish {
-                    Shape::Mode(wish) => size = *wish,
-                    Shape::Scale(wish) => scale = *wish,
-                }
-            }
-        }
-        let modes: Vec<_> = info.modes().iter().map(plain_mode).collect();
-        let best = plain::best_mode(&modes)?;
-        let at = size.and_then(|wish| plain::mode_like(&modes, wish)).unwrap_or(best);
-        let wayland = |(w, h, refresh, _): (i32, i32, i32, bool)| Mode {
-            size: (w, h).into(),
-            refresh,
-        };
-        let (w, h, ..) = modes[at];
-        let scale = scale.unwrap_or_else(|| plain::scale((w, h), (about.size.w, about.size.h)));
-        output.change_current_state(
-            Some(wayland(modes[at])),
-            Some(Transform::Normal),
-            Some(Scale::Fractional(scale)),
-            None,
-        );
-        output.set_preferred(wayland(modes[best]));
-        info.modes().get(at).copied()
-    }
-
-    /// Give every screen the size and scale that is wished for now.
-    pub fn shape_screens(&mut self) {
-        let Some(mut card) = self.card.take() else { return };
-        for (info, _) in connected(card.manager.device()) {
-            let Some(head) = card.heads.iter_mut().find(|h| h.connector == info.handle()) else {
-                continue;
-            };
-            let before = (head.output.current_mode(), head.output.current_scale());
-            let Some(mode) = self.shape(&head.output, &info) else {
-                continue;
-            };
-            let after = (head.output.current_mode(), head.output.current_scale());
-            if before.0 != after.0 {
-                let nothing = DrmOutputRenderElements::<GlesRenderer, crate::draw::Piece>::default();
-                if let Err(why) = head.drm.use_mode(mode, &mut card.renderer, &nothing) {
-                    eprintln!("makiniri: {} keeps its size: {why}", head.output.name());
-                    head.output.change_current_state(before.0, None, Some(before.1), None);
-                }
-            }
-            head.arrow = crate::draw::arrow(head.output.current_scale().fractional_scale());
-            head.stale = true;
-            crate::scale::tell_bars(&head.output);
-            layer_map_for_output(&head.output).arrange();
-        }
-        self.card = Some(card);
-        self.find_screens();
-    }
-
-    /// Tell the desk what screens there are and what the bars leave free.
-    pub fn screens_changed(&mut self) {
-        let screens = self.outputs().into_iter().map(|output| {
-            let (at, size) = (output.current_location(), size(&output));
-            let free = layer_map_for_output(&output).non_exclusive_zone();
-            let mode = output
-                .current_mode()
-                .map_or((0, 0, 0), |m| (m.size.w, m.size.h, m.refresh));
-            let about = output.physical_properties();
-            Screen {
-                name: output.name(),
-                make: about.make,
-                model: about.model,
-                serial: Some(about.serial_number).filter(|s| s != UNKNOWN),
-                mode,
-                area: [at.x, at.y, size.w, size.h],
-                free: [at.x + free.loc.x, at.y + free.loc.y, free.size.w, free.size.h],
-                scale: output.current_scale().fractional_scale(),
-            }
-        });
-        if let Err(why) = self.desk.set_screens(screens.collect()) {
-            eprintln!("makiniri: the screens stay as they were: {why}");
-        }
-        self.dirty = true;
     }
 
     fn head(&mut self, crtc: crtc::Handle) -> Option<&mut Head> {
@@ -394,7 +299,7 @@ fn renderer(gbm: &GbmDevice<DrmDeviceFd>) -> Result<GlesRenderer, Box<dyn Error>
 }
 
 /// For a screen that does not say.
-const UNKNOWN: &str = "Unknown";
+pub const UNKNOWN: &str = "Unknown";
 
 /// What a screen says of itself.
 fn about(device: &DrmDevice, info: &connector::Info) -> Option<About> {
@@ -407,13 +312,27 @@ fn about(device: &DrmDevice, info: &connector::Info) -> Option<About> {
     edid::read(&device.get_property_blob(*blob).ok()?)
 }
 
+/// The same as an output has it, whether it is lit or not.
+pub fn properties(device: &DrmDevice, info: &connector::Info) -> PhysicalProperties {
+    let (across, down) = info.size().unwrap_or_default();
+    let about = about(device, info).unwrap_or_default();
+    let said = |text: Option<String>| text.unwrap_or_else(|| UNKNOWN.into());
+    PhysicalProperties {
+        size: (across.cast_signed(), down.cast_signed()).into(),
+        subpixel: Subpixel::Unknown,
+        make: said(about.make),
+        model: said(about.model),
+        serial_number: said(about.serial),
+    }
+}
+
 /// Such as `eDP-1`.
-fn name(info: &connector::Info) -> String {
+pub fn name(info: &connector::Info) -> String {
     format!("{}-{}", info.interface().as_str(), info.interface_id())
 }
 
 /// Width, height, thousandths of a hertz, and whether the screen prefers it.
-fn plain_mode(mode: &DrmMode) -> (i32, i32, i32, bool) {
+pub fn plain_mode(mode: &DrmMode) -> (i32, i32, i32, bool) {
     let ((w, h), exact) = (mode.size(), Mode::from(*mode));
     (
         i32::from(w),
@@ -424,7 +343,7 @@ fn plain_mode(mode: &DrmMode) -> (i32, i32, i32, bool) {
 }
 
 /// Every connector that has a screen, with a part of the card to drive it.
-fn connected(device: &DrmDevice) -> Vec<(connector::Info, crtc::Handle)> {
+pub fn connected(device: &DrmDevice) -> Vec<(connector::Info, crtc::Handle)> {
     let Ok(all) = device.resource_handles() else {
         return vec![];
     };

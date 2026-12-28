@@ -199,3 +199,15 @@ fn no_workspace_is_told_of_a_screen_that_left() {
     assert!(desk.state().workspaces.iter().all(|w| w.output == "S0"));
     assert_eq!(Desk::new(13.0).state().workspaces, vec![]);
 }
+
+#[test]
+fn the_shell_hears_of_a_screen_that_is_off() {
+    let mut desk = desk(1);
+    let mut dark = screen("S1", 0, 1920);
+    dark.mode = None;
+    desk.set_dark(vec![dark]);
+    let state = desk.state();
+    let told: Vec<_> = state.outputs.iter().map(|o| (o.name.as_str(), o.mode)).collect();
+    assert_eq!(told, [("S0", Some(0)), ("S1", None)]);
+    assert!(state.workspaces.iter().all(|w| w.output == "S0"));
+}

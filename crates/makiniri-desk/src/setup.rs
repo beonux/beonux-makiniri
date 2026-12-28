@@ -10,7 +10,7 @@
 //! What the desk cannot do is named in `left`, never dropped in silence.
 
 use crate::Look;
-use makiniri_ipc::Shape;
+use makiniri_ipc::{Shape, TURNS};
 use makiniri_layout::{
     actions, config,
     kdl::{self, Node, Value},
@@ -30,6 +30,8 @@ pub enum Does {
     Close,
     /// Let the window with the focus fill its screen, or no longer.
     Full,
+    /// Let the window with the focus float, or put it back.
+    Float,
     /// Show all windows, or the desk again.
     Overview,
     /// End the session.
@@ -181,7 +183,10 @@ impl Setup {
             Ok((held, key, does)) => {
                 let says = |name: &str, what| node.props.iter().any(|p| p == &(name.into(), Value::Bool(what)));
                 let locked = says("allow-when-locked", true);
-                let once = matches!(does, Does::Close | Does::Full | Does::Overview | Does::Quit);
+                let once = matches!(
+                    does,
+                    Does::Close | Does::Full | Does::Float | Does::Overview | Does::Quit
+                );
                 let repeats = !once && !says("repeat", false);
                 self.binds.push(Bind {
                     held,
@@ -221,6 +226,9 @@ impl Setup {
             let shape = match (child.name.as_str(), child.args.first()) {
                 ("mode", Some(Value::Str(size))) => size_of(size).map(|s| Shape::Mode(Some(s))),
                 ("scale", Some(Value::Num(n))) if (0.5..=10.0).contains(n) => Some(Shape::Scale(Some(*n))),
+                ("transform", Some(Value::Str(turn))) => turn_of(turn).map(Shape::Turn),
+                ("off", None) => Some(Shape::On(false)),
+                ("position", None) => place_of(child).map(|at| Shape::Place(Some(at))),
                 _ => None,
             };
             match shape {
@@ -292,6 +300,26 @@ impl Setup {
     }
 }
 
+/// How a screen is turned, from niri's word: `90`, `flipped-90`.
+fn turn_of(word: &str) -> Option<u8> {
+    let at = TURNS
+        .iter()
+        .position(|t| t.to_ascii_lowercase() == word.replace('-', ""))?;
+    u8::try_from(at).ok()
+}
+
+/// Where a screen's corner is: `position x=1920 y=0`.
+#[allow(clippy::cast_possible_truncation)] // the range is checked
+fn place_of(node: &Node) -> Option<(i32, i32)> {
+    let at = |name: &str| {
+        node.props.iter().find_map(|(member, value)| match value {
+            Value::Num(n) if member == name && n.abs() <= 65_536.0 => Some(n.round() as i32),
+            _ => None,
+        })
+    };
+    Some((at("x")?, at("y")?))
+}
+
 /// The fuzz target's body: any bytes, read as a config file that includes
 /// empty ones, give one setup, the same each time.
 ///
@@ -333,6 +361,7 @@ fn does(node: &Node) -> Result<Does, &'static str> {
         "spawn" | "spawn-sh" => Err("names no program"),
         "close-window" => Ok(Does::Close),
         "fullscreen-window" => Ok(Does::Full),
+        "toggle-window-floating" => Ok(Does::Float),
         "toggle-overview" => Ok(Does::Overview),
         "quit" => Ok(Does::Quit),
         _ => {

@@ -27,6 +27,10 @@ pub fn line(words: &[&str]) -> Result<String, String> {
             Ok(map([("Action", action)]).to_string())
         }
         ["output", name, what, to] => shape(name, what, to),
+        ["output", name, on @ ("on" | "off")] => {
+            let words = map([("output", (*name).into()), ("action", camel(on).as_str().into())]);
+            Ok(map([("Output", words)]).to_string())
+        }
         [name] => Ok(Value::from(camel(name).as_str()).to_string()),
         [_, extra, ..] => Err(format!("one word too many: {extra}")),
     }
@@ -137,6 +141,8 @@ mod tests {
         assert_eq!(read("output DP-1 mode auto"), shape(Shape::Mode(None)));
         assert_eq!(read("output DP-1 scale 1.5"), shape(Shape::Scale(Some(1.5))));
         assert_eq!(read("output DP-1 scale auto"), shape(Shape::Scale(None)));
+        assert_eq!(read("output DP-1 on"), shape(Shape::On(true)));
+        assert_eq!(read("output DP-1 off"), shape(Shape::On(false)));
         let screen = Action::FocusMonitor("DP-1".into());
         assert_eq!(read("action focus-monitor DP-1"), Request::Act(screen));
     }

@@ -4,7 +4,7 @@
 //! What there is to tell, and the lines that tell it.
 
 use crate::json::{Value, map};
-use crate::request::Request;
+use crate::request::{Request, TURNS};
 
 /// A screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,12 +17,17 @@ pub struct Output {
     pub model: String,
     /// Its serial number, when it says one.
     pub serial: Option<String>,
-    /// Width and height in pixels, and pictures per 1000 seconds.
-    pub mode: (i32, i32, i32),
+    /// What it can show: width and height in pixels, pictures per 1000
+    /// seconds, and whether it prefers this.
+    pub modes: Vec<(i32, i32, i32, bool)>,
+    /// Which of them it shows; none while it is off.
+    pub mode: Option<usize>,
     /// Its place and size in points: x, y, width, height.
     pub area: [i32; 4],
     /// Pixels per point.
     pub scale: f64,
+    /// How it is turned: a place in [`TURNS`].
+    pub turn: u8,
 }
 
 /// A workspace.
@@ -236,21 +241,22 @@ fn pill(p: &Pill) -> Value {
 }
 
 fn output(o: &Output) -> Value {
-    let (width, height, rate) = o.mode;
     let [x, y, wide, high] = o.area;
-    let mode = map([
-        ("width", width.into()),
-        ("height", height.into()),
-        ("refresh_rate", rate.into()),
-        ("is_preferred", true.into()),
-    ]);
+    let modes = o.modes.iter().map(|(width, height, rate, best)| {
+        map([
+            ("width", (*width).into()),
+            ("height", (*height).into()),
+            ("refresh_rate", (*rate).into()),
+            ("is_preferred", (*best).into()),
+        ])
+    });
     let logical = map([
         ("x", x.into()),
         ("y", y.into()),
         ("width", wide.into()),
         ("height", high.into()),
         ("scale", o.scale.into()),
-        ("transform", "Normal".into()),
+        ("transform", TURNS.get(usize::from(o.turn)).copied().into()),
     ]);
     map([
         ("name", o.name.as_str().into()),
@@ -258,12 +264,12 @@ fn output(o: &Output) -> Value {
         ("model", o.model.as_str().into()),
         ("serial", o.serial.as_deref().into()),
         ("physical_size", Value::Null),
-        ("modes", Value::List(vec![mode])),
-        ("current_mode", 0.into()),
+        ("modes", Value::List(modes.collect())),
+        ("current_mode", o.mode.map(|m| m as u64).into()),
         ("is_custom_mode", false.into()),
         ("vrr_supported", false.into()),
         ("vrr_enabled", false.into()),
-        ("logical", logical),
+        ("logical", o.mode.map(|_| logical).into()),
     ])
 }
 
