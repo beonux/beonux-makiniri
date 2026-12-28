@@ -26,7 +26,7 @@ use smithay::{
     desktop::{PopupManager, Window},
     input::{
         Seat, SeatHandler, SeatState,
-        keyboard::{Keycode, XkbConfig},
+        keyboard::{Keycode, LedState, XkbConfig},
         pointer::CursorImageStatus,
         tablet::TabletSeatHandler,
     },
@@ -156,6 +156,8 @@ pub struct Wm {
     pub shell_used: Option<Instant>,
     /// The touchpads that are plugged in.
     pub pads: Vec<Device>,
+    /// The keyboards that are plugged in.
+    pub boards: Vec<Device>,
 }
 
 /// What we know of a program.
@@ -235,6 +237,7 @@ impl Wm {
             sizeless: Vec::new(),
             shell_used: None,
             pads: Vec::new(),
+            boards: Vec::new(),
         };
         wm.set_layout();
         wm.open_card()?;
@@ -447,6 +450,10 @@ impl SeatHandler for Wm {
     fn cursor_image(&mut self, _: &Seat<Self>, image: CursorImageStatus) {
         self.cursor = image;
         self.dirty = true;
+    }
+
+    fn led_state_changed(&mut self, _: &Seat<Self>, locks: LedState) {
+        self.light_boards(locks);
     }
 
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {

@@ -17,6 +17,7 @@ UI_SET_EVBIT, UI_SET_KEYBIT = 0x40045564, 0x40045565
 UI_DEV_CREATE, UI_DEV_DESTROY = 0x5501, 0x5502
 UI_DEV_SETUP = 0x405C5503
 UI_SET_PROPBIT = 0x4004556E
+UI_SET_LEDBIT, EV_LED = 0x40045569, 0x11
 UI_SET_RELBIT, UI_SET_ABSBIT = 0x40045566, 0x40045567
 UI_ABS_SETUP = 0x401C5504
 EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
@@ -25,12 +26,12 @@ FAR = 32767
 CODES = {
     "ctrl": 29, "alt": 56, "shift": 42, "super": 125, "return": 28,
     "h": 35, "l": 38, "q": 16, "e": 18, "t": 20, "a": 30, "mute": 113,
-    "tab": 15, "esc": 1, "up": 103, "y": 21, "left": 105, "right": 106, "down": 108, "f3": 61,
+    "caps": 58, "num": 69, "tab": 15, "esc": 1, "up": 103, "y": 21, "left": 105, "right": 106, "down": 108, "f3": 61,
 }  # fmt: skip
 
 
 @contextlib.contextmanager
-def plugged(name, keys, axes=(), places=(), direct=False):
+def plugged(name, keys, axes=(), places=(), direct=False, lights=()):
     """Plug a device in, and give the function that sends its events."""
     with open("/dev/uinput", "wb", buffering=0) as device:
         for kind in (EV_KEY, EV_REL)[: 1 + bool(axes)]:
@@ -39,6 +40,10 @@ def plugged(name, keys, axes=(), places=(), direct=False):
             fcntl.ioctl(device, UI_SET_KEYBIT, code)
         for axis in axes:
             fcntl.ioctl(device, UI_SET_RELBIT, axis)
+        if lights:
+            fcntl.ioctl(device, UI_SET_EVBIT, EV_LED)
+        for light in lights:
+            fcntl.ioctl(device, UI_SET_LEDBIT, light)
         if direct:
             fcntl.ioctl(device, UI_SET_PROPBIT, 1)  # the fingers are on the picture
         if places:
@@ -60,9 +65,9 @@ def plugged(name, keys, axes=(), places=(), direct=False):
 
 
 @contextlib.contextmanager
-def keyboard():
-    """Give the function that presses a chord."""
-    with plugged(b"Beonux test keyboard", range(1, 128)) as send:
+def keyboard(name=b"Beonux test keyboard"):
+    """Give the function that presses a chord. It has the three usual lights."""
+    with plugged(name, range(1, 128), lights=range(3)) as send:
 
         def press(chord, seconds=0):
             """Press `super+shift+e`, hold it, let go in the other order."""

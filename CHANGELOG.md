@@ -90,6 +90,8 @@ All notable changes are recorded here, in the form of
 - A new window takes the share of the screen that the config file gives.
 - A key that does something for the desktop goes on while it is held, as for
   the volume. `repeat=false` stops that.
+- The Caps Lock, Num Lock and Scroll Lock lights of every keyboard show
+  the locks, also on a keyboard that is plugged in later.
 - The shell hears when nobody has used the keyboard or the mouse for a
   while, so the screen locks and goes dark by itself. A film that is seen
   keeps it on.

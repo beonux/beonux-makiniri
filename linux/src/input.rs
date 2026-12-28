@@ -65,7 +65,10 @@ pub fn start(events: &LoopHandle<'static, Wm>) -> Result<LibSeatSession, Box<dyn
         LibinputInputBackend::new(devices.clone()),
         |event, (), wm| match event {
             InputEvent::DeviceAdded { device } => wm.plugged_in(device),
-            InputEvent::DeviceRemoved { device } => wm.pads.retain(|pad| *pad != device),
+            InputEvent::DeviceRemoved { device } => {
+                wm.pads.retain(|pad| *pad != device);
+                wm.boards.retain(|board| *board != device);
+            }
             event => wm.input(event),
         },
     )?;
@@ -91,6 +94,7 @@ impl Wm {
     }
 
     fn plugged_in(&mut self, device: Device) {
+        self.board_joined(device.clone());
         if device.has_capability(DeviceCapability::Touch) && self.seat.get_touch().is_none() {
             self.seat.add_touch();
         }
