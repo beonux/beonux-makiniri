@@ -92,6 +92,8 @@ pub enum Action {
         /// Above.
         up: bool,
     },
+    /// Show the workspace shown before this one.
+    WorkspaceBefore,
     /// Show a workspace.
     FocusWorkspace(Which),
     /// Focus an output, by name.
@@ -257,6 +259,7 @@ impl Action {
             "CloseOverview" => Some(Self::Overview(Some(false))),
             "FocusWorkspaceUp" => Some(Self::StepWorkspace { up: true }),
             "FocusWorkspaceDown" => Some(Self::StepWorkspace { up: false }),
+            "FocusWorkspacePrevious" => Some(Self::WorkspaceBefore),
             "FocusColumnLeft" => Some(Self::FocusColumn { left: true }),
             "FocusColumnRight" => Some(Self::FocusColumn { left: false }),
             _ => None,

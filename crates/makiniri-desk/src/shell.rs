@@ -65,6 +65,10 @@ impl Desk {
                 self.aside.wanted = false;
                 self.layout.switch_workspace(*up);
             }
+            Action::WorkspaceBefore => {
+                self.aside.wanted = false;
+                self.layout.focus_workspace_previous();
+            }
             Action::FocusColumn { left } => self.layout.focus_column(*left),
             Action::FocusWorkspace(which) => {
                 self.workspace(Some(which)).and_then(|n| self.layout.go_to(n))?;

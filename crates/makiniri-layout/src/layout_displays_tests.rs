@@ -196,3 +196,42 @@ fn a_display_with_only_guests_is_empty_after_them() {
     l.check().unwrap();
     assert_eq!((where_is(&l, 4), l.frames().0.len()), ((1, 0), 1));
 }
+
+#[test]
+fn the_workspace_before_is_known_when_displays_come_and_go() {
+    let both = || vec![(7, strip(LEFT)), (9, strip(RIGHT))];
+    let mut l = two();
+    // The left one shows [3] or [2]; the guest [4] comes and goes.
+    let shown = l.focused();
+    l.focus_workspace_previous();
+    let before = l.focused();
+    assert_ne!(shown, before);
+    for displays in [both(), vec![(7, strip(LEFT))], both()] {
+        l.rearrange(displays).unwrap();
+        l.check().unwrap();
+        assert_eq!(l.focused(), before);
+        l.focus_workspace_previous();
+        assert_eq!(l.focused(), shown);
+        l.focus_workspace_previous();
+    }
+    // The empty one last was shown before: it is still the last.
+    l.focus_workspace_word(&["9"]).unwrap();
+    assert_eq!(l.focused(), None);
+    l.focus(WindowId(2));
+    l.rearrange(vec![(7, strip(LEFT))]).unwrap();
+    l.focus_workspace_previous();
+    assert_eq!(l.focused(), None);
+    l.check().unwrap();
+}
+
+#[test]
+fn a_workspace_before_that_went_home_is_not_gone_back_to() {
+    let mut l = two();
+    l.rearrange(vec![(7, strip(LEFT))]).unwrap();
+    l.focus(WindowId(4));
+    l.focus(WindowId(2)); // before this one: the guest [4]
+    l.rearrange(vec![(7, strip(LEFT)), (9, strip(RIGHT))]).unwrap();
+    l.focus_workspace_previous();
+    assert_eq!(l.focused(), Some(WindowId(2)));
+    l.check().unwrap();
+}

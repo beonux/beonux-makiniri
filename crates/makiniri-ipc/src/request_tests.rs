@@ -156,6 +156,7 @@ fn the_overview_and_the_ways_through_it_are_understood() {
         ("{\"CloseOverview\":{}}", Action::Overview(Some(false))),
         ("{\"FocusWorkspaceUp\":{}}", Action::StepWorkspace { up: true }),
         ("{\"FocusWorkspaceDown\":{}}", Action::StepWorkspace { up: false }),
+        ("{\"FocusWorkspacePrevious\":{}}", Action::WorkspaceBefore),
     ] {
         assert_eq!(act(words), Ok(action), "{words}");
     }
