@@ -37,6 +37,13 @@ impl Wm {
         at.map(|at| self.desk.shown_on(at)).unwrap_or_default()
     }
 
+    /// Whether one window fills this screen, over the bars.
+    pub fn is_full(&self, output: &Output) -> bool {
+        let name = output.name();
+        let at = self.desk.screens().iter().position(|s| s.name == name);
+        at.is_some_and(|at| self.desk.full_on(at).is_some())
+    }
+
     /// Where the bar `surface` is: left, top, width and height.
     pub fn bar_area(&self, surface: &WlSurface) -> Option<[i32; 4]> {
         self.outputs().iter().find_map(|output| {

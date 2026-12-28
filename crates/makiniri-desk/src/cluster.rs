@@ -20,6 +20,8 @@ pub(crate) struct Kept {
     role: Role,
     /// The window that leads its cluster: itself, when it came alone.
     lead: u32,
+    /// It takes the whole screen while it is in use.
+    pub(crate) full: bool,
 }
 
 impl Desk {
@@ -67,7 +69,15 @@ impl Desk {
     /// Note a new window that came alone.
     pub(crate) fn keep(&mut self, id: u32) {
         let (signal, role) = (Signal::default(), Role::default());
-        self.kept.insert(id, Kept { signal, role, lead: id });
+        self.kept.insert(
+            id,
+            Kept {
+                signal,
+                role,
+                lead: id,
+                full: false,
+            },
+        );
     }
 
     /// `id` belongs to the cluster of `from`.
@@ -199,15 +209,20 @@ impl Desk {
     #[must_use]
     pub fn rings(&self, ms: u64) -> (Vec<(u32, Vec<Line>)>, Option<u64>) {
         let (focused, mut next) = (self.focused(), None);
-        let rings = self.shown().into_iter().map(|(id, area)| {
-            let status = self.status(id);
-            let time = step_ms(status).filter(|_| !self.still).map(u64::from);
-            let left = time.map(|t| t - ms % t);
-            next = [next, left].into_iter().flatten().min();
-            // The count may start again after 27 years.
-            let step = time.map(|t| u32::try_from(ms / t).unwrap_or(0));
-            (id, ring(area, status, focused == Some(id), step))
-        });
+        let full: Vec<u32> = (0..self.screens.len()).filter_map(|at| self.full_on(at)).collect();
+        let rings = self
+            .shown()
+            .into_iter()
+            .filter(|(id, _)| !full.contains(id))
+            .map(|(id, area)| {
+                let status = self.status(id);
+                let time = step_ms(status).filter(|_| !self.still).map(u64::from);
+                let left = time.map(|t| t - ms % t);
+                next = [next, left].into_iter().flatten().min();
+                // The count may start again after 27 years.
+                let step = time.map(|t| u32::try_from(ms / t).unwrap_or(0));
+                (id, ring(area, status, focused == Some(id), step))
+            });
         (rings.collect(), next)
     }
 

@@ -49,6 +49,13 @@ impl Desk {
                 let id = self.window(*id)?;
                 self.focus(id);
             }
+            Action::Full(id) => {
+                if let Some(id) = id {
+                    let id = self.window(*id)?;
+                    self.focus(id);
+                }
+                self.toggle_full();
+            }
             Action::FocusColumn { left } => self.layout.focus_column(*left),
             Action::FocusWorkspace(which) => {
                 self.workspace(Some(which)).and_then(|n| self.layout.go_to(n))?;

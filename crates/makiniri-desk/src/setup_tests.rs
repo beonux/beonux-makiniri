@@ -26,6 +26,7 @@ fn a_key_starts_a_program_closes_a_window_or_moves_the_focus() {
         r#"binds {
             Mod+Return { spawn "kitty" "--single-instance"; }
             Super+Shift+E { quit; }
+            F11 { fullscreen-window; }
             Mod+Q { close-window; }
             Ctrl+Alt+T { spawn-sh "kitty | cat"; }
             Mod+H { focus-column-left; }
@@ -37,6 +38,7 @@ fn a_key_starts_a_program_closes_a_window_or_moves_the_focus() {
     assert_eq!(setup.does(LOGO, "Return", false), Some(&start));
     assert_eq!(setup.does(LOGO, "q", false), Some(&Does::Close));
     assert_eq!(setup.does(Held { shift: true, ..LOGO }, "e", false), Some(&Does::Quit));
+    assert_eq!(setup.does(Held::default(), "F11", false), Some(&Does::Full));
     assert_eq!(setup.does(LOGO, "e", false), None);
     let both = Held {
         ctrl: true,

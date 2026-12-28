@@ -43,6 +43,9 @@ All notable changes are recorded here, in the form of
 - A person can choose the size, the rate and the scale of a screen, in the
   config file or by a message. Missing: turning one, placing it, and
   switching a single one off.
+- A window can fill its screen, over the bar and without a ring, when its
+  program asks or by a key. Another window that gets the focus is seen at
+  once; going back fills the screen again.
 - A ring around each window says how the work in it stands: at rest, at
   work, waiting for a person, or failed until the person acknowledges it.
   Each has a form of its own and is seen on any wallpaper, and none moves

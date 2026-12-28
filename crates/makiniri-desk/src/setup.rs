@@ -27,6 +27,8 @@ pub enum Does {
     Command(Vec<String>),
     /// Ask the window with the focus to close.
     Close,
+    /// Let the window with the focus fill its screen, or no longer.
+    Full,
     /// End the session.
     Quit,
 }
@@ -286,6 +288,7 @@ fn does(node: &Node) -> Result<Does, &'static str> {
         "spawn-sh" if text_of(action).is_some() => Ok(Does::Start(in_shell(action))),
         "spawn" | "spawn-sh" => Err("names no program"),
         "close-window" => Ok(Does::Close),
+        "fullscreen-window" => Ok(Does::Full),
         "quit" => Ok(Does::Quit),
         _ => {
             let words: Vec<String> = config::command(action)?.split(' ').map(str::to_owned).collect();

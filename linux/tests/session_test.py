@@ -152,6 +152,14 @@ class SessionTests(Trial):
             self.assertEqual(self.appears(seen), "a\n")
             os.remove(seen)
 
+    def test_a_window_fills_the_screen(self):
+        """No bar, no ring and no gap around it; and back."""
+        for _ in range(2):
+            self.assertEqual(self.act("FullscreenWindow", id=None), {"Ok": "Handled"})
+            self.sees(WINDOW)
+            self.act("FullscreenWindow", id=1)
+            self.sees(BLACK, WINDOW, ACCENT)
+
     def test_a_screen_takes_another_size_and_scale(self):
         """Asked for by a program, and then left to us again."""
         name, before = next(iter(self.ask("Outputs")["Ok"]["Outputs"].items()))
@@ -187,6 +195,7 @@ class BrokenConfigTests(SessionTests):
     test_a_locked_screen_opens_nothing = None
     test_the_config_file_is_read_again = None
     test_a_screen_takes_another_size_and_scale = None
+    test_a_window_fills_the_screen = None
 
     def test_it_answers_and_ends(self):
         """The window of the test is there, and requests are answered."""

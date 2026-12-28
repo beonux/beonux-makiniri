@@ -26,6 +26,9 @@ fn some_things_only_the_host_can_do() {
     assert_eq!(asks(r#"{"Action":{"Quit":{}}}"#), Ok(Some(Effect::Quit)));
     let reload = asks(r#"{"Action":{"LoadConfigFile":{}}}"#);
     assert_eq!(reload, Ok(Some(Effect::Reload)));
+    assert_eq!(asks(r#"{"Action":{"FullscreenWindow":{"id":1}}}"#), Ok(None));
+    assert!(asks(r#"{"Action":{"FullscreenWindow":{"id":99}}}"#).is_err());
+    assert_eq!(asks(r#"{"Action":{"FullscreenWindow":{"id":null}}}"#), Ok(None));
     let shape = asks(r#"{"Output":{"output":"DP-1","action":{"Mode":{"mode":"Automatic"}}}}"#);
     let auto = Effect::ShapeScreen("DP-1".into(), makiniri_ipc::Shape::Mode(None));
     assert_eq!(shape, Ok(Some(auto)));

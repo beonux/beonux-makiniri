@@ -231,6 +231,7 @@ impl Wm {
                 return;
             }
             Does::Close => Action::CloseWindow(None),
+            Does::Full => Action::Full(None),
             Does::Quit => Action::Quit,
         };
         if let Ok(Some(effect)) = self.desk.act(&action) {

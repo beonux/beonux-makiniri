@@ -77,6 +77,8 @@ pub enum Action {
     },
     /// Change a screen, by its name.
     ShapeScreen(String, Shape),
+    /// Let a window, or the one in use, fill its screen, or no longer.
+    Full(Option<u64>),
     /// Name a workspace, or the one shown; no name takes it away.
     NameWorkspace {
         /// The name.
@@ -204,6 +206,9 @@ impl Action {
             "CloseWindow" => matches!(words.get("id"), None | Some(Value::Null))
                 .then_some(Self::CloseWindow(None))
                 .or(id.map(|id| Self::CloseWindow(Some(id)))),
+            "FullscreenWindow" => matches!(words.get("id"), None | Some(Value::Null))
+                .then_some(Self::Full(None))
+                .or(id.map(|id| Self::Full(Some(id)))),
             "FocusWorkspace" => Which::read(words, "reference").ok()?.map(Self::FocusWorkspace),
             "ReduceMotion" => words.get("on").and_then(Value::truth).map(Self::ReduceMotion),
             "FocusMonitor" => named("output").map(Self::FocusMonitor),

@@ -140,8 +140,9 @@ impl Wm {
             }
             return pieces;
         }
-        for layer in [Layer::Overlay, Layer::Top] {
-            pieces.extend(bars(renderer, output, layer, scale));
+        pieces.extend(bars(renderer, output, Layer::Overlay, scale));
+        if !self.is_full(output) {
+            pieces.extend(bars(renderer, output, Layer::Top, scale));
         }
         let corner = output.current_location();
         for (id, [x, y, _, _]) in self.windows_on(output).into_iter().rev() {

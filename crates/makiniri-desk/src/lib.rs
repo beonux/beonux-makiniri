@@ -19,6 +19,7 @@
 mod cluster;
 mod desk;
 pub mod edid;
+mod full;
 mod ring;
 pub mod setup;
 mod shell;

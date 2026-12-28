@@ -221,18 +221,18 @@ impl Desk {
     /// height. The others are to be hidden.
     #[must_use]
     pub fn shown(&self) -> Vec<(u32, [i32; 4])> {
-        let mut all = Vec::new();
-        if !self.screens.is_empty() {
-            self.layout.each_shown(|w, r| all.push((w.0, whole(r))));
-        }
-        all
+        (0..self.screens.len()).flat_map(|at| self.shown_on(at)).collect()
     }
 
-    /// The windows of screen `at`, as [`Desk::shown`] has them. A window
+    /// The windows of screen `at`, as [`Desk::shown`] has them; one that
+    /// fills the screen is alone there. A window
     /// that is scrolled out of view may have a place on the next screen;
     /// it is not to be seen or clicked there.
     #[must_use]
     pub fn shown_on(&self, at: usize) -> Vec<(u32, [i32; 4])> {
+        if let (Some(screen), Some(id)) = (self.screens.get(at), self.full_on(at)) {
+            return vec![(id, screen.area)];
+        }
         let mut all = Vec::new();
         self.layout.each_placed(|screen, window, place| {
             let place = place.filter(|_| screen == at && at < self.screens.len());

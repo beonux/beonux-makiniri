@@ -116,6 +116,13 @@ impl Layout {
         self.current().focused()
     }
 
+    /// The window that has the focus on display `at`, or would have it if
+    /// the focus went there.
+    #[must_use]
+    pub fn focused_on(&self, at: usize) -> Option<WindowId> {
+        self.displays.get(at)?.shown().focused()
+    }
+
     /// Open `window` on display `display`'s shown workspace; a window the
     /// layout already holds, on any display or workspace, stays where it is.
     ///

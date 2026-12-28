@@ -286,7 +286,7 @@ impl Wm {
                 })
         };
         bar(Layer::Overlay)
-            .or_else(|| bar(Layer::Top))
+            .or_else(|| bar(Layer::Top).filter(|_| !self.is_full(&output)))
             .or_else(window)
             .or_else(|| bar(Layer::Bottom))
             .or_else(|| bar(Layer::Background))

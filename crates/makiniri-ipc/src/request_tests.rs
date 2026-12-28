@@ -89,6 +89,8 @@ fn every_action_of_the_shell_is_understood() {
     for (words, action) in [
         ("{\"Quit\":{\"skip_confirmation\":true}}", Action::Quit),
         ("{\"LoadConfigFile\":{}}", Action::Reload),
+        ("{\"FullscreenWindow\":{\"id\":null}}", Action::Full(None)),
+        ("{\"FullscreenWindow\":{\"id\":7}}", Action::Full(Some(7))),
         ("{\"PowerOnMonitors\":{}}", Action::Screens(true)),
         ("{\"PowerOffMonitors\":{}}", Action::Screens(false)),
         ("{\"FocusColumnLeft\":{}}", Action::FocusColumn { left: true }),
@@ -144,6 +146,7 @@ fn a_wrong_word_never_passes_for_the_window_or_workspace_in_use() {
         "{\"FocusWorkspace\":{}}",
         "{\"FocusWorkspace\":{\"reference\":{\"Id\":-1}}}",
         "{\"FocusMonitor\":{}}",
+        "{\"FullscreenWindow\":{\"id\":\"a\"}}",
         "{\"Fly\":{\"id\":1}}",
         "{\"MoveWorkspaceToIndex\":{\"index\":1,\"reference\":7}}",
         "{\"MoveWorkspaceToIndex\":{}}",

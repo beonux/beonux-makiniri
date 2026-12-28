@@ -134,6 +134,9 @@ impl Wm {
     /// Tell every window its size and whether it has the focus.
     pub fn place_windows(&mut self) {
         let (shown, focused) = (self.desk.shown(), self.desk.focused());
+        let full: Vec<u32> = (0..self.desk.screens().len())
+            .filter_map(|at| self.desk.full_on(at))
+            .collect();
         for (id, [_, _, w, h]) in &shown {
             let Some(top) = self.windows.get(id).and_then(Window::toplevel) else {
                 continue;
@@ -142,6 +145,11 @@ impl Wm {
                 state.size = Some((*w, *h).into());
                 for tiled in [State::TiledLeft, State::TiledRight, State::TiledTop, State::TiledBottom] {
                     state.states.set(tiled);
+                }
+                if full.contains(id) {
+                    state.states.set(State::Fullscreen);
+                } else {
+                    state.states.unset(State::Fullscreen);
                 }
                 if focused == Some(*id) {
                     state.states.set(State::Activated);
@@ -162,6 +170,16 @@ impl Wm {
             if let Err(why) = self.desk.command(words) {
                 eprintln!("makiniri: {why}");
             }
+            self.dirty = true;
+        }
+        top.send_configure();
+    }
+
+    /// A program wants its window on the whole screen, or no longer.
+    fn fill_screen(&mut self, top: &ToplevelSurface, full: bool) {
+        if let Some(id) = self.window_of(top.wl_surface()) {
+            self.desk.set_full(id, full);
+            self.place_windows();
             self.dirty = true;
         }
         top.send_configure();
@@ -261,11 +279,11 @@ impl XdgShellHandler for Wm {
     }
 
     fn fullscreen_request(&mut self, top: ToplevelSurface, _: Option<WlOutput>) {
-        self.on_window(&top, &["toggle-full-width"]);
+        self.fill_screen(&top, true);
     }
 
     fn unfullscreen_request(&mut self, top: ToplevelSurface) {
-        self.on_window(&top, &["toggle-full-width"]);
+        self.fill_screen(&top, false);
     }
 
     fn minimize_request(&mut self, top: ToplevelSurface) {
