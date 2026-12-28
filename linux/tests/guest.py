@@ -4,7 +4,7 @@
 """A program that asks for one thing, for `guest_test.py`.
 
 Its first argument says what: "frame", "front", "scale", "idle", "film",
-"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "touch", "asks",
+"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "touch", "presses", "asks",
 "fixed" or "choice". It prints what it is told. "front" waits for a line on its input
 between two tries.
 """
@@ -204,8 +204,8 @@ def shape(way):
         way.draw(sender, code, body)
 
 
-def bar(way, name="bar", keeps=39):
-    """A bar at the top that keeps 39 free and reaches 13 further down."""
+def bar(way, name="bar", keeps=39, told=lambda what, body: None):
+    """A bar at the top that keeps 39 free and reaches 13 further down. It says what `told` makes of an event."""
     shell = way.bind("zwlr_layer_shell_v1")
     surface, layer = way.new(), way.new()
     way.send(way.compositor, 0, surface)
@@ -218,7 +218,11 @@ def bar(way, name="bar", keeps=39):
     way.send(layer, 6, size[0])
     paint(way, way.shm, surface, size[1:], COLOUR)
     print("ready", flush=True)
-    way.until(0, 0)
+    while True:
+        sender, code, body = way.next()
+        words = told((sender, code), body)
+        if words:
+            print(words, flush=True)
 
 
 def pass_on():
@@ -243,6 +247,15 @@ def keys(way):
     bar(way, "beonux:keyboard")
 
 
+def presses(way):
+    """A bar that says when a finger comes and goes, and which button of a mouse is pressed."""
+    mouse, fingers = way.new(), way.new()
+    way.send(way.seat, 0, mouse)
+    way.send(way.seat, 2, fingers)
+    words = {(fingers, 0): "down", (fingers, 1): "up", (fingers, 4): "cancel"}
+    bar(way, told=lambda what, body: words.get(what) or what == (mouse, 3) and "button {2:#x} {3}".format(*struct.unpack("<4I", body)))
+
+
 def touch(way):
     """A window that says what each finger does on it."""
     fingers = way.new()
@@ -251,9 +264,9 @@ def touch(way):
     while True:
         sender, code, body = way.next()
         way.draw(sender, code, body)
-        if sender == fingers and code in (0, 1, 2):
-            at = [n // 256 for n in struct.unpack("<2i", body[-8:])] if code != 1 else []
-            print(("down", "up", "move")[code], *at, flush=True)
+        if sender == fingers and code != 3:
+            at = [n // 256 for n in struct.unpack("<2i", body[-8:])] if code in (0, 2) else []
+            print(("down", "up", "move", "", "cancel")[code], *at, flush=True)
 
 
 def fixed(way):
@@ -387,7 +400,7 @@ def main():
     elif what in ("idle", "film"):
         idle(way, what == "film")
     elif what not in ("still", "inside"):
-        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "keys": keys, "touch": touch,
+        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "keys": keys, "touch": touch, "presses": presses,
                   "asks": asks, "fixed": fixed, "choice": choice}
         others[what](way)
     else:

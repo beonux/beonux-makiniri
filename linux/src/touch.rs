@@ -3,11 +3,12 @@
 
 //! Fingers on the screen itself. A finger uses a window as a click does,
 //! and the program under it hears of every finger. One that rests at the
-//! top edge of a window shows its pill. Three or four are the desk's.
+//! top edge of a window shows its pill, and one that rests on a part of the
+//! shell its menu. Three or four are the desk's.
 
-use crate::{plain, windows::close_menus, wm::Wm};
+use crate::{plain, rest::Rest, windows::close_menus, wm::Wm};
 use smithay::{
-    backend::input::{AbsolutePositionEvent, Event, InputBackend, InputEvent, TouchEvent},
+    backend::input::{AbsolutePositionEvent, Event, InputBackend, InputEvent, InputTime, TouchEvent},
     input::touch::{DownEvent, MotionEvent, UpEvent},
     utils::{Logical, Point, SERIAL_COUNTER},
     wayland::compositor::get_parent,
@@ -27,9 +28,7 @@ impl Wm {
             }
             InputEvent::TouchCancel { .. } => {
                 self.finger_lets_go();
-                if let Some(touch) = self.seat.get_touch() {
-                    touch.cancel(self);
-                }
+                self.no_fingers(InputTime::now());
             }
             _ => {}
         }
@@ -53,11 +52,13 @@ impl Wm {
             return;
         };
         if self.third_finger(i32::from(event.slot()), location) {
-            touch.cancel(self);
+            self.no_fingers(event.time());
         }
         if self.hands.glass.is_ours() || self.hands.drags.is_some() {
             return;
         }
+        let alone = self.hands.glass.is_one() && self.is_for_menus(location);
+        self.hands.rests = alone.then(|| Rest::new(event.slot(), location));
         self.clocks.finger = location.into();
         let mut under = self.under(location);
         let mut root = under.as_ref().map(|(surface, _)| surface.clone());
@@ -85,6 +86,19 @@ impl Wm {
         };
         touch.down(self, under, &down);
         self.dirty = true;
+    }
+
+    /// The program below hears that its fingers no longer count. Smithay
+    /// tells that only of a finger that did something since the last frame,
+    /// so each of them moves to where it is.
+    pub fn no_fingers(&mut self, time: InputTime) {
+        let Some(touch) = self.seat.get_touch() else { return };
+        for (finger, at) in self.hands.glass.fingers().to_vec() {
+            let (slot, location) = (u32::try_from(finger).ok().into(), at.into());
+            let under = self.under(location);
+            touch.motion(self, under, &MotionEvent { slot, location, time });
+        }
+        touch.cancel(self);
     }
 
     /// Count a finger that came down. Whether the hand is the desk's from now
@@ -119,6 +133,7 @@ impl Wm {
             return;
         }
         self.clocks.finger = location.into();
+        self.hands.rests.take_if(|rest| !rest.holds(event.slot(), location));
         let under = self.under(location);
         self.near_edge(location, under.as_ref().map(|(surface, _)| surface), true);
         let motion = MotionEvent {
@@ -132,7 +147,14 @@ impl Wm {
 
     fn finger_up<B: InputBackend>(&mut self, event: &B::TouchUpEvent) {
         let Some(touch) = self.seat.get_touch() else { return };
-        if self.hands.glass.up(i32::from(event.slot())) {
+        let finger = i32::from(event.slot());
+        if self.hands.glass.is_one() && self.asks_for_menu(event.slot(), event.time()) {
+            self.hands.glass.up(finger);
+            self.end_typing();
+            self.dirty = true;
+            return;
+        }
+        if self.hands.glass.up(finger) {
             return;
         }
         if let Some(slot) = self.hands.drags {

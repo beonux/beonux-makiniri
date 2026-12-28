@@ -11,15 +11,14 @@ use makiniri_desk::hand;
 use makiniri_ipc::{keys, touched};
 use smithay::{
     backend::input::{InputTime, KeyState},
-    desktop::{WindowSurfaceType, layer_map_for_output},
     input::keyboard::{Keycode, ModifiersState, xkb},
-    reexports::wayland_server::{Resource, protocol::wl_surface::WlSurface},
+    reexports::wayland_server::Resource,
     utils::{Logical, Point, SERIAL_COUNTER},
 };
 use std::time::{Duration, Instant};
 
 /// The name that the shell gives this keyboard.
-const NAME: &str = "beonux:keyboard";
+pub const NAME: &str = "beonux:keyboard";
 /// How long after the finger left a key may still be asked for.
 const LEFT: Duration = Duration::from_secs(1);
 const LOCK: u32 = 1 << 1;
@@ -67,7 +66,8 @@ impl Wm {
     /// A finger, or a button of the mouse, goes down here.
     pub fn note_typing(&mut self, at: Point<f64, Logical>) {
         let under = self.under(at).map(|(surface, _)| root(&surface));
-        let owner = under.filter(|s| self.is_keyboard(s)).and_then(|s| s.client());
+        let keyboard = under.filter(|s| self.layer_of(s).is_some_and(|l| l.namespace() == NAME));
+        let owner = keyboard.and_then(|s| s.client());
         let owner = owner.and_then(|client| client.get_credentials(&self.display).ok());
         self.hands.typing.owner = owner.map(|o| o.pid);
         self.hands.typing.left = None;
@@ -76,14 +76,6 @@ impl Wm {
     /// It goes up again.
     pub fn end_typing(&mut self) {
         self.hands.typing.left = Some(Instant::now());
-    }
-
-    fn is_keyboard(&self, surface: &WlSurface) -> bool {
-        self.outputs().iter().any(|output| {
-            let map = layer_map_for_output(output);
-            let layer = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL);
-            layer.is_some_and(|l| l.namespace() == NAME)
-        })
     }
 
     /// The shell offers its keyboard while a person uses the screen itself.

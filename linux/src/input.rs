@@ -222,7 +222,7 @@ impl Wm {
     }
 
     /// The program below hears where the pointer is.
-    fn tell_place(&mut self, under: Option<Under>, location: Point<f64, Logical>, time: InputTime) {
+    pub fn tell_place(&mut self, under: Option<Under>, location: Point<f64, Logical>, time: InputTime) {
         let Some(pointer) = self.seat.get_pointer() else { return };
         self.clocks.below.clone_from(&under);
         let serial = SERIAL_COUNTER.next_serial();

@@ -131,7 +131,7 @@ impl Wm {
     }
 
     /// The bar with this surface, on any screen.
-    fn layer_of(&self, bar: &WlSurface) -> Option<LayerSurface> {
+    pub fn layer_of(&self, bar: &WlSurface) -> Option<LayerSurface> {
         self.outputs().iter().find_map(|output| {
             let map = layer_map_for_output(output);
             map.layer_for_surface(bar, WindowSurfaceType::TOPLEVEL).cloned()

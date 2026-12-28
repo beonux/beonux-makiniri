@@ -50,7 +50,8 @@ docs/                      plan, architecture, ADRs, research, legal
 
 ## Every gate
 
-`make check` runs `cargo xtask ci`, the same command CI runs. Narrower:
+`make check` runs `cargo xtask ci`, the same command CI runs. Without a Mac,
+`cargo xtask shared` runs all but Swift. Narrower:
 `make source` (seconds, no build), `make swift`, `cargo xtask coverage`
 and `cargo xtask bench`. What each holds is in `docs/POLICIES.md`.
 

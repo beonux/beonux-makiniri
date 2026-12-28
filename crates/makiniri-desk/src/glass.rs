@@ -62,6 +62,18 @@ impl Glass {
         self.before
     }
 
+    /// Each finger and where it is.
+    #[must_use]
+    pub fn fingers(&self) -> &[(i32, (f64, f64))] {
+        &self.fingers
+    }
+
+    /// Whether one finger is on the screen, and no other.
+    #[must_use]
+    pub fn is_one(&self) -> bool {
+        self.fingers.len() == 1
+    }
+
     /// Whether the fingers are the desk's.
     #[must_use]
     pub fn is_ours(&self) -> bool {
@@ -72,6 +84,19 @@ impl Glass {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_finger_is_alone_until_another_comes() {
+        let mut glass = Glass::default();
+        let mut seen = vec![glass.is_one()];
+        for finger in [4, 5] {
+            glass.down(finger, (0.0, 0.0), None);
+            seen.push(glass.is_one());
+        }
+        assert_eq!(glass.fingers(), [(4, (0.0, 0.0)), (5, (0.0, 0.0))]);
+        glass.up(4);
+        assert_eq!([seen, vec![glass.is_one()]].concat(), [false, true, false, true]);
+    }
 
     /// Put these fingers down side by side, and move all by this much in small steps.
     fn hand(glass: &mut Glass, fingers: i32, way: (f64, f64)) -> Vec<Action> {

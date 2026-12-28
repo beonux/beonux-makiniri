@@ -15,6 +15,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -93,6 +94,10 @@ class Trial(unittest.TestCase):
         )
         self.addCleanup(program.communicate)
         self.addCleanup(program.kill)
+        # A test that waits for a word which never comes fails; it does not hang.
+        end = threading.Timer(60, program.kill)
+        end.start()
+        self.addCleanup(end.cancel)
         return program
 
     def sees(self, *wanted, corner=0):

@@ -29,6 +29,7 @@ mod places;
 mod plain;
 mod png;
 mod pointers;
+mod rest;
 mod rings;
 mod round;
 mod scale;

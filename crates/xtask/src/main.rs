@@ -20,8 +20,9 @@ mod walk;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
-const USAGE: &str = "usage: cargo xtask <ci|source|swift|standards|coverage|bench|sbom|parity>
+const USAGE: &str = "usage: cargo xtask <ci|shared|source|swift|standards|coverage|bench|sbom|parity>
   ci         every gate: Rust, coverage, speed, sources, Swift, licences
+  shared     all of these that need no Mac
   source     the source checks only (fast, no build)
   swift      Swift tests, instrumented (every file at 100%), and lint
   standards  fail when a newer standards release exists (network)
@@ -35,6 +36,7 @@ fn main() -> ExitCode {
     let task = std::env::args().nth(1).unwrap_or_default();
     let result = match task.as_str() {
         "ci" => ci(&root),
+        "shared" => shared(&root),
         "source" => source(&root),
         "swift" => swift(&root),
         "standards" => standards(&root),
@@ -77,6 +79,14 @@ fn repo_root() -> PathBuf {
 }
 
 fn ci(root: &Path) -> Result<(), String> {
+    shared(root)?;
+    swift(root)?;
+    println!("xtask ci: all gates passed");
+    Ok(())
+}
+
+/// The gates that any computer can run.
+fn shared(root: &Path) -> Result<(), String> {
     run(root, "cargo", &["fmt", "--all", "--check"])?;
     run(
         root,
@@ -107,11 +117,8 @@ fn ci(root: &Path) -> Result<(), String> {
         ],
     )?;
     source(root)?;
-    swift(root)?;
     run(root, "reuse", &["lint", "--quiet"])?;
-    run(root, "typos", &[])?;
-    println!("xtask ci: all gates passed");
-    Ok(())
+    run(root, "typos", &[])
 }
 
 /// Tracked and new (not ignored) files under `pathspec` that exist.

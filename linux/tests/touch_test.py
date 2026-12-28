@@ -57,6 +57,15 @@ class TouchTests(Trial):
         self.assertAlmostEqual(int(move[1]) - int(down[1]), 0.05 * self.size()[0], delta=2)
         self.assertEqual(move[2], down[2])
 
+    def test_a_finger_that_rests_on_the_bar_asks_for_its_menu(self):
+        """As the right button does, when it leaves without having moved. A short one is a click."""
+        bar = self.start([sys.executable, str(HERE / "guest.py"), "presses"])
+        self.assertEqual(bar.stdout.readline(), "ready\n")
+        right = ["down", "cancel", "button 0x111 1", "button 0x111 0"]
+        for seconds, to, wanted in ((0.05, None, ["down", "up"]), (0.4, None, right), (0.4, (0.6, 0.02), ["down", "up"])):
+            self.tap(0.5, 0.02, seconds=seconds, to=to)
+            self.assertEqual([bar.stdout.readline().strip() for _ in wanted], wanted, (seconds, to))
+
     def test_three_fingers_go_along_the_strip(self):
         """From the window that was in use, not from the one under the first finger."""
         self.act("FocusColumnRight")
@@ -67,6 +76,16 @@ class TouchTests(Trial):
         self.assertEqual(self.used(), 2)
         self.tap.hand(2, right=-0.1)
         self.assertEqual(self.used(), 1, "two fingers are the program's, and use the window under them")
+
+    def test_a_window_hears_that_its_fingers_no_longer_count(self):
+        """When the third one comes. A later finger is a new one."""
+        self.act("FocusColumnRight")
+        self.tap.hand(3, start=0.7)
+        self.tap(0.75, 0.5)
+        words = []
+        while "up" not in words:
+            words += [word for word, *_ in self.felt(1) if word != "move"]
+        self.assertEqual(words, ["down", "down", "cancel", "down", "up"])
 
     def test_four_fingers_show_all_windows(self):
         """Up opens the overview, down leaves it."""
