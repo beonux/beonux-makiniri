@@ -35,10 +35,10 @@ All notable changes are recorded here, in the form of
   there. The file also names programs that start with the session, the
   keyboard's layout, and tapping and scrolling on a touchpad. A mistake in
   it never keeps a person out: the desktop then starts with our own file,
-  and says why. Missing: a held key does not repeat its action, and a
-  changed file counts only from the next sign-in.
+  and says why. Missing: a held key does not repeat its action. A
+  changed file is read again when a program asks for it.
 - `linux/session/` runs the window manager as a service of the person who
-  signs in, and `makiniri ask` puts a request to the one that runs. No
+  signs in, and `makiniri msg` puts a request to the one that runs. No
   image has them yet, and the service itself is not tested yet.
 - A ring around each window says how the work in it stands: at rest, at
   work, waiting for a person, or failed until the person acknowledges it.

@@ -135,13 +135,30 @@ class SessionTests(Trial):
         self.assertFalse(os.path.exists("open-only"))
         self.assertIsNone(self.manager.poll())
 
+    def test_the_config_file_is_read_again(self):
+        """A new key works at once, and a mistake keeps the old keys."""
+        config = pathlib.Path("config.kdl")
+        new = 'binds { Mod+T { spawn "sh" "-c" "echo a > again"; }; }'
+        for text, seen in ((new, "again"), (new[:-2], "again")):
+            config.write_text(text, encoding="utf-8")
+            checked = subprocess.run(
+                [trial.PROGRAM, "validate", "--config", "config.kdl"],
+                capture_output=True, text=True, timeout=5, check=False,
+            )  # fmt: skip
+            self.assertEqual(checked.returncode == 0, text == new)
+            self.assertEqual("×" in checked.stderr, text != new)
+            self.act("LoadConfigFile")
+            self.press("super+t")
+            self.assertEqual(self.appears(seen), "a\n")
+            os.remove(seen)
+
     def test_it_answers_and_ends(self):
         """A request from the command line, and the end by a key."""
         asked = subprocess.run(
-            [trial.PROGRAM, "ask", '"Version"'],
+            [trial.PROGRAM, "msg", "--json", "windows"],
             env=self.env, capture_output=True, text=True, timeout=5, check=True,
         )  # fmt: skip
-        self.assertIn("Ok", json.loads(asked.stdout))
+        self.assertEqual(len(json.loads(asked.stdout)), 1)
         self.press("super+shift+e")
         self.assertEqual(self.manager.wait(5), 0)
 
@@ -153,6 +170,7 @@ class BrokenConfigTests(SessionTests):
     test_programs_find_the_session = None
     test_keys_move_the_focus_and_close = None
     test_a_locked_screen_opens_nothing = None
+    test_the_config_file_is_read_again = None
 
     def test_it_answers_and_ends(self):
         """The window of the test is there, and requests are answered."""

@@ -3,10 +3,16 @@
 
 //! Everything the window manager holds, and what it does after each event.
 
-use crate::{card::Card, lock::Locked, rings::Rings, session::Programs, shell::Shell};
+use crate::{
+    card::Card,
+    lock::Locked,
+    rings::Rings,
+    session::{self, Programs},
+    shell::Shell,
+};
 use makiniri_desk::{
     Desk,
-    setup::{Does, Setup},
+    setup::{Does, Keyboard, Setup},
 };
 use makiniri_ipc::Action;
 use smithay::{
@@ -53,6 +59,7 @@ use smithay::{
 use std::{
     collections::BTreeMap,
     error::Error,
+    path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -98,6 +105,8 @@ pub struct Wm {
     pub rings: Rings,
     /// What the config file asks.
     pub setup: Setup,
+    /// The config file, when one was asked for.
+    config: Option<PathBuf>,
     pub programs: Programs,
     /// Keys that did something for us and are still down.
     pub ours: Vec<Keycode>,
@@ -126,7 +135,8 @@ pub fn trusted(client: &Client) -> bool {
 
 impl Wm {
     /// Start: the socket for programs, the seat, and the screens.
-    pub fn new(events: &LoopHandle<'static, Self>, setup: Setup) -> Result<Self, Box<dyn Error>> {
+    pub fn new(events: &LoopHandle<'static, Self>, config: Option<PathBuf>) -> Result<Self, Box<dyn Error>> {
+        let setup = session::setup(config.as_deref());
         let display: Display<Self> = Display::new()?;
         let handle = display.handle();
         let mut protocols = Self::protocols(&handle);
@@ -161,18 +171,44 @@ impl Wm {
             shell,
             rings: Rings::default(),
             setup,
+            config,
             programs,
             ours: Vec::new(),
             dirty: true,
         };
-        for line in &wm.setup.layout {
+        wm.set_layout();
+        wm.open_card()?;
+        Ok(wm)
+    }
+
+    fn set_layout(&mut self) {
+        for line in &self.setup.layout {
             let words: Vec<&str> = line.iter().map(String::as_str).collect();
-            if let Err(why) = wm.desk.command(&words) {
+            if let Err(why) = self.desk.command(&words) {
                 eprintln!("makiniri: {}: {why}", words[0]);
             }
         }
-        wm.open_card()?;
-        Ok(wm)
+    }
+
+    /// Read the config file again. One with a mistake changes nothing. The
+    /// space between windows and the touchpad follow at the next sign-in.
+    pub fn reload(&mut self) {
+        let read = session::read(&session::config_file(self.config.as_deref()));
+        self.tell_all(&makiniri_ipc::loaded(read.is_err()));
+        match read {
+            Ok(setup) => {
+                self.setup = setup;
+                self.set_layout();
+                if let Some(keyboard) = self.seat.get_keyboard() {
+                    let keys = self.setup.keyboard.clone();
+                    keyboard.change_repeat_info(keys.rate, keys.delay);
+                    if let Err(why) = keyboard.set_xkb_config(self, xkb(&keys)) {
+                        eprintln!("makiniri: the keyboard layout {:?} cannot be used: {why}", keys.layout);
+                    }
+                }
+            }
+            Err(why) => eprintln!("makiniri: the config file stays as it was: {why}"),
+        }
     }
 
     /// Start what the config file starts with the session.
@@ -246,17 +282,20 @@ impl Wm {
     }
 }
 
-/// The keyboard as the config file has it, or a plain one when it names a
-/// layout that does not exist: a person must be able to type.
-fn add_keyboard(seat: &mut Seat<Wm>, setup: &Setup) -> Result<(), Box<dyn Error>> {
-    let keys = &setup.keyboard;
-    let asked = XkbConfig {
+fn xkb(keys: &Keyboard) -> XkbConfig<'_> {
+    XkbConfig {
         layout: &keys.layout,
         variant: &keys.variant,
         options: keys.options.clone(),
         ..XkbConfig::default()
-    };
-    if let Err(why) = seat.add_keyboard(asked, keys.delay, keys.rate) {
+    }
+}
+
+/// The keyboard as the config file has it, or a plain one when it names a
+/// layout that does not exist: a person must be able to type.
+fn add_keyboard(seat: &mut Seat<Wm>, setup: &Setup) -> Result<(), Box<dyn Error>> {
+    let keys = &setup.keyboard;
+    if let Err(why) = seat.add_keyboard(xkb(keys), keys.delay, keys.rate) {
         eprintln!("makiniri: the keyboard layout {:?} cannot be used: {why}", keys.layout);
         seat.add_keyboard(XkbConfig::default(), keys.delay, keys.rate)?;
     }

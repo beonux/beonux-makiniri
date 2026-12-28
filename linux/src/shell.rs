@@ -186,13 +186,19 @@ impl Wm {
 
     /// Those who listen hear what a person chose for a window.
     fn tell_choice(&mut self, id: u32, name: &str) {
-        let line = [chosen(id.into(), name)];
+        self.tell_all(&chosen(id.into(), name));
+    }
+
+    /// One line for all who listen.
+    pub fn tell_all(&mut self, line: &str) {
+        let line = [line.to_owned()];
         self.shell.askers.retain(|_, a| !a.listens || a.say(&line).is_ok());
     }
 
     pub fn carry_out(&mut self, effect: &Effect) {
         match effect {
             Effect::Quit => self.running = false,
+            Effect::Reload => self.reload(),
             Effect::Screens(on) => self.light_screens(*on),
             Effect::Close(ids) => self.ask_to_close(ids),
             Effect::Tell(id, name) => self.tell_choice(*id, name),

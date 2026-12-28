@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# niri is not here. Programs that look for it, such as the shell and the
+# login screen, find ours by this name, with the words that both know.
+exec /usr/bin/makiniri "$@"

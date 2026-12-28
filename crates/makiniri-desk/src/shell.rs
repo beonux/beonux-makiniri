@@ -12,6 +12,8 @@ use std::collections::BTreeMap;
 pub enum Effect {
     /// End the session.
     Quit,
+    /// Read the config file again.
+    Reload,
     /// Turn every screen on, or off.
     Screens(bool),
     /// Ask these windows to close. Each may ask the person first.
@@ -37,6 +39,7 @@ impl Desk {
     pub fn act(&mut self, action: &Action) -> Result<Option<Effect>, String> {
         match action {
             Action::Quit => return Ok(Some(Effect::Quit)),
+            Action::Reload => return Ok(Some(Effect::Reload)),
             Action::Screens(on) => return Ok(Some(Effect::Screens(*on))),
             Action::CloseWindow(id) => return self.to_close(*id).map(Some),
             Action::FocusWindow(id) => {

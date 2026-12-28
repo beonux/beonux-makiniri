@@ -24,6 +24,9 @@ fn some_things_only_the_host_can_do() {
     let mut asks = |line| act(&mut desk, line);
     assert!(asks("\"Version\"").is_err());
     assert_eq!(asks(r#"{"Action":{"Quit":{}}}"#), Ok(Some(Effect::Quit)));
+    let reload = asks(r#"{"Action":{"LoadConfigFile":{}}}"#);
+    assert_eq!(reload, Ok(Some(Effect::Reload)));
+    assert_eq!(makiniri_ipc::loaded(true), r#"{"ConfigLoaded":{"failed":true}}"#);
     assert_eq!(
         asks(r#"{"Action":{"PowerOffMonitors":{}}}"#),
         Ok(Some(Effect::Screens(false)))

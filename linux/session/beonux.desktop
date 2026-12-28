@@ -5,4 +5,5 @@ Name=Beonux
 Comment=The Beonux desktop
 Exec=makiniri-session
 Type=Application
-DesktopNames=Beonux
+# The shell and other programs know niri's messages, which ours answers.
+DesktopNames=niri;Beonux

@@ -29,8 +29,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (config, session) = match Call::read(std::env::args().skip(1)) {
         Call::Run { config, session } => (config, session),
         Call::Ask(request) => {
-            println!("{}", session::ask(&request)?);
+            let answer = session::ask(&request)?;
+            if !answer.is_empty() {
+                println!("{answer}");
+            }
             return Ok(());
+        }
+        Call::Validate(config) => {
+            let read = session::read(&session::config_file(config.as_deref()));
+            // System Settings shows what follows the cross.
+            return read.map(drop).map_err(|why| format!("× {why}").into());
         }
         Call::Help => {
             println!("{}", session::HELP);
@@ -38,7 +46,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     };
     let mut events = EventLoop::try_new()?;
-    let mut wm = wm::Wm::new(&events.handle(), session::setup(config))?;
+    let mut wm = wm::Wm::new(&events.handle(), config)?;
     if session {
         wm.programs.announce()?;
     }

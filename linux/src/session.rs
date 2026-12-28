@@ -9,6 +9,7 @@
 //! stays behind.
 
 use makiniri_desk::setup::Setup;
+use makiniri_ipc::client;
 use std::{
     error::Error,
     io::{BufRead as _, BufReader, Write as _},
@@ -23,11 +24,15 @@ use std::{
 
 /// How to call it, for `--help`.
 pub const HELP: &str = "usage: makiniri [-c FILE] [--session]
-       makiniri ask REQUEST
+       makiniri msg [--json] REQUEST
+       makiniri msg action NAME [--WORD VALUE]...
+       makiniri validate [-c FILE]
 
-  -c FILE      read this config file and no other
-  --session    tell systemd and D-Bus, as the service of a session does
-  ask REQUEST  put a request in JSON to the one that runs, such as '\"Windows\"'";
+  -c FILE    read this config file, not the person's own
+  --session  tell systemd and D-Bus, as the service of a session does
+  msg        put a request to the one that runs: outputs, workspaces, windows
+             and more, or an action such as close-window
+  validate   say whether a config file can be read";
 
 /// Where the config file is, under a folder of the person, and ours.
 const OWN: &str = "niri/config.kdl";
@@ -41,7 +46,9 @@ pub enum Call {
     /// Run, with this config file, as the service of a session or not.
     Run { config: Option<PathBuf>, session: bool },
     /// Put a request to the one that runs.
-    Ask(String),
+    Ask(Vec<String>),
+    /// Say whether a config file can be read.
+    Validate(Option<PathBuf>),
     /// Say how it is called.
     Help,
 }
@@ -49,17 +56,23 @@ pub enum Call {
 impl Call {
     /// Read the words after the program's name.
     pub fn read(mut words: impl Iterator<Item = String>) -> Self {
-        let (mut config, mut session) = (None, false);
+        let (mut config, mut session, mut validate) = (None, false, false);
+        let mut first = true;
         while let Some(word) = words.next() {
             match (word.as_str(), config.is_none()) {
-                ("--session", _) => session = true,
+                ("msg", _) if first => return Self::Ask(words.collect()),
+                ("validate", _) if first => validate = true,
+                ("--session", _) if !validate => session = true,
                 ("-c" | "--config", true) => match words.next() {
                     Some(path) => config = Some(path.into()),
                     None => return Self::Help,
                 },
-                ("ask", true) if !session => return words.next().map_or(Self::Help, Self::Ask),
                 _ => return Self::Help,
             }
+            first = false;
+        }
+        if validate {
+            return Self::Validate(config);
         }
         Self::Run { config, session }
     }
@@ -68,15 +81,9 @@ impl Call {
 /// Read the config file asked for, or else the person's, or else ours. One
 /// that cannot be read gives the plain setup, and says why: a person can
 /// always sign in.
-pub fn setup(asked: Option<PathBuf>) -> Setup {
-    let own = || {
-        let folder = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
-        let folder = folder.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")));
-        folder.map(|f| f.join(OWN)).filter(|p| p.exists())
-    };
-    let first = asked.or_else(own);
-    let ours = PathBuf::from(OURS);
-    for path in first.iter().chain([&ours]) {
+pub fn setup(asked: Option<&Path>) -> Setup {
+    let first = config_file(asked);
+    for path in [first.as_path(), Path::new(OURS)] {
         match read(path) {
             Ok(setup) => {
                 for line in &setup.left {
@@ -90,21 +97,35 @@ pub fn setup(asked: Option<PathBuf>) -> Setup {
     Setup::default()
 }
 
-fn read(path: &Path) -> Result<Setup, String> {
+/// The config file asked for, or else the person's, or else ours.
+pub fn config_file(asked: Option<&Path>) -> PathBuf {
+    if let Some(path) = asked {
+        return path.to_owned();
+    }
+    let folder = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+    let folder = folder.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")));
+    let own = folder.map(|f| f.join(OWN)).filter(|p| p.exists());
+    own.unwrap_or_else(|| OURS.into())
+}
+
+/// Read one config file and those it includes.
+pub fn read(path: &Path) -> Result<Setup, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let folder = path.parent().unwrap_or(Path::new("/"));
     Setup::read(&text, &|other| std::fs::read_to_string(folder.join(other)).ok())
 }
 
 /// Put a request to the window manager that runs, and give its answer.
-pub fn ask(request: &str) -> Result<String, Box<dyn Error>> {
+pub fn ask(words: &[String]) -> Result<String, Box<dyn Error>> {
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let request = client::line(&words)?;
     let path = std::env::var_os("NIRI_SOCKET").ok_or("no window manager runs here: NIRI_SOCKET is not set")?;
     let mut stream = UnixStream::connect(path)?;
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    writeln!(stream, "{}", request.trim())?;
+    writeln!(stream, "{request}")?;
     let mut answer = String::new();
     BufReader::new(stream).read_line(&mut answer)?;
-    Ok(answer.trim_end().to_owned())
+    Ok(client::answer(&answer)?)
 }
 
 /// The programs we started, and what each is told.
@@ -193,8 +214,9 @@ mod tests {
         assert_eq!(call(""), run(None, false));
         assert_eq!(call("--session"), run(None, true));
         assert_eq!(call("-c a.kdl --session"), run(Some("a.kdl"), true));
-        assert_eq!(call("ask \"Windows\""), Call::Ask("\"Windows\"".into()));
-        for wrong in ["-c", "ask", "--fast", "-c a -c b", "--session ask x"] {
+        assert_eq!(call("msg -j windows"), Call::Ask(vec!["-j".into(), "windows".into()]));
+        assert_eq!(call("validate --config a"), Call::Validate(Some("a".into())));
+        for wrong in ["-c", "--fast", "-c a -c b", "--session msg x", "validate --session"] {
             assert_eq!(call(wrong), Call::Help, "{wrong}");
         }
     }

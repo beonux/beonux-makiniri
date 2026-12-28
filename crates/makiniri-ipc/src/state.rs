@@ -104,6 +104,13 @@ pub fn chosen(window: u64, action: &str) -> String {
     map([("WindowActionChosen", words)]).to_string()
 }
 
+/// The event that says that the config file was read again, or that it
+/// could not be and the old one stays.
+#[must_use]
+pub fn loaded(failed: bool) -> String {
+    map([("ConfigLoaded", map([("failed", failed.into())]))]).to_string()
+}
+
 /// The answer to a request that cannot be met.
 #[must_use]
 pub fn failed(why: &str) -> String {

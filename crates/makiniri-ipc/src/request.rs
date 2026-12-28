@@ -42,6 +42,8 @@ pub enum Which {
 pub enum Action {
     /// End the session.
     Quit,
+    /// Read the config file again.
+    Reload,
     /// Turn every screen on, or off.
     Screens(bool),
     /// Focus a window.
@@ -143,6 +145,7 @@ impl Action {
         match name {
             // The shell asks before it sends this one.
             "Quit" => Some(Self::Quit),
+            "LoadConfigFile" => Some(Self::Reload),
             "PowerOnMonitors" => Some(Self::Screens(true)),
             "PowerOffMonitors" => Some(Self::Screens(false)),
             "FocusColumnLeft" => Some(Self::FocusColumn { left: true }),
