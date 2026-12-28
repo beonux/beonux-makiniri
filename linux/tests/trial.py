@@ -53,6 +53,9 @@ def colours(card, which=0, corner=0):
 class Trial(unittest.TestCase):
     """One window manager for each test."""
 
+    # Whether it holds a real console, which another may take from it.
+    console = "0"
+
     def setUp(self):
         """Start it on the virtual card."""
         self.card = virtual_card()
@@ -62,7 +65,7 @@ class Trial(unittest.TestCase):
             os.environ,
             XDG_RUNTIME_DIR=self.folder.name,
             LIBSEAT_BACKEND="builtin",
-            SEATD_VTBOUND="0",
+            SEATD_VTBOUND=self.console,
             MAKINIRI_CARD=self.card,
         )
         self.manager = self.start(self.call())
