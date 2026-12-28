@@ -51,7 +51,8 @@ enum Pressed {
 }
 
 /// A surface, and where its corner is.
-type Under = (WlSurface, Point<f64, Logical>);
+/// A surface, and where its corner is.
+pub type Under = (WlSurface, Point<f64, Logical>);
 
 /// Take the seat: its devices, and word of when another session has it.
 pub fn start(events: &LoopHandle<'static, Wm>) -> Result<LibSeatSession, Box<dyn Error>> {
@@ -253,22 +254,33 @@ impl Wm {
         let under = self.under(location);
         self.near_edge(location, under.as_ref().map(|(surface, _)| surface), false);
         let held = pointer.is_grabbed();
-        pointer.motion(
-            self,
-            under,
-            &MotionEvent {
-                location,
-                serial: SERIAL_COUNTER.next_serial(),
-                time,
-            },
-        );
-        pointer.frame(self);
+        self.tell_place(under, location, time);
         if held && !pointer.is_grabbed() {
             // The move only ended a menu; what is below hears of it now.
             return self.moved(at, time);
         }
         self.start_hold();
         self.dirty = true;
+    }
+
+    /// The program below hears where the pointer is.
+    fn tell_place(&mut self, under: Option<Under>, location: Point<f64, Logical>, time: InputTime) {
+        let Some(pointer) = self.seat.get_pointer() else { return };
+        self.clocks.below.clone_from(&under);
+        let serial = SERIAL_COUNTER.next_serial();
+        pointer.motion(self, under, &MotionEvent { location, serial, time });
+        pointer.frame(self);
+    }
+
+    /// Windows came, left or glide below a pointer that rests: without this
+    /// a click would go to what was there before.
+    pub fn look_below(&mut self) {
+        let Some(pointer) = self.seat.get_pointer() else { return };
+        let location = pointer.current_location();
+        let under = self.under(location);
+        if under != self.clocks.below && !pointer.is_grabbed() && self.drag.is_none() {
+            self.tell_place(under, location, InputTime::now());
+        }
     }
 
     fn button<B: InputBackend>(&mut self, event: &B::PointerButtonEvent) {

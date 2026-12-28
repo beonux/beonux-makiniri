@@ -54,6 +54,7 @@ impl Wm {
         let changed = self.dirty || self.gliding;
         if changed {
             self.gliding = self.desk.glide(self.since_start(), self.drag.is_some());
+            self.look_below();
             self.turn_rings();
             self.read_pointer();
         }

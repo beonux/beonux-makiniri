@@ -185,6 +185,30 @@ class ProgramTests(Trial):
             program.look()
             self.assertNotIn(HAND.to_bytes(3), colours(self.card))
 
+    def test_a_window_that_comes_under_a_resting_pointer_hears_of_it(self):
+        """Else a click without a move goes to what was there before."""
+        program = self.program()
+        mouse = program.new()
+        program.send(program.seat, 0, mouse)
+        program.open()
+        program.look()
+        with pointer() as go:
+            go(0.25, 0.5, press=False)
+            program.look()
+            self.assertIsNone(program.last_of(mouse, 0), "it is over the first window")
+            self.act("FullscreenWindow", id=2)
+            program.look(0.6)
+            x, y = struct.unpack("<2i", program.last_of(mouse, 0)[-8:])
+            wide, _, pixels = screen.grab(self.card)
+            self.assertAlmostEqual(x / 256 / wide, 0.25, delta=0.01)
+            self.assertAlmostEqual(y / 256 / (len(pixels) // 3 // wide), 0.5, delta=0.01)
+            go(0.25, 0.5)
+            program.look()
+            self.assertIsNotNone(program.last_of(mouse, 3), "the click")
+            self.act("FullscreenWindow", id=2)
+            program.look(0.6)
+            self.assertIsNotNone(program.last_of(mouse, 1), "it left")
+
     def test_a_menu_moves(self):
         """A list that follows what a person types does the first."""
         program = self.program()

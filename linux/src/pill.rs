@@ -4,7 +4,7 @@
 //! The two clocks of the pill: Super that is held, and a pointer that
 //! rests. What they show is the desk's.
 
-use crate::wm::Wm;
+use crate::{input::Under, wm::Wm};
 use smithay::{
     desktop::{WindowSurfaceType, layer_map_for_output},
     reexports::{
@@ -43,6 +43,8 @@ pub struct Clocks {
     used: Option<(Instant, i32)>,
     /// Where a finger last was on the screen.
     pub finger: (f64, f64),
+    /// What is under the pointer, as its program was told.
+    pub below: Option<Under>,
 }
 
 impl Wm {

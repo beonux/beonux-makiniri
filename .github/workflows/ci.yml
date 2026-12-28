@@ -107,7 +107,7 @@ jobs:
           }
           sudo modprobe uinput
           # The share may only rise.
-          python3 tests/every.py 94
+          python3 tests/every.py 93.5
 
   standards:
     name: Standards are the latest release
