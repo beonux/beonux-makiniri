@@ -15,7 +15,9 @@ import sys
 import time
 import unittest
 
+import screen
 import trial
+from keyboard import keyboard
 from trial import BLACK, HERE, WINDOW, Trial, colours
 
 CARD = pathlib.Path("/sys/kernel/config/vkms/makiniri")
@@ -102,6 +104,35 @@ class ScreensTests(Trial):
         time.sleep(0.5)
         self.assertIn(bytes(WINDOW), colours(self.card, 0))
         self.assertEqual(colours(self.card, 1), {bytes(BLACK)})
+
+    def call(self):
+        """With the keys of the image for the way to the next screen."""
+        config = pathlib.Path(self.folder.name) / "config.kdl"
+        ways = ("Left", "Right")
+        keys = "".join(f"Mod+Ctrl+{way} {{ move-column-to-monitor-{way.lower()}; }}\n" for way in ways)
+        config.write_text(f"binds {{\n{keys}}}\n", encoding="utf-8")
+        return [trial.PROGRAM, "-c", str(config)]
+
+    def test_a_window_glides_to_the_next_screen(self):
+        """It arrives there while it still leaves the first one, and then it is gone from it."""
+
+
+        def seen(which):
+            """Whether the window is on this screen. The way takes a quarter of a second, so this has to be quick."""
+            return bytes(WINDOW) in screen.grab(self.card, which)[2]
+
+        both = 0
+        with keyboard() as press:
+            time.sleep(0.5)
+            for way, start, goal in (("right", 0, 1), ("left", 1, 0)) * 4:
+                press(f"super+ctrl+{way}")
+                end = time.monotonic() + 0.5
+                while time.monotonic() < end:
+                    # The goal is read first: what is seen there has arrived before the start is read.
+                    both += seen(goal) and seen(start)
+                self.assertEqual((seen(start), seen(goal)), (False, True))
+        # Two pictures are read in about a third of one way, so not every way is caught.
+        self.assertGreater(both, 4)
 
     def test_a_screen_goes_where_a_person_puts_it(self):
         """Above the other; and over the other is no place."""

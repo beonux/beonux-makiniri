@@ -30,7 +30,7 @@ fn small(screen: &Screen, steps: f64, area: Rect) -> [i32; 4] {
     })
 }
 
-fn touch([x, y, w, h]: [i32; 4], [left, top, wide, high]: [i32; 4]) -> bool {
+pub(crate) fn touch([x, y, w, h]: [i32; 4], [left, top, wide, high]: [i32; 4]) -> bool {
     x < left + wide && left < x + w && y < top + high && top < y + h
 }
 
