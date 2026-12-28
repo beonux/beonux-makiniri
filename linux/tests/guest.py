@@ -4,7 +4,8 @@
 """A program that asks for one thing, for `guest_test.py`.
 
 Its first argument says what: "frame", "front", "scale", "idle", "film",
-"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "touch" or "asks". It prints what it is told. "front" waits for a line on its input
+"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "touch", "asks"
+or "fixed". It prints what it is told. "front" waits for a line on its input
 between two tries.
 """
 
@@ -35,10 +36,11 @@ class Guest(Wayland):
         self.seat = self.bind("wl_seat")
         self.windows, self.sizes = {}, {}
 
-    def open(self, frame=False, scales=None, parent=None):
+    def open(self, frame=False, scales=None, parent=None, only=None):
         """A window; it is drawn when its size comes. Its surface.
 
-        With the manager of `scales`, the next object tells its scale.
+        With the manager of `scales`, the next object tells its scale. A window
+        with `only` has that one size.
         """
         manager = self.bind("zxdg_decoration_manager_v1") if frame else None
         surface, window, top = self.new(), self.new(), self.new()
@@ -49,6 +51,8 @@ class Guest(Wayland):
         if parent:
             self.send(top, 1, parent)
             self.sizes[top] = (300, 200)
+        if only:
+            self.only(top, only)
         if scales:
             self.send(scales, 1, self.new(), surface)
         if frame:
@@ -59,6 +63,11 @@ class Guest(Wayland):
             print("frame", *struct.unpack("<I", self.until(asked, 0)), flush=True)
         self.send(surface, 6)
         return surface
+
+    def only(self, top, size):
+        """The largest size of a window, and the smallest, are this one."""
+        self.send(top, 7, *size)
+        self.send(top, 8, *size)
 
     def until(self, thing, *codes):
         """The body of the next such event; the windows draw meanwhile."""
@@ -241,6 +250,21 @@ def touch(way):
             print(("down", "up", "move")[code], *at, flush=True)
 
 
+def fixed(way):
+    """A window of one size only. After a line on the input it needs another one."""
+    keyboard = way.new()
+    way.send(way.seat, 1, keyboard)
+
+    surface = way.open(only=(420, 220))
+    way.until(keyboard, 1)
+    print("ready", flush=True)
+    sys.stdin.readline()
+    ((_, top),) = way.windows.values()
+    way.only(top, (420, 260))
+    way.send(surface, 6)
+    way.until(0, 0)
+
+
 def dialog(way):
     """A window, and one that belongs to it and chooses its own size."""
     way.open()
@@ -328,7 +352,7 @@ def main():
         idle(way, what == "film")
     elif what not in ("still", "inside"):
         others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "touch": touch,
-                  "asks": asks}
+                  "asks": asks, "fixed": fixed}
         others[what](way)
     else:
         hold(way, what)

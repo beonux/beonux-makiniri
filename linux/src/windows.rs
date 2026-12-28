@@ -132,8 +132,18 @@ impl Wm {
         top.send_configure();
     }
 
-    /// A window that chooses its size shows it with its first picture.
+    /// A window that chooses its size shows it with its first picture. One that
+    /// takes a single size may name another one later, as a question does that
+    /// has more to say.
     fn sized(&mut self, id: u32, size: (i32, i32)) {
+        let only = self
+            .windows
+            .get(&id)
+            .and_then(Window::toplevel)
+            .and_then(|top| shape(top).1);
+        if only.is_some_and(|only| self.desk.fit(id, only)) {
+            return self.place_windows();
+        }
         if size.0 > 0 && size.1 > 0 && self.sizeless.contains(&id) {
             self.sizeless.retain(|other| *other != id);
             self.desk.fit(id, size);

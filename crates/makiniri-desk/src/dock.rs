@@ -44,15 +44,20 @@ impl Desk {
     }
 
     /// A window that chose its own size has it now, and its middle stays
-    /// where it was. It is no larger than the screen.
-    pub fn fit(&mut self, id: u32, size: (i32, i32)) {
-        let place = self.place_of(id).filter(|_| self.floats(id));
+    /// where it was. It is no larger than the screen. Whether that changed
+    /// anything; a window that fills its screen or stands in a column stays.
+    pub fn fit(&mut self, id: u32, size: (i32, i32)) -> bool {
+        let place = self.place_of(id).filter(|_| self.floats(id) && !self.is_full(id));
         let Some(([_, _, wide, high], [x, y, w, h])) = place.map(|(screen, area)| (screen.free, area)) else {
-            return;
+            return false;
         };
         let (new_w, new_h) = (size.0.clamp(1, wide), size.1.clamp(1, high));
+        if (new_w, new_h) == (w, h) {
+            return false;
+        }
         let corner = (x + (w - new_w) / 2, y + (h - new_h) / 2);
         self.put(id, [corner.0, corner.1, new_w, new_h]);
+        true
     }
 }
 
@@ -85,14 +90,17 @@ mod tests {
         let mut desk = desk(1);
         let id = desk.open_floating(told("app"), Some(1), (600, 400), 0).unwrap();
         let [x, y, w, h] = desk.place_of(id).unwrap().1;
-        desk.fit(id, (300, 200));
+        assert!(desk.fit(id, (300, 200)));
+        assert!(!desk.fit(id, (300, 200)), "it has this size");
         assert_eq!(desk.place_of(id).unwrap().1, [x + 150, y + 100, w - 300, h - 200]);
-        desk.fit(id, (9999, 0));
+        assert!(desk.fit(id, (9999, 0)));
         let (screen, [left, _, wide, high]) = desk.place_of(id).unwrap();
         assert_eq!((left, wide, high), (screen.free[0], screen.free[2], 1));
         let before = desk.place_of(1).unwrap().1;
-        desk.fit(1, (300, 200));
-        desk.fit(99, (300, 200));
+        assert!(!desk.fit(1, (300, 200)));
+        assert!(!desk.fit(99, (300, 200)));
         assert_eq!(desk.place_of(1).unwrap().1, before, "a column keeps its width");
+        desk.set_full(id, true);
+        assert!(!desk.fit(id, (300, 200)), "it fills the screen");
     }
 }

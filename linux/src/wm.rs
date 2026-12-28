@@ -46,7 +46,7 @@ use smithay::{
         cursor_shape::CursorShapeManagerState,
         dmabuf::DmabufState,
         fractional_scale::FractionalScaleManagerState,
-        output::{OutputHandler, OutputManagerState},
+        output::OutputManagerState,
         pointer_constraints::PointerConstraintsState,
         pointer_gestures::PointerGesturesState,
         relative_pointer::RelativePointerManagerState,
@@ -497,6 +497,4 @@ impl DataControlHandler for Wm {
 }
 impl smithay::input::dnd::DndGrabHandler for Wm {}
 impl WaylandDndGrabHandler for Wm {}
-impl OutputHandler for Wm {}
-
 smithay::delegate_dispatch2!(Wm);

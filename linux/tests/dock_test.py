@@ -117,6 +117,22 @@ class DockTests(Trial):
         windows = {w["id"]: w["layout"] for w in self.ask("Windows")["Ok"]["Windows"]}
         self.assertEqual(windows[4]["window_size"], [300, 200])
 
+    def test_a_window_of_one_size_may_change_it(self):
+        """As the question for a password does when it has more to say."""
+        guest = self.start([sys.executable, str(HERE / "guest.py"), "fixed"])
+        self.assertEqual(guest.stdout.readline(), "ready\n")
+
+        def layout():
+            return self.ask("Windows")["Ok"]["Windows"][-1]["layout"]
+
+        before = layout()
+        self.assertEqual(before["window_size"], [420, 220])
+        guest.stdin.write("\n")
+        guest.stdin.flush()
+        time.sleep(0.6)
+        after = layout()
+        self.assertEqual(after["window_size"], [420, 260])
+
     def test_the_first_move_after_a_menu_counts(self):
         """The program below is told the new place, not the one before."""
         menu = self.start([sys.executable, str(HERE / "guest.py"), "menu"])

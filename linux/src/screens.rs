@@ -20,7 +20,10 @@ use smithay::{
     output::{Mode, Output, PhysicalProperties, Scale},
     reexports::drm::control::{Mode as DrmMode, connector, crtc},
     utils::Transform,
+    wayland::output::OutputHandler,
 };
+
+impl OutputHandler for Wm {}
 
 /// The ways to turn a screen, in the order of `makiniri_ipc::TURNS`.
 const TURNS: [Transform; 8] = [
