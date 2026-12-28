@@ -29,7 +29,7 @@ pub struct Shell {
     askers: BTreeMap<u64, Asker>,
     last: u64,
     told: Option<State>,
-    path: PathBuf,
+    pub path: PathBuf,
 }
 
 impl Drop for Shell {

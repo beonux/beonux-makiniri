@@ -4,6 +4,7 @@
 //! The keyboard, the pointer, and who gets them.
 
 use crate::{plain, wm::Wm};
+use makiniri_desk::setup::{Does, Held};
 use smithay::{
     backend::{
         input::{
@@ -15,7 +16,7 @@ use smithay::{
     },
     desktop::{WindowSurfaceType, layer_map_for_output},
     input::{
-        keyboard::{FilterResult, Keysym, keysyms},
+        keyboard::{FilterResult, Keysym, keysyms, xkb},
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
     },
     reexports::{calloop::LoopHandle, input::Libinput, wayland_server::protocol::wl_surface::WlSurface},
@@ -30,6 +31,10 @@ enum Pressed {
     Console(u32),
     /// What the pill of a window offers.
     Offer(u32, &'static str),
+    /// What the config file says of it.
+    Does(Does),
+    /// Nothing more: it was let go.
+    LetGo,
 }
 
 /// A surface, and where its corner is.
@@ -45,8 +50,8 @@ pub fn start(events: &LoopHandle<'static, Wm>) -> Result<LibSeatSession, Box<dyn
     events.insert_source(LibinputInputBackend::new(devices.clone()), |event, (), wm| {
         if let InputEvent::DeviceAdded { mut device } = event {
             if device.config_tap_finger_count() > 0 {
-                let _ = device.config_tap_set_enabled(true);
-                let _ = device.config_scroll_set_natural_scroll_enabled(true);
+                let _ = device.config_tap_set_enabled(wm.setup.tap);
+                let _ = device.config_scroll_set_natural_scroll_enabled(wm.setup.natural);
             }
         } else {
             wm.input(event);
@@ -104,6 +109,15 @@ impl Wm {
             serial,
             event.time(),
             |wm, held, key| {
+                if let Some(at) = wm.ours.iter().position(|k| *k == key.raw_code()) {
+                    if !down {
+                        wm.ours.swap_remove(at);
+                    }
+                    return FilterResult::Intercept(Pressed::LetGo);
+                }
+                if !down {
+                    return FilterResult::Forward;
+                }
                 let letter = key.raw_latin_sym_or_raw_current_sym().and_then(Keysym::key_char);
                 if held.logo
                     && held.alt
@@ -114,20 +128,34 @@ impl Wm {
                 }
                 // Ctrl, Alt and a function key: another session, even when locked.
                 let first = keysyms::KEY_XF86Switch_VT_1;
-                match key.modified_sym().raw().checked_sub(first) {
-                    Some(n) if n < 12 => FilterResult::Intercept(Pressed::Console(n + 1)),
-                    _ => FilterResult::Forward,
+                if let Some(n @ ..12) = key.modified_sym().raw().checked_sub(first) {
+                    return FilterResult::Intercept(Pressed::Console(n + 1));
+                }
+                let held = Held {
+                    ctrl: held.ctrl,
+                    alt: held.alt,
+                    shift: held.shift,
+                    logo: held.logo,
+                };
+                let name = xkb::keysym_get_name(key.raw_latin_sym_or_raw_current_sym().unwrap_or(key.modified_sym()));
+                match wm.setup.does(held, &name, wm.locked.state.hides()) {
+                    Some(does) => FilterResult::Intercept(Pressed::Does(does.clone())),
+                    None => FilterResult::Forward,
                 }
             },
         );
-        match pressed.filter(|_| down) {
+        if down && pressed.is_some() {
+            self.ours.push(event.key_code());
+        }
+        match pressed {
             Some(Pressed::Console(n)) => {
                 if let Err(why) = self.session.change_vt(n.cast_signed()) {
                     eprintln!("makiniri: no other session: {why}");
                 }
             }
             Some(Pressed::Offer(id, name)) => self.choose(id, name),
-            None => {}
+            Some(Pressed::Does(does)) => self.carry(&does),
+            Some(Pressed::LetGo) | None => {}
         }
     }
 

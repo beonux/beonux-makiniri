@@ -13,4 +13,7 @@ fuzz_target!(|data: &[u8]| {
     if let Err(broken) = makiniri_layout::config::check(data) {
         panic!("{broken}");
     }
+    if let Err(broken) = makiniri_desk::setup::check(data) {
+        panic!("{broken}");
+    }
 });

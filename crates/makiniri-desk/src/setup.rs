@@ -1,0 +1,303 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What a person's config file asks of the desk on Linux: keys, programs
+//! to start, the keyboard and the touchpad. The file is niri's own format,
+//! which [`makiniri_layout::kdl`] reads.
+//!
+//! **Data.** A [`Setup`] is plain lists in file order. A later line wins
+//! over an earlier one, so a file that is included last has the last word.
+//! What the desk cannot do is named in `left`, never dropped in silence.
+
+use makiniri_layout::{
+    actions, config,
+    kdl::{self, Node, Value},
+};
+
+/// How deep one file may include another.
+const DEPTH: usize = 8;
+
+/// What a key does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Does {
+    /// Start a program: its name and its words.
+    Start(Vec<String>),
+    /// A command of the layout, for [`crate::Desk::command`].
+    Command(Vec<String>),
+    /// Ask the window with the focus to close.
+    Close,
+    /// End the session.
+    Quit,
+}
+
+/// The keys held with another one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // four keys, each up or down
+pub struct Held {
+    /// Control.
+    pub ctrl: bool,
+    /// Alt.
+    pub alt: bool,
+    /// Shift.
+    pub shift: bool,
+    /// Super, which niri calls `Mod`.
+    pub logo: bool,
+}
+
+/// One key and what it does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bind {
+    held: Held,
+    /// The name of the key, in small letters.
+    key: String,
+    /// It works on a locked screen too.
+    locked: bool,
+    does: Does,
+}
+
+/// The keyboard: how letters lie on it, and how a held key repeats.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Keyboard {
+    /// The layouts, such as `us` or `gb,fr`.
+    pub layout: String,
+    /// The variant of each.
+    pub variant: String,
+    /// Options, such as `caps:escape`.
+    pub options: Option<String>,
+    /// Milliseconds before a held key repeats.
+    pub delay: i32,
+    /// How often it repeats in a second.
+    pub rate: i32,
+}
+
+impl Default for Keyboard {
+    fn default() -> Self {
+        Self {
+            layout: String::new(),
+            variant: String::new(),
+            options: None,
+            delay: 400,
+            rate: 30,
+        }
+    }
+}
+
+/// Everything read from the config file.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Setup {
+    /// Programs to start with the session.
+    pub start: Vec<Vec<String>>,
+    /// Names for the programs we start; no value takes one away.
+    pub env: Vec<(String, Option<String>)>,
+    /// Commands for the layout, such as the widths of columns.
+    pub layout: Vec<Vec<String>>,
+    /// The space between windows.
+    pub gap: Option<f64>,
+    /// The keyboard.
+    pub keyboard: Keyboard,
+    /// A tap on the touchpad is a click.
+    pub tap: bool,
+    /// The page follows the fingers.
+    pub natural: bool,
+    /// Lines that the desk cannot do, and why.
+    pub left: Vec<String>,
+    binds: Vec<Bind>,
+}
+
+impl Setup {
+    /// Read a config file. `open` gives the text of a file it includes.
+    ///
+    /// # Errors
+    ///
+    /// Why the text cannot be read. A person then keeps the setup they had.
+    pub fn read(text: &str, open: &dyn Fn(&str) -> Option<String>) -> Result<Self, String> {
+        let mut setup = Self::default();
+        setup.add(text, open, DEPTH)?;
+        Ok(setup)
+    }
+
+    fn add(&mut self, text: &str, open: &dyn Fn(&str) -> Option<String>, depth: usize) -> Result<(), String> {
+        let nodes = kdl::parse(text).map_err(|e| e.to_string())?;
+        for node in &nodes {
+            match node.name.as_str() {
+                "include" => self.include(node, open, depth)?,
+                "binds" => node.children.iter().for_each(|b| self.bind(b)),
+                "spawn-at-startup" => self.start.push(words(node)),
+                "spawn-sh-at-startup" => self.start.push(in_shell(node)),
+                "environment" => {
+                    let named = node.children.iter().map(|n| (n.name.clone(), text_of(n)));
+                    self.env.extend(named);
+                }
+                "input" => node.children.iter().for_each(|d| self.device(d)),
+                _ => {}
+            }
+        }
+        for line in config::read(&nodes).settings {
+            let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
+            if words[0] == "gaps" {
+                self.gap = words[1].parse().ok();
+            } else if known(&words) {
+                self.layout.push(words);
+            }
+        }
+        Ok(())
+    }
+
+    fn include(&mut self, node: &Node, open: &dyn Fn(&str) -> Option<String>, depth: usize) -> Result<(), String> {
+        let Some(path) = text_of(node) else {
+            return Err(format!("line {}: include takes a path", node.line));
+        };
+        let may_miss = node.props.iter().any(|p| p == &("optional".into(), Value::Bool(true)));
+        match open(&path) {
+            Some(_) if depth == 0 => Err(format!("{path}: files include each other")),
+            Some(text) => self.add(&text, open, depth - 1).map_err(|e| format!("{path}: {e}")),
+            None if may_miss => Ok(()),
+            None => Err(format!("{path} cannot be read")),
+        }
+    }
+
+    fn bind(&mut self, node: &Node) {
+        match chord(&node.name).and_then(|(held, key)| Ok((held, key, does(node)?))) {
+            Ok((held, key, does)) => {
+                let locked = node
+                    .props
+                    .iter()
+                    .any(|p| p == &("allow-when-locked".into(), Value::Bool(true)));
+                self.binds.push(Bind {
+                    held,
+                    key,
+                    locked,
+                    does,
+                });
+            }
+            Err(why) => self.left.push(format!("line {}: {}: {why}", node.line, node.name)),
+        }
+    }
+
+    fn device(&mut self, node: &Node) {
+        let on = |name: &str| {
+            node.children
+                .iter()
+                .any(|c| c.name == name && c.args != [Value::Bool(false)])
+        };
+        match node.name.as_str() {
+            "keyboard" => node.children.iter().for_each(|c| self.key_setting(c)),
+            "touchpad" => (self.tap, self.natural) = (on("tap"), on("natural-scroll")),
+            _ => {}
+        }
+    }
+
+    #[allow(clippy::cast_possible_truncation)] // the range is checked first
+    fn key_setting(&mut self, node: &Node) {
+        let keyboard = &mut self.keyboard;
+        let number = |low: f64| match node.args.as_slice() {
+            [Value::Num(n)] if (low..=10_000.0).contains(n) => Some(*n as i32),
+            _ => None,
+        };
+        match node.name.as_str() {
+            "repeat-delay" => keyboard.delay = number(1.0).unwrap_or(keyboard.delay),
+            "repeat-rate" => keyboard.rate = number(0.0).unwrap_or(keyboard.rate),
+            "xkb" => {
+                for child in &node.children {
+                    let value = text_of(child);
+                    match child.name.as_str() {
+                        "layout" => keyboard.layout = value.unwrap_or_default(),
+                        "variant" => keyboard.variant = value.unwrap_or_default(),
+                        "options" => keyboard.options = value,
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// What this key does, with these keys held. On a locked screen only
+    /// what the file allows there.
+    #[must_use]
+    pub fn does(&self, held: Held, key: &str, locked: bool) -> Option<&Does> {
+        let found = self
+            .binds
+            .iter()
+            .rfind(|b| b.held == held && b.key.eq_ignore_ascii_case(key))?;
+        (found.locked || !locked).then_some(&found.does)
+    }
+}
+
+/// The fuzz target's body: any bytes, read as a config file that includes
+/// empty ones, give one setup, the same each time.
+///
+/// # Errors
+///
+/// What went wrong, for the fuzzer to report.
+pub fn check(data: &[u8]) -> Result<(), String> {
+    let text = String::from_utf8_lossy(data).into_owned();
+    let read = || Setup::read(&text, &|_| Some(String::new()));
+    (read() == read()).then_some(()).ok_or("read two ways".into())
+}
+
+/// `Mod+Shift+H`: the keys held, and the key.
+fn chord(name: &str) -> Result<(Held, String), &'static str> {
+    let mut held = Held::default();
+    let (before, key) = name.rsplit_once('+').unwrap_or(("", name));
+    for part in before.split('+').filter(|p| !p.is_empty()) {
+        match part.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => held.ctrl = true,
+            "alt" => held.alt = true,
+            "shift" => held.shift = true,
+            "mod" | "super" | "win" => held.logo = true,
+            _ => return Err("takes Mod, Ctrl, Alt, Shift or Super before the key"),
+        }
+    }
+    if key.is_empty() {
+        return Err("names no key");
+    }
+    Ok((held, key.to_ascii_lowercase()))
+}
+
+fn does(node: &Node) -> Result<Does, &'static str> {
+    let [action] = node.children.as_slice() else {
+        return Err("takes one action");
+    };
+    match action.name.as_str() {
+        "spawn" if text_of(action).is_some() => Ok(Does::Start(words(action))),
+        "spawn-sh" if text_of(action).is_some() => Ok(Does::Start(in_shell(action))),
+        "spawn" | "spawn-sh" => Err("names no program"),
+        "close-window" => Ok(Does::Close),
+        "quit" => Ok(Does::Quit),
+        _ => {
+            let words: Vec<String> = config::command(action)?.split(' ').map(str::to_owned).collect();
+            let ours = known(&words);
+            ours.then_some(Does::Command(words)).ok_or("not on Linux yet")
+        }
+    }
+}
+
+/// Whether the layout itself has this command.
+fn known(words: &[String]) -> bool {
+    actions::find(&words[0]).is_some_and(|a| a.run.is_some())
+}
+
+fn text_of(node: &Node) -> Option<String> {
+    match node.args.first() {
+        Some(Value::Str(text)) => Some(text.clone()),
+        _ => None,
+    }
+}
+
+fn words(node: &Node) -> Vec<String> {
+    let texts = node.args.iter().filter_map(|a| match a {
+        Value::Str(text) => Some(text.clone()),
+        _ => None,
+    });
+    texts.collect()
+}
+
+fn in_shell(node: &Node) -> Vec<String> {
+    let line = text_of(node).unwrap_or_default();
+    vec!["sh".into(), "-c".into(), line]
+}
+
+#[cfg(test)]
+#[path = "setup_tests.rs"]
+mod tests;

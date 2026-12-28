@@ -5,7 +5,7 @@
 
 With a second colour, it starts another window of that colour.
 
-It prints its size each time it draws, and stays until it is stopped.
+It prints its size each time it draws, and stays until it is asked to close.
 """
 
 import struct
@@ -36,6 +36,8 @@ def main():
             way.send(shell, 3, *struct.unpack("<I", body))
         if (thing, code) == (top, 0):
             size = struct.unpack_from("<ii", body)
+        if (thing, code) == (top, 1):
+            return  # asked to close
         if (thing, code) == (window, 0):
             way.send(window, 4, *struct.unpack("<I", body))
             paint(way, shm, surface, size, int(sys.argv[1], 16))

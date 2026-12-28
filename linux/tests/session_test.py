@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A session: what starts with it, what keys do, and how it ends.
+
+Run it like `lock_test.py`. It makes a keyboard with `uinput`, so the test
+machine must have no other window manager running.
+"""
+
+import json
+import os
+import pathlib
+import socket
+import subprocess
+import sys
+import time
+import unittest
+
+import trial
+from keyboard import keyboard
+from trial import HERE, Trial
+
+CONFIG = """
+spawn-at-startup "sh" "-c" "env > started"
+spawn-at-startup "/no/such/program"
+environment { BEONUX_WORD "hello"; HOME null; }
+layout { gaps 8; }
+input { keyboard { xkb { layout "us"; }; }; }
+binds {
+    Mod+Return { spawn "sh" "-c" "env > opened"; }
+    Mod+Q { close-window; }
+    Mod+Shift+E { quit; }
+    Mod+H { focus-column-left; }
+    Mod+L { focus-column-right; }
+    Mod+T { spawn "touch" "open-only"; }
+    XF86AudioMute allow-when-locked=true { spawn "sh" "-c" "echo yes > muted"; }
+}
+"""
+
+
+class SessionTests(Trial):
+    """One session for each test, with a config file of its own."""
+
+    config = CONFIG
+
+    def setUp(self):
+        """Start as the service of a session does, with a systemd to tell."""
+        self.here = os.getcwd()
+        self.addCleanup(os.chdir, self.here)
+        super().setUp()
+        keys = keyboard()
+        self.press = keys.__enter__()
+        self.addCleanup(keys.__exit__, None, None, None)
+
+    def call(self):
+        """The program with its own folder, D-Bus stand-in and config."""
+        folder = pathlib.Path(self.folder.name)
+        os.chdir(folder)
+        (folder / "config.kdl").write_text(self.config, encoding="utf-8")
+        tool = folder / "bin/dbus-update-activation-environment"
+        tool.parent.mkdir()
+        tool.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > told\n', encoding="utf-8")
+        tool.chmod(0o755)
+        self.env["PATH"] = f"{tool.parent}:{self.env['PATH']}"
+        self.systemd = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.addCleanup(self.systemd.close)
+        self.systemd.bind("notify")
+        self.systemd.settimeout(5)
+        self.env["NOTIFY_SOCKET"] = str(folder / "notify")
+        return [trial.PROGRAM, "-c", "config.kdl", "--session"]
+
+    def appears(self, name):
+        """The text of a file that a program writes, within two seconds."""
+        path = pathlib.Path(self.folder.name, name)
+        for _ in range(20):
+            if path.exists() and path.stat().st_size:
+                return path.read_text(encoding="utf-8")
+            time.sleep(0.1)
+        return None
+
+    def focused(self):
+        """The window that has the focus."""
+        windows = self.ask("Windows")["Ok"]["Windows"]
+        return next((w["id"] for w in windows if w["is_focused"]), None)
+
+    def becomes(self, wanted):
+        """This window gets the focus, within a second."""
+        for _ in range(20):
+            if self.focused() == wanted:
+                return
+            time.sleep(0.05)
+        self.assertEqual(self.focused(), wanted)
+
+    def test_programs_find_the_session(self):
+        """The one that starts with it, the one a key opens, and D-Bus."""
+        display = f"WAYLAND_DISPLAY={self.env['WAYLAND_DISPLAY']}"
+        self.press("super+return")
+        for name in ("started", "opened", "told"):
+            text = (self.appears(name) or "").splitlines()
+            with self.subTest(name):
+                self.assertIn(display, text)
+                self.assertIn(f"NIRI_SOCKET={self.env['NIRI_SOCKET']}", text)
+                self.assertIn("BEONUX_WORD=hello", text)
+                self.assertFalse([line for line in text if line.startswith("HOME=")])
+        self.assertEqual(self.systemd.recv(100), b"READY=1")
+
+    def test_keys_move_the_focus_and_close(self):
+        """Left, right, and close; a dead end changes nothing."""
+        second = self.start(
+            [sys.executable, str(HERE / "window.py"), "1e6b52", "2f7c63"]
+        )
+        second.stdout.readline()
+        ids = sorted(w["id"] for w in self.ask("Windows")["Ok"]["Windows"])
+        for _ in ids:
+            self.press("super+h")
+        self.becomes(ids[0])
+        self.press("super+l")
+        self.becomes(ids[1])
+        self.press("super+q")
+        for _ in range(20):
+            left = [w["id"] for w in self.ask("Windows")["Ok"]["Windows"]]
+            if ids[1] not in left:
+                break
+            time.sleep(0.05)
+        self.assertNotIn(ids[1], left)
+
+    def test_a_locked_screen_opens_nothing(self):
+        """Only the keys that the config file allows there."""
+        locker = self.start([sys.executable, str(HERE / "locker.py"), "5a2d82"])
+        self.assertEqual(locker.stdout.readline().strip(), "locked")
+        self.press("super+t")
+        self.press("super+shift+e")
+        self.press("mute")
+        self.assertIsNotNone(self.appears("muted"))
+        self.assertFalse(os.path.exists("open-only"))
+        self.assertIsNone(self.manager.poll())
+
+    def test_it_answers_and_ends(self):
+        """A request from the command line, and the end by a key."""
+        asked = subprocess.run(
+            [trial.PROGRAM, "ask", '"Version"'],
+            env=self.env, capture_output=True, text=True, timeout=5, check=True,
+        )  # fmt: skip
+        self.assertIn("Ok", json.loads(asked.stdout))
+        self.press("super+shift+e")
+        self.assertEqual(self.manager.wait(5), 0)
+
+
+class BrokenConfigTests(SessionTests):
+    """A config file with a mistake still lets a person in."""
+
+    config = 'binds { Mod+T { spawn "touch"'
+    test_programs_find_the_session = None
+    test_keys_move_the_focus_and_close = None
+    test_a_locked_screen_opens_nothing = None
+
+    def test_it_answers_and_ends(self):
+        """The window of the test is there, and requests are answered."""
+        self.assertIn("Ok", self.ask("Version"))
+
+
+if __name__ == "__main__":
+    unittest.main()

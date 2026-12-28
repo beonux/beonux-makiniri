@@ -17,3 +17,8 @@ and the licence.
 
 No code from niri (GPL-3.0-or-later), OmniWM or Nehir (GPL-2.0) is in
 this repository. Ideas taken from them are credited in the plan.
+
+The agent that wrote much of `linux/` (Claude Code) had worked in niri's
+source before, in December 2026, to give its windows a button for Beonux.
+What is here was written from how niri behaves and from the Wayland
+protocols, not from that source.

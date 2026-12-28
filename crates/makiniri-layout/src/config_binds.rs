@@ -94,7 +94,11 @@ fn is_key(key: &str) -> bool {
 }
 
 /// niri's action as the command the app runs.
-fn command(action: &Node) -> Result<String, &'static str> {
+///
+/// # Errors
+///
+/// Why it has none.
+pub fn command(action: &Node) -> Result<String, &'static str> {
     let name = action.name.as_str();
     if let Some(plain) = PLAIN.iter().find(|(niri, _)| *niri == name).map(|(_, ours)| *ours) {
         return if action.args.is_empty() {

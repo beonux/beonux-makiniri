@@ -99,7 +99,7 @@ jobs:
       - run: cargo test --locked
       - run: cargo deny check
       - run: cargo build --locked
-      - name: The lock, the rings, the night light and two screens, on virtual ones
+      - name: The lock, keys, the rings, the night light and two screens, on virtual ones
         run: |
           # Older kernels keep it in a package of its own.
           sudo modprobe vkms || {
@@ -107,6 +107,8 @@ jobs:
             sudo modprobe vkms
           }
           sudo python3 tests/lock_test.py target/debug/makiniri
+          sudo modprobe uinput
+          sudo python3 tests/session_test.py target/debug/makiniri
           sudo python3 tests/ring_test.py target/debug/makiniri
           sudo python3 tests/night_test.py target/debug/makiniri
           sudo python3 tests/screens_test.py target/debug/makiniri

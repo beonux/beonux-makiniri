@@ -58,7 +58,7 @@ class Trial(unittest.TestCase):
             SEATD_VTBOUND="0",
             MAKINIRI_CARD=self.card,
         )
-        self.manager = self.start([PROGRAM])
+        self.manager = self.start(self.call())
         for _ in range(2):
             name, _, value = self.manager.stdout.readline().strip().partition("=")
             self.env[name] = value
@@ -67,6 +67,10 @@ class Trial(unittest.TestCase):
         )
         window.stdout.readline()
         self.sees(BLACK, WINDOW, ACCENT)
+
+    def call(self):
+        """How it is started."""
+        return [PROGRAM]
 
     def start(self, command):
         """A program that ends with the test."""

@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Run a session of the window manager as a service of this user, and stay
+# until it ends. The login screen starts this.
+set -eu
+
+if systemctl --user --quiet is-active makiniri.service; then
+    echo "makiniri-session: a session of yours runs already" >&2
+    exit 1
+fi
+
+# What the login told us, for the services of the session.
+for name in PATH LANG XDG_CURRENT_DESKTOP XDG_SESSION_CLASS XDG_SESSION_DESKTOP \
+    XDG_SESSION_ID XDG_SESSION_TYPE XDG_SEAT XDG_VTNR; do
+    if printenv "$name" >/dev/null; then
+        systemctl --user import-environment "$name"
+    fi
+done
+systemctl --user reset-failed
+
+status=0
+systemctl --user --wait start makiniri.service || status=$?
+
+# Nothing that starts later may look for a screen that is gone.
+systemctl --user stop graphical-session.target graphical-session-pre.target
+systemctl --user unset-environment WAYLAND_DISPLAY NIRI_SOCKET XDG_SESSION_ID XDG_SEAT XDG_VTNR \
+    XDG_SESSION_CLASS XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
+exit "$status"

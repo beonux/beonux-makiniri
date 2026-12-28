@@ -26,9 +26,20 @@ All notable changes are recorded here, in the form of
   windows of programs, and gives bars and docks their edges. A window can
   be put away. A locked screen stays locked when
   the program that locked it stops, and a test on a virtual screen shows
-  it. Missing: most key bindings, moving floating windows, real full screen,
+  it. Missing: moving floating windows, real full screen,
   screenshots, blur and shadows, gestures, input methods, and more than
   one graphics card.
+- Keys on Linux come from a config file in niri's format, the one Beonux
+  has already: they start programs, move the focus, close a window and end
+  the session. A locked screen takes only the keys that the file allows
+  there. The file also names programs that start with the session, the
+  keyboard's layout, and tapping and scrolling on a touchpad. A mistake in
+  it never keeps a person out: the desktop then starts with our own file,
+  and says why. Missing: a held key does not repeat its action, and a
+  changed file counts only from the next sign-in.
+- `linux/session/` runs the window manager as a service of the person who
+  signs in, and `makiniri ask` puts a request to the one that runs. No
+  image has them yet, and the service itself is not tested yet.
 - A ring around each window says how the work in it stands: at rest, at
   work, waiting for a person, or failed until the person acknowledges it.
   Each has a form of its own and is seen on any wallpaper, and none moves

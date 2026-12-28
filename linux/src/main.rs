@@ -16,16 +16,33 @@ mod lock;
 mod night;
 mod plain;
 mod rings;
+mod session;
 mod shell;
 mod windows;
 mod wm;
 
+use session::Call;
 use smithay::reexports::calloop::EventLoop;
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let (config, session) = match Call::read(std::env::args().skip(1)) {
+        Call::Run { config, session } => (config, session),
+        Call::Ask(request) => {
+            println!("{}", session::ask(&request)?);
+            return Ok(());
+        }
+        Call::Help => {
+            println!("{}", session::HELP);
+            return Ok(());
+        }
+    };
     let mut events = EventLoop::try_new()?;
-    let mut wm = wm::Wm::new(&events.handle())?;
+    let mut wm = wm::Wm::new(&events.handle(), session::setup(config))?;
+    if session {
+        wm.programs.announce()?;
+    }
+    wm.start_programs();
     while wm.running {
         events.dispatch(wm.look_again(), &mut wm)?;
         wm.settle();

@@ -1,0 +1,175 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::{Does, Held, Keyboard, Setup, check};
+use crate::Desk;
+
+const LOGO: Held = Held {
+    ctrl: false,
+    alt: false,
+    shift: false,
+    logo: true,
+};
+
+fn alone(text: &str) -> Setup {
+    Setup::read(text, &|_| None).unwrap()
+}
+
+fn list(words: &[&str]) -> Vec<String> {
+    words.iter().map(|w| (*w).to_owned()).collect()
+}
+
+#[test]
+fn a_key_starts_a_program_closes_a_window_or_moves_the_focus() {
+    let setup = alone(
+        r#"binds {
+            Mod+Return { spawn "kitty" "--single-instance"; }
+            Super+Shift+E { quit; }
+            Mod+Q { close-window; }
+            Ctrl+Alt+T { spawn-sh "kitty | cat"; }
+            Mod+H { focus-column-left; }
+            Mod+2 { focus-workspace 2; }
+        }"#,
+    );
+    assert_eq!(setup.left, Vec::<String>::new());
+    let start = Does::Start(list(&["kitty", "--single-instance"]));
+    assert_eq!(setup.does(LOGO, "Return", false), Some(&start));
+    assert_eq!(setup.does(LOGO, "q", false), Some(&Does::Close));
+    assert_eq!(setup.does(Held { shift: true, ..LOGO }, "e", false), Some(&Does::Quit));
+    assert_eq!(setup.does(LOGO, "e", false), None);
+    let both = Held {
+        ctrl: true,
+        alt: true,
+        ..Held::default()
+    };
+    let line = Does::Start(list(&["sh", "-c", "kitty | cat"]));
+    assert_eq!(setup.does(both, "t", false), Some(&line));
+    let left = Does::Command(list(&["focus-left"]));
+    assert_eq!(setup.does(LOGO, "h", false), Some(&left));
+    let second = Does::Command(list(&["workspace", "2"]));
+    assert_eq!(setup.does(LOGO, "2", false), Some(&second));
+}
+
+#[test]
+fn a_locked_screen_takes_only_the_keys_allowed_there() {
+    let setup = alone(
+        r#"binds {
+            XF86AudioMute allow-when-locked=true { spawn "mute"; }
+            Mod+T allow-when-locked=false { spawn "kitty"; }
+        }"#,
+    );
+    let none = Held::default();
+    let mute = Does::Start(list(&["mute"]));
+    assert_eq!(setup.does(none, "XF86AudioMute", true), Some(&mute));
+    assert_eq!(setup.does(LOGO, "t", true), None);
+    assert!(setup.does(LOGO, "t", false).is_some());
+}
+
+#[test]
+fn a_later_file_has_the_last_word() {
+    let files = |path: &str| match path {
+        "own.kdl" => Some(r#"binds { Mod+T { spawn "two"; }; }"#.to_owned()),
+        "round.kdl" => Some(r#"include "round.kdl""#.to_owned()),
+        "bad.kdl" => Some("binds {".to_owned()),
+        _ => None,
+    };
+    let first = r#"binds { Mod+T { spawn "one"; }; }"#;
+    let read = |rest: &str| Setup::read(&format!("{first}\n{rest}"), &files);
+    let setup = read("include optional=true \"none.kdl\"\ninclude \"own.kdl\"").unwrap();
+    let two = Does::Start(list(&["two"]));
+    assert_eq!(setup.does(LOGO, "t", false), Some(&two));
+    assert_eq!(read("include \"none.kdl\"").unwrap_err(), "none.kdl cannot be read");
+    assert_eq!(read("include 1").unwrap_err(), "line 2: include takes a path");
+    assert!(read("include \"bad.kdl\"").unwrap_err().starts_with("bad.kdl: line 1"));
+    let round = read("include \"round.kdl\"").unwrap_err();
+    assert!(round.ends_with("files include each other"), "{round}");
+}
+
+#[test]
+fn what_cannot_be_done_is_named() {
+    let setup = alone(
+        r"binds {
+            Hyper+A { quit; }
+            Mod+ { quit; }
+            Mod+A { quit; close-window; }
+            Mod+B { spawn; }
+            Mod+C { fly; }
+            Mod+D { show-hotkey-overlay; }
+        }",
+    );
+    assert_eq!(
+        setup.left,
+        [
+            "line 2: Hyper+A: takes Mod, Ctrl, Alt, Shift or Super before the key",
+            "line 3: Mod+: names no key",
+            "line 4: Mod+A: takes one action",
+            "line 5: Mod+B: names no program",
+            "line 6: Mod+C: a niri action Makiniri does not have",
+            "line 7: Mod+D: not on Linux yet",
+        ]
+    );
+}
+
+#[test]
+fn the_session_the_layout_and_the_devices_are_read() {
+    let setup = alone(
+        r#"
+        spawn-at-startup "bar" "-c" 3
+        spawn-sh-at-startup "a; b"
+        environment { TERMINAL "kitty"; DISPLAY null; }
+        layout {
+            gaps 8
+            preset-column-widths { proportion 0.38197; proportion 0.61803; }
+            default-column-width { proportion 0.61803; }
+        }
+        input {
+            keyboard {
+                xkb { layout "gb,fr"; variant ",bepo"; options "caps:escape"; model "x"; }
+                repeat-delay 250
+                repeat-rate 40
+                track-layout "window"
+            }
+            touchpad { tap; natural-scroll false; }
+            mouse { natural-scroll; }
+        }
+        cursor { }"#,
+    );
+    assert_eq!(setup.start, [list(&["bar", "-c"]), list(&["sh", "-c", "a; b"])]);
+    let env = [("TERMINAL".into(), Some("kitty".into())), ("DISPLAY".into(), None)];
+    assert_eq!(setup.env, env);
+    assert_eq!(setup.gap, Some(8.0));
+    assert_eq!((setup.tap, setup.natural), (true, false));
+    let keyboard = Keyboard {
+        layout: "gb,fr".into(),
+        variant: ",bepo".into(),
+        options: Some("caps:escape".into()),
+        delay: 250,
+        rate: 40,
+    };
+    assert_eq!(setup.keyboard, keyboard);
+    let mut desk = Desk::new(8.0);
+    for line in &setup.layout {
+        let words: Vec<&str> = line.iter().map(String::as_str).collect();
+        desk.command(&words).unwrap();
+    }
+    assert_eq!(setup.layout.len(), 1);
+}
+
+#[test]
+fn an_odd_number_leaves_the_keyboard_as_it_was() {
+    let odd = "input { keyboard { repeat-delay 0; repeat-rate \"fast\"; }; }";
+    assert_eq!(alone(odd).keyboard, Keyboard::default());
+    assert!(Setup::read("binds {", &|_| None).is_err());
+}
+
+#[test]
+fn every_seed_reads_one_way() {
+    let seeds = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fuzz/seeds/config_kdl");
+    let mut count = 0;
+    for seed in std::fs::read_dir(seeds).unwrap() {
+        let bytes = std::fs::read(seed.unwrap().path()).unwrap();
+        assert_eq!(check(&bytes), Ok(()));
+        count += 1;
+    }
+    assert!(count >= 3);
+}

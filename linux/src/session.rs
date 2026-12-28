@@ -1,0 +1,216 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The session around the window manager: how it was called, the config
+//! file, and the programs it starts.
+//!
+//! **Data.** [`Call`] is the command line. [`Programs`] holds what every
+//! program is told and the ones that still run, so that none that ended
+//! stays behind.
+
+use makiniri_desk::setup::Setup;
+use std::{
+    error::Error,
+    io::{BufRead as _, BufReader, Write as _},
+    os::unix::{
+        net::{UnixDatagram, UnixStream},
+        process::CommandExt as _,
+    },
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    time::Duration,
+};
+
+/// How to call it, for `--help`.
+pub const HELP: &str = "usage: makiniri [-c FILE] [--session]
+       makiniri ask REQUEST
+
+  -c FILE      read this config file and no other
+  --session    tell systemd and D-Bus, as the service of a session does
+  ask REQUEST  put a request in JSON to the one that runs, such as '\"Windows\"'";
+
+/// Where the config file is, under a folder of the person, and ours.
+const OWN: &str = "niri/config.kdl";
+const OURS: &str = "/usr/share/beonux/niri/config.kdl";
+/// What the session's other programs need to know of a login.
+const LOGIN: [&str; 4] = ["XDG_SESSION_ID", "XDG_SEAT", "XDG_VTNR", "XDG_SESSION_CLASS"];
+
+/// What the command line asks.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Call {
+    /// Run, with this config file, as the service of a session or not.
+    Run { config: Option<PathBuf>, session: bool },
+    /// Put a request to the one that runs.
+    Ask(String),
+    /// Say how it is called.
+    Help,
+}
+
+impl Call {
+    /// Read the words after the program's name.
+    pub fn read(mut words: impl Iterator<Item = String>) -> Self {
+        let (mut config, mut session) = (None, false);
+        while let Some(word) = words.next() {
+            match (word.as_str(), config.is_none()) {
+                ("--session", _) => session = true,
+                ("-c" | "--config", true) => match words.next() {
+                    Some(path) => config = Some(path.into()),
+                    None => return Self::Help,
+                },
+                ("ask", true) if !session => return words.next().map_or(Self::Help, Self::Ask),
+                _ => return Self::Help,
+            }
+        }
+        Self::Run { config, session }
+    }
+}
+
+/// Read the config file asked for, or else the person's, or else ours. One
+/// that cannot be read gives the plain setup, and says why: a person can
+/// always sign in.
+pub fn setup(asked: Option<PathBuf>) -> Setup {
+    let own = || {
+        let folder = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+        let folder = folder.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")));
+        folder.map(|f| f.join(OWN)).filter(|p| p.exists())
+    };
+    let first = asked.or_else(own);
+    let ours = PathBuf::from(OURS);
+    for path in first.iter().chain([&ours]) {
+        match read(path) {
+            Ok(setup) => {
+                for line in &setup.left {
+                    eprintln!("makiniri: {}: {line}", path.display());
+                }
+                return setup;
+            }
+            Err(why) => eprintln!("makiniri: {}: {why}", path.display()),
+        }
+    }
+    Setup::default()
+}
+
+fn read(path: &Path) -> Result<Setup, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let folder = path.parent().unwrap_or(Path::new("/"));
+    Setup::read(&text, &|other| std::fs::read_to_string(folder.join(other)).ok())
+}
+
+/// Put a request to the window manager that runs, and give its answer.
+pub fn ask(request: &str) -> Result<String, Box<dyn Error>> {
+    let path = std::env::var_os("NIRI_SOCKET").ok_or("no window manager runs here: NIRI_SOCKET is not set")?;
+    let mut stream = UnixStream::connect(path)?;
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    writeln!(stream, "{}", request.trim())?;
+    let mut answer = String::new();
+    BufReader::new(stream).read_line(&mut answer)?;
+    Ok(answer.trim_end().to_owned())
+}
+
+/// The programs we started, and what each is told.
+#[derive(Debug, Default)]
+pub struct Programs {
+    told: Vec<(String, Option<String>)>,
+    running: Vec<Child>,
+}
+
+impl Programs {
+    /// Every program from now on gets this name; no value takes it away.
+    pub fn tell(&mut self, name: &str, value: Option<&str>) {
+        self.told.push((name.to_owned(), value.map(str::to_owned)));
+    }
+
+    fn command(&self, words: &[String]) -> Option<Command> {
+        let (name, rest) = words.split_first()?;
+        let mut command = Command::new(name);
+        command.args(rest).stdin(Stdio::null());
+        for (name, value) in &self.told {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
+        Some(command)
+    }
+
+    /// Start a program. It has a group of its own, so that a signal to us
+    /// does not end it.
+    pub fn start(&mut self, words: &[String]) {
+        let Some(mut command) = self.command(words) else { return };
+        match command.process_group(0).spawn() {
+            Ok(child) => self.running.push(child),
+            Err(why) => eprintln!("makiniri: {} does not start: {why}", words[0]),
+        }
+    }
+
+    /// Let go of those that ended.
+    pub fn sweep(&mut self) {
+        self.running.retain_mut(|child| matches!(child.try_wait(), Ok(None)));
+    }
+
+    /// Tell D-Bus and systemd what our programs are told, so that those
+    /// they start find the screen, and then that the session is ready.
+    pub fn announce(&self) -> Result<(), Box<dyn Error>> {
+        let mut words = vec!["dbus-update-activation-environment".to_owned(), "--systemd".to_owned()];
+        words.extend(
+            LOGIN
+                .iter()
+                .filter(|n| std::env::var_os(n).is_some())
+                .map(|n| (*n).to_owned()),
+        );
+        let named = self
+            .told
+            .iter()
+            .filter_map(|(n, v)| Some(format!("{n}={}", v.as_ref()?)));
+        words.extend(named);
+        if let Some(mut command) = self.command(&words)
+            && !command.status()?.success()
+        {
+            eprintln!("makiniri: D-Bus was not told of the session");
+        }
+        if let Some(path) = std::env::var_os("NOTIFY_SOCKET") {
+            UnixDatagram::unbound()?.send_to(b"READY=1", path)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Call, Programs};
+
+    fn call(line: &str) -> Call {
+        Call::read(line.split_whitespace().map(str::to_owned))
+    }
+
+    fn run(config: Option<&str>, session: bool) -> Call {
+        let config = config.map(Into::into);
+        Call::Run { config, session }
+    }
+
+    #[test]
+    fn the_command_line_is_read() {
+        assert_eq!(call(""), run(None, false));
+        assert_eq!(call("--session"), run(None, true));
+        assert_eq!(call("-c a.kdl --session"), run(Some("a.kdl"), true));
+        assert_eq!(call("ask \"Windows\""), Call::Ask("\"Windows\"".into()));
+        for wrong in ["-c", "ask", "--fast", "-c a -c b", "--session ask x"] {
+            assert_eq!(call(wrong), Call::Help, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_program_gets_what_it_is_told_and_is_let_go() {
+        let mut programs = Programs::default();
+        programs.tell("BEONUX_A", Some("one"));
+        programs.tell("HOME", None);
+        let line = "test \"$BEONUX_A\" = one && test -z \"$HOME\"";
+        programs.start(&["sh".into(), "-c".into(), line.into()]);
+        programs.start(&["/no/such/program".into()]);
+        programs.start(&[]);
+        assert_eq!(programs.running.len(), 1);
+        assert!(programs.running[0].wait().is_ok_and(|s| s.success()));
+        programs.sweep();
+        assert!(programs.running.is_empty());
+    }
+}
