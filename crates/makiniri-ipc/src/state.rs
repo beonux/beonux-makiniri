@@ -118,6 +118,12 @@ pub fn loaded(failed: bool) -> String {
     map([("ConfigLoaded", map([("failed", failed.into())]))]).to_string()
 }
 
+/// The event that says that a picture is in its file.
+#[must_use]
+pub fn shot(path: &str) -> String {
+    map([("ScreenshotCaptured", map([("path", path.into())]))]).to_string()
+}
+
 /// The answer to a request that cannot be met.
 #[must_use]
 pub fn failed(why: &str) -> String {

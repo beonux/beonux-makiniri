@@ -18,6 +18,8 @@ pub enum Effect {
     Screens(bool),
     /// Change a screen, by its name.
     ShapeScreen(String, Shape),
+    /// Write a picture of a window to a new file, with the pointer or not.
+    Shoot(u32, String, bool),
     /// Ask these windows to close. Each may ask the person first.
     Close(Vec<u32>),
     /// Tell the program of this window what a person chose.
@@ -44,7 +46,12 @@ impl Desk {
             Action::Reload => return Ok(Some(Effect::Reload)),
             Action::ShapeScreen(name, shape) => return Ok(Some(Effect::ShapeScreen(name.clone(), *shape))),
             Action::Screens(on) => return Ok(Some(Effect::Screens(*on))),
-            Action::CloseWindow(id) => return self.to_close(*id).map(Some),
+            Action::CloseWindow(id) => return self.meant(*id).map(|id| Some(Effect::Close(vec![id]))),
+            Action::ShootWindow { id, path, pointer } => {
+                return self
+                    .meant(*id)
+                    .map(|id| Some(Effect::Shoot(id, path.clone(), *pointer)));
+            }
             Action::FocusWindow(id) => {
                 let id = self.window(*id)?;
                 self.focus(id);
@@ -96,12 +103,12 @@ impl Desk {
         known.ok_or_else(|| "no such window".into())
     }
 
-    fn to_close(&self, id: Option<u64>) -> Result<Effect, String> {
-        let id = match id {
-            Some(id) => self.window(id)?,
-            None => self.focused().ok_or("no window has the focus")?,
-        };
-        Ok(Effect::Close(vec![id]))
+    /// This window, or the one with the focus.
+    fn meant(&self, id: Option<u64>) -> Result<u32, String> {
+        match id {
+            Some(id) => self.window(id),
+            None => self.focused().ok_or_else(|| "no window has the focus".into()),
+        }
     }
 
     /// The number of the workspace meant, or of the one in use. A place

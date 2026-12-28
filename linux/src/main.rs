@@ -10,11 +10,13 @@
 
 mod bars;
 mod card;
+mod copy;
 mod draw;
 mod input;
 mod lock;
 mod night;
 mod plain;
+mod png;
 mod rings;
 mod round;
 mod session;

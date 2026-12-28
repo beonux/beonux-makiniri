@@ -49,6 +49,23 @@ pub fn cross([x, y, w, h]: [i32; 4], radius: i32) -> [[i32; 4]; 3] {
     ]
 }
 
+/// The pixels of a part of a screen, given in the units windows are placed
+/// in: left, top, width and height. None is all of it; what is beyond the
+/// screen is left out.
+#[allow(clippy::cast_possible_truncation)] // a screen's pixels fit an i32
+pub fn part(screen: [i32; 2], scale: f64, wish: Option<[i32; 4]>) -> Option<[i32; 4]> {
+    let [across, down] = screen;
+    let [x, y, w, h] = wish.map_or([0.0, 0.0, f64::from(across), f64::from(down)], |p| {
+        p.map(|n| f64::from(n) * scale)
+    });
+    let ends = |from: f64, long: f64, most: i32| {
+        let on = |n: f64| (n.round() as i32).clamp(0, most);
+        (on(from), on(from + long))
+    };
+    let ((left, right), (top, low)) = (ends(x, w, across), ends(y, h, down));
+    (right > left && low > top).then_some([left, top, right - left, low - top])
+}
+
 /// The parent in a line of `/proc/<pid>/stat`: number, name, state, parent.
 /// The name is in brackets and may hold any character, brackets too.
 pub fn parent(stat: &str) -> Option<i32> {
@@ -182,6 +199,18 @@ mod tests {
             assert_eq!(has(x, y), !corner, "{x} {y}");
         }
         assert_eq!(cross([0, 0, 10, 10], 99)[1], [0, 5, 10, 0], "no more than there is");
+    }
+
+    #[test]
+    fn a_picture_shows_no_more_than_the_screen() {
+        let of = |scale, wish| part([1920, 1080], scale, wish);
+        assert_eq!(of(1.5, None), Some([0, 0, 1920, 1080]));
+        assert_eq!(of(1.5, Some([10, 20, 100, 50])), Some([15, 30, 150, 75]));
+        assert_eq!(of(1.0, Some([-50, 1000, 100, 500])), Some([0, 1000, 50, 80]));
+        assert_eq!(of(1.0, Some([1920, 0, 10, 10])), None);
+        assert_eq!(of(1.0, Some([0, 0, 0, 10])), None);
+        let all = Some([i32::MIN, i32::MIN, i32::MAX, i32::MAX]);
+        assert_eq!(of(2.0, all), None);
     }
 
     #[test]

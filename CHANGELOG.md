@@ -48,6 +48,9 @@ All notable changes are recorded here, in the form of
   once; going back fills the screen again.
 - Windows have round corners, as the config file asks, and their rings go
   round them. A window can cast a shadow, which falls behind every window.
+- Programs outside a sandbox can take pictures of a screen or of a part of
+  it, now or when it changes next. A message writes a picture of one window
+  to a new file. A picture of a locked screen shows the lock.
 - A ring around each window says how the work in it stands: at rest, at
   work, waiting for a person, or failed until the person acknowledges it.
   Each has a form of its own and is seen on any wallpaper, and none moves

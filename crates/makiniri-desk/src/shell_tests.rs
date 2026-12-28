@@ -29,6 +29,9 @@ fn some_things_only_the_host_can_do() {
     assert_eq!(asks(r#"{"Action":{"FullscreenWindow":{"id":1}}}"#), Ok(None));
     assert!(asks(r#"{"Action":{"FullscreenWindow":{"id":99}}}"#).is_err());
     assert_eq!(asks(r#"{"Action":{"FullscreenWindow":{"id":null}}}"#), Ok(None));
+    let shoot = asks(r#"{"Action":{"ScreenshotWindow":{"id":1,"path":"/a","show_pointer":true}}}"#);
+    assert_eq!(shoot, Ok(Some(Effect::Shoot(1, "/a".into(), true))));
+    assert!(asks(r#"{"Action":{"ScreenshotWindow":{"id":99,"path":"/a"}}}"#).is_err());
     let shape = asks(r#"{"Output":{"output":"DP-1","action":{"Mode":{"mode":"Automatic"}}}}"#);
     let auto = Effect::ShapeScreen("DP-1".into(), makiniri_ipc::Shape::Mode(None));
     assert_eq!(shape, Ok(Some(auto)));

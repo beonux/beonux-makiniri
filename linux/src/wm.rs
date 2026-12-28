@@ -5,6 +5,7 @@
 
 use crate::{
     card::Card,
+    copy::Shot,
     lock::Locked,
     rings::Rings,
     session::{self, Programs},
@@ -110,6 +111,8 @@ pub struct Wm {
     pub programs: Programs,
     /// Keys that did something for us and are still down.
     pub ours: Vec<Keycode>,
+    /// Pictures that programs wait for.
+    pub shots: Vec<Shot>,
     /// Whether something changed since the last picture.
     pub dirty: bool,
 }
@@ -170,6 +173,7 @@ impl Wm {
             locked: Locked::default(),
             shell,
             rings: Rings::default(),
+            shots: Vec::new(),
             setup,
             config,
             programs,
@@ -247,6 +251,7 @@ impl Wm {
         CursorShapeManagerState::new::<Self>(d);
         SinglePixelBufferState::new::<Self>(d);
         crate::night::offer(d);
+        crate::copy::offer(d);
         SecurityContextState::new::<Self, _>(d, trusted);
         let primary = PrimarySelectionState::new::<Self>(d);
         Protocols {

@@ -5,7 +5,7 @@
 
 use crate::wm::Wm;
 use makiniri_desk::Effect;
-use makiniri_ipc::{Inbox, Outbox, Request, State, chosen, failed, handled, shaped};
+use makiniri_ipc::{Inbox, Outbox, Request, State, chosen, failed, handled, shaped, shot};
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic};
 use std::{
     collections::BTreeMap,
@@ -202,6 +202,10 @@ impl Wm {
         match effect {
             Effect::Quit => self.running = false,
             Effect::Reload => self.reload(),
+            Effect::Shoot(id, path, pointer) => match self.shoot(*id, path, *pointer) {
+                Ok(()) => self.tell_all(&shot(path)),
+                Err(why) => eprintln!("makiniri: no picture of window {id}: {why}"),
+            },
             Effect::ShapeScreen(name, shape) => {
                 self.setup.screens.push((name.clone(), *shape));
                 self.shape_screens();

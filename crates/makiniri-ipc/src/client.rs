@@ -163,6 +163,7 @@ mod tests {
     #[test]
     fn an_answer_is_printed_without_its_wrapping() {
         assert_eq!(answer(r#"{"Ok":{"Windows":[]}}"#).unwrap(), "[]");
+        assert_eq!(crate::shot("/a"), r#"{"ScreenshotCaptured":{"path":"/a"}}"#);
         assert_eq!(answer(&shaped(true)).unwrap(), "\"Applied\"");
         assert_eq!(answer(&shaped(false)).unwrap(), "\"OutputWasMissing\"");
         assert_eq!(answer(r#"{"Ok":"Handled"}"#).unwrap(), "");

@@ -79,6 +79,15 @@ pub enum Action {
     ShapeScreen(String, Shape),
     /// Let a window, or the one in use, fill its screen, or no longer.
     Full(Option<u64>),
+    /// Write a picture of a window, or of the one in use, to a new file.
+    ShootWindow {
+        /// The window.
+        id: Option<u64>,
+        /// The file, from the root of the disk.
+        path: String,
+        /// With the pointer, when it is over the window.
+        pointer: bool,
+    },
     /// Name a workspace, or the one shown; no name takes it away.
     NameWorkspace {
         /// The name.
@@ -206,6 +215,11 @@ impl Action {
             "CloseWindow" => matches!(words.get("id"), None | Some(Value::Null))
                 .then_some(Self::CloseWindow(None))
                 .or(id.map(|id| Self::CloseWindow(Some(id)))),
+            "ScreenshotWindow" => Some(Self::ShootWindow {
+                id,
+                path: named("path").filter(|p| p.starts_with('/'))?,
+                pointer: words.get("show_pointer").and_then(Value::truth).unwrap_or(false),
+            }),
             "FullscreenWindow" => matches!(words.get("id"), None | Some(Value::Null))
                 .then_some(Self::Full(None))
                 .or(id.map(|id| Self::Full(Some(id)))),

@@ -70,6 +70,9 @@ impl Wm {
         self.turn_rings();
         let Some(mut card) = self.card.take() else { return };
         for head in &mut card.heads {
+            if card.active {
+                self.take_shots(&mut card.renderer, &card.shaders, head, self.dirty);
+            }
             head.stale |= self.dirty;
             if head.stale && head.now == Now::Ready && card.active {
                 head.stale = false;
@@ -82,7 +85,7 @@ impl Wm {
 
     fn draw_head(&self, renderer: &mut GlesRenderer, shaders: &Shaders, head: &mut Head) {
         let hidden = self.locked.state.hides();
-        let pieces = self.pieces(renderer, shaders, head, hidden);
+        let pieces = self.pieces(renderer, shaders, head, (hidden, true));
         let drawn = head
             .drm
             .render_frame(renderer, &pieces, [0.0, 0.0, 0.0, 1.0], FrameFlags::DEFAULT);
@@ -128,11 +131,22 @@ impl Wm {
     }
 
     /// Everything on this screen, the front first. `hidden` is a locked
-    /// desktop: then it is the lock's surface and nothing else.
-    fn pieces(&self, renderer: &mut GlesRenderer, shaders: &Shaders, head: &Head, hidden: bool) -> Vec<Piece> {
+    /// desktop: then it is the lock's surface and nothing else. A picture
+    /// may be without the `pointer`.
+    pub fn pieces(
+        &self,
+        renderer: &mut GlesRenderer,
+        shaders: &Shaders,
+        head: &Head,
+        (hidden, pointer): (bool, bool),
+    ) -> Vec<Piece> {
         let output = &head.output;
         let scale = Scale::from(output.current_scale().fractional_scale());
-        let mut pieces = self.pointer_pieces(renderer, head, scale);
+        let mut pieces = if pointer {
+            self.pointer_pieces(renderer, head, output.current_location(), scale)
+        } else {
+            Vec::new()
+        };
         if hidden {
             if let Some(lock) = self.lock_surface(output) {
                 pieces.extend(tree(
@@ -165,8 +179,15 @@ impl Wm {
         pieces
     }
 
-    fn pointer_pieces(&self, renderer: &mut GlesRenderer, head: &Head, scale: Scale<f64>) -> Vec<Piece> {
-        let at = Point::<f64, Logical>::from(self.pointer()) - head.output.current_location().to_f64();
+    /// The pointer, as seen from `corner`.
+    pub fn pointer_pieces(
+        &self,
+        renderer: &mut GlesRenderer,
+        head: &Head,
+        corner: Point<i32, Logical>,
+        scale: Scale<f64>,
+    ) -> Vec<Piece> {
+        let at = Point::<f64, Logical>::from(self.pointer()) - corner.to_f64();
         match &self.cursor {
             CursorImageStatus::Hidden => vec![],
             CursorImageStatus::Surface(surface) if surface.alive() => {
@@ -234,7 +255,7 @@ fn tree(
 }
 
 /// A window and its menus, the front first. The menus keep their corners.
-fn window_pieces(
+pub fn window_pieces(
     renderer: &mut GlesRenderer,
     shaders: &Shaders,
     window: &Window,
