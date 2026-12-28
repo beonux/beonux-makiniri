@@ -30,6 +30,8 @@ All notable changes are recorded here, in the form of
 - On Linux, a touch screen does what a touchpad does: three fingers go along
   the strip and to the workspaces, four show all windows. One finger moves and
   sizes a window by the bar and the edges that its program draws.
+- On Linux, screens never stand apart, so that the mouse can always cross, and
+  a click reaches the window below it whichever screen was connected first.
 - On Linux, the shell can draw a keyboard on the screen: the window manager
   tells what each key says in the layout in use, and types for it while a
   finger is on it. It also says which screen is used with a finger.

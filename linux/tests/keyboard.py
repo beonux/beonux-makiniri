@@ -122,12 +122,16 @@ def mouse():
     """Give the function that pushes it, right and down."""
     with plugged(b"Beonux test mouse", (0x110, 0x111), (0, 1)) as send:
 
-        def push(right, down):
-            """One push."""
+        def push(right, down, press=False):
+            """One push, and a click after it."""
             send(EV_REL, 0, right)
             send(EV_REL, 1, down)
             send(EV_SYN, 0, 0)
             time.sleep(0.01)
+            for value in (1, 0) if press else ():
+                send(EV_KEY, 0x110, value)
+                send(EV_SYN, 0, 0)
+                time.sleep(0.05)
 
         yield push
 

@@ -30,6 +30,19 @@ impl Wm {
             .collect()
     }
 
+    /// The output of a screen of the desk. The desk has its screens from the
+    /// left to the right, and the card in the order they were connected.
+    pub fn output_of(&self, screen: usize) -> Option<Output> {
+        let screen = self.desk.screens().get(screen)?;
+        self.outputs().into_iter().find(|o| o.name() == screen.name)
+    }
+
+    /// The output at this place of the desktop.
+    #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
+    pub fn output_at(&self, (x, y): (f64, f64)) -> Option<Output> {
+        self.output_of(self.desk.screen_at(x as i32, y as i32))
+    }
+
     /// The windows of this screen, and where each is.
     pub fn windows_on(&self, output: &Output) -> Vec<(u32, [i32; 4])> {
         let name = output.name();
@@ -132,13 +145,10 @@ impl WlrLayerShellHandler for Wm {
     }
 
     fn new_layer_surface(&mut self, surface: WlrLayerSurface, output: Option<WlOutput>, _: Layer, namespace: String) {
-        let (x, y) = self.pointer();
-        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-        let here = self.desk.screen_at(x as i32, y as i32);
         let output = output
             .as_ref()
             .and_then(Output::from_resource)
-            .or_else(|| self.outputs().get(here).cloned());
+            .or_else(|| self.output_at(self.pointer()));
         let Some(output) = output else {
             surface.send_close();
             return;

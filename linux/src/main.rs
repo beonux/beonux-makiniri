@@ -25,6 +25,7 @@ mod lock;
 mod night;
 mod parts;
 mod pill;
+mod places;
 mod plain;
 mod png;
 mod pointers;

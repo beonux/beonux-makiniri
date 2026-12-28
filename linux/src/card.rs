@@ -5,7 +5,7 @@
 
 use crate::{
     night::{self, Light},
-    plain,
+    places,
     round::Shaders,
     wm::Wm,
 };
@@ -185,7 +185,7 @@ impl Wm {
         let outputs: Vec<_> = card.heads.iter().map(|h| h.output.clone()).collect();
         let sizes: Vec<_> = outputs.iter().map(|o| (size(o).w, size(o).h)).collect();
         let wishes: Vec<_> = outputs.iter().map(|o| self.wished_place(o)).collect();
-        for (output, at) in outputs.iter().zip(plain::corners(&sizes, &wishes)) {
+        for (output, at) in outputs.iter().zip(places::corners(&sizes, &wishes)) {
             output.change_current_state(None, None, None, Some(at.into()));
         }
         self.card = Some(card);

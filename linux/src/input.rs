@@ -359,9 +359,7 @@ impl Wm {
     /// The surface at a point, front to back. While the screen is locked,
     /// only the lock's.
     pub fn under(&self, at: Point<f64, Logical>) -> Option<Under> {
-        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-        let screen = self.desk.screen_at(at.x as i32, at.y as i32);
-        let output = self.outputs().get(screen)?.clone();
+        let output = self.output_at(at.into())?;
         let corner = output.current_location();
         if self.locked.state.hides() {
             let surface = self.lock_surface(&output)?.wl_surface();

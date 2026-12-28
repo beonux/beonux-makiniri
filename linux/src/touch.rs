@@ -39,8 +39,8 @@ impl Wm {
     /// screen, and it does not turn when the picture does.
     fn place<B: InputBackend>(&self, event: &impl AbsolutePositionEvent<B>) -> Option<Point<f64, Logical>> {
         let names: Vec<_> = self.desk.screens().iter().map(|s| s.name.as_str()).collect();
-        let screen = &self.desk.screens()[plain::with_glass(&names)?];
-        let output = self.outputs().into_iter().find(|o| o.name() == screen.name)?;
+        let at = plain::with_glass(&names)?;
+        let (screen, output) = (&self.desk.screens()[at], self.output_of(at)?);
         let ([x, y, w, h], turn) = (screen.area, output.current_transform());
         let glass = turn.invert().transform_size((w, h).into());
         let at = turn.transform_point_in(event.position_transformed(glass), &glass.to_f64());

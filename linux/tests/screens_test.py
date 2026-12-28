@@ -17,7 +17,7 @@ import unittest
 
 import screen
 import trial
-from keyboard import keyboard
+from keyboard import keyboard, mouse, pointer
 from trial import BLACK, HERE, WINDOW, Trial, colours
 
 CARD = pathlib.Path("/sys/kernel/config/vkms/makiniri")
@@ -160,6 +160,73 @@ class ScreensTests(Screens):
                 self.ask({"Output": {"output": name, "action": place}})
             where = self.ask("Outputs")["Ok"]["Outputs"][second]["logical"]
             self.assertEqual((where["x"], where["y"]), seen)
+
+    def put(self, name, x, y=0):
+        """Wish this place for a screen."""
+        place = {"Position": {"position": {"Specific": {"x": x, "y": y}}}}
+        self.ask({"Output": {"output": name, "action": place}})
+
+    def test_a_click_reaches_what_is_below_it_when_the_second_screen_is_on_the_left(self):
+        """The order in which the screens were connected does not matter."""
+        (_, first), (_, second) = self.places()
+        for name in (first, second):
+            self.act("FocusMonitor", output=name)
+            window = self.start([sys.executable, str(HERE / "window.py"), "1e6b52"])
+            window.stdout.readline()
+
+        def in_use():
+            """The screen of the window that has the keyboard."""
+            return self.homes()[self.ask("FocusedWindow")["Ok"]["FocusedWindow"]["id"]]
+
+        with pointer() as click:
+            time.sleep(0.5)
+            # This pointer goes over the screen on the left only.
+            for name, other in ((first, second), (second, first)) * 2:
+                self.put(name, 0)
+                self.put(other, 9000)
+                self.assertEqual([name for _, name in self.places()], [name, other])
+                self.act("FocusMonitor", output=other)
+                self.assertEqual(in_use(), other)
+                click(0.3, 0.5)
+                self.waits(lambda name=name: in_use() == name)
+
+    def test_the_mouse_goes_to_the_next_screen_after_one_became_smaller(self):
+        """Screens that stood side by side still do, with another scale and after one was off."""
+        (_, left), (width, right) = self.places()
+        self.put(left, 0)
+        self.put(right, width)
+
+        def side_by_side():
+            outputs = self.ask("Outputs")["Ok"]["Outputs"]
+            here, there = outputs[left]["logical"], outputs[right]["logical"]
+            return here["x"] + here["width"] == there["x"]
+
+        for name in (left, right):
+            self.act("FocusMonitor", output=name)
+            window = self.start([sys.executable, str(HERE / "window.py"), "1e6b52"])
+            window.stdout.readline()
+
+        def crosses():
+            """All the way to the left, then to the right: a click there is on the right screen."""
+            self.act("FocusMonitor", output=left)
+            push(-9000, -9000)
+            push(0, 100)
+            for _ in range(200):
+                push(20, 0, press=True)
+                if self.homes()[self.ask("FocusedWindow")["Ok"]["FocusedWindow"]["id"]] == right:
+                    return True
+            return False
+
+        with mouse() as push:
+            time.sleep(0.5)
+            for scale in (2.0, 1.0):
+                self.ask({"Output": {"output": left, "action": {"Scale": {"scale": {"Specific": scale}}}}})
+                self.assertTrue(side_by_side(), scale)
+                self.assertTrue(crosses(), scale)
+            for action in ("Off", "On"):
+                self.ask({"Output": {"output": left, "action": action}})
+                time.sleep(0.5)
+            self.assertTrue(side_by_side())
 
     def test_a_screen_is_switched_off_and_on(self):
         """The shell still hears of it, and one of them always stays on."""

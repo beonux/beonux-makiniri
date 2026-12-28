@@ -131,8 +131,7 @@ impl Wm {
         at: Option<usize>,
         say: impl Fn(&smithay::reexports::wayland_server::protocol::wl_output::WlOutput),
     ) {
-        let outputs = self.outputs();
-        let output = at.and_then(|at| outputs.get(at));
+        let output = at.and_then(|at| self.output_of(at));
         if let Some((output, client)) = output.zip(handle.client()) {
             output.client_outputs(&client).for_each(|o| say(&o));
         }

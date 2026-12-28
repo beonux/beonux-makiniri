@@ -63,6 +63,10 @@ fn the_status_and_the_pill_of_a_window_are_understood() {
     );
     let still = r#"{"ReduceMotion":{"on":true}}"#;
     assert_eq!(act(still), Ok(Action::ReduceMotion(true)));
+}
+
+#[test]
+fn an_action_with_wrong_words_is_none() {
     for wrong in [
         r#"{"Explode":{"id":3}}"#,
         r#"{"ReduceMotion":{"on":1}}"#,
@@ -72,6 +76,8 @@ fn the_status_and_the_pill_of_a_window_are_understood() {
         r#"{"TypeKey":{"code":4294967312}}"#,
         r#"{"SwitchLayout":{"layout":"Prev"}}"#,
         r#"{"SwitchLayout":{}}"#,
+        r#"{"SwitchLayout":{"layout":3}}"#,
+        r#"{"TypeKey":{"code":"a"}}"#,
         r#"{"SetStatus":{"status":"idle"}}"#,
         r#"{"SetStatus":{"id":3}}"#,
         r#"{"WindowAction":{"id":3}}"#,
