@@ -6,7 +6,10 @@
 use crate::wm::Wm;
 use makiniri_desk::{Desk, Effect};
 use makiniri_ipc::{Inbox, Outbox, Request, State, chosen, failed, handled, shaped, shot};
-use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic};
+use smithay::reexports::{
+    calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic},
+    rustix::net::sockopt::socket_peercred,
+};
 use std::{
     collections::BTreeMap,
     error::Error,
@@ -22,6 +25,8 @@ struct Asker {
     outbox: Outbox,
     /// It hears of every change.
     listens: bool,
+    /// The number of its process.
+    pid: Option<i32>,
 }
 
 /// All of them, and what they know.
@@ -116,6 +121,7 @@ impl Wm {
                 })
             })?;
         let asker = Asker {
+            pid: socket_peercred(&stream).ok().map(|who| who.pid.as_raw_nonzero().get()),
             stream,
             inbox: Inbox::default(),
             outbox: Outbox::default(),
@@ -165,7 +171,7 @@ impl Wm {
         if self.locked.state.hides() && !matches!(action, makiniri_ipc::Action::Screens(_)) {
             return vec![failed("the screen is locked")];
         }
-        if Desk::needs_a_person(action) && !self.pill_clicked() {
+        if Desk::needs_a_person(action) && !self.pill_clicked(asker.pid) {
             return vec![failed("only a person can choose this, on the pill or with its keys")];
         }
         self.dirty = true;

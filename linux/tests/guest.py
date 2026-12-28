@@ -8,8 +8,11 @@ Its first argument says what: "frame", "front", "scale", "idle", "film",
 between two tries.
 """
 
+import os
+import socket
 import struct
 import sys
+import threading
 
 from locker import Wayland, paint
 
@@ -209,8 +212,19 @@ def bar(way, name="bar", keeps=39):
     way.until(0, 0)
 
 
+def pass_on():
+    """Ask what the input says, and print each answer."""
+    for line in sys.stdin:
+        with socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(os.environ["NIRI_SOCKET"])
+            shell.sendall(line.encode())
+            print(shell.makefile().readline(), end="", flush=True)
+
+
 def pill(way):
-    """A surface with the name of the pill, and as high as the bar."""
+    """A surface with the name of the pill, and as high as the bar. Each
+    line on its input goes to the window manager from here."""
+    threading.Thread(target=pass_on, daemon=True).start()
     bar(way, "beonux:pill", -1)
 
 

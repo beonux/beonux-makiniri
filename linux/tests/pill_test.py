@@ -119,17 +119,25 @@ class ApprovalTests(Trial):
         """A click elsewhere is none, and an old one is worth nothing."""
         shown = self.start([sys.executable, str(HERE / "guest.py"), "pill"])
         self.assertEqual(shown.stdout.readline(), "ready\n")
+
+        def chosen():
+            """What the program that drew the pill is answered."""
+            asked = {"Action": {"WindowAction": {"id": 1, "action": "approve"}}}
+            print(json.dumps(asked), file=shown.stdin, flush=True)
+            return "Ok" in shown.stdout.readline()
+
         with pointer() as go:
             go(0.25, 0.5)
             time.sleep(0.2)
-            self.assertFalse(self.approve(), "a click on the window")
+            self.assertFalse(chosen(), "a click on the window")
             go(0.25, 0.03)
             time.sleep(0.2)
-            self.assertTrue(self.approve())
-            self.assertFalse(self.approve(), "a second time")
+            self.assertFalse(self.approve(), "another program that waits for a click")
+            self.assertTrue(chosen())
+            self.assertFalse(chosen(), "a second time")
             go(0.25, 0.03)
             time.sleep(1.2)
-            self.assertFalse(self.approve(), "too late")
+            self.assertFalse(chosen(), "too late")
 
 
 class AgentTests(Trial):

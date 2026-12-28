@@ -12,7 +12,7 @@ use smithay::{
             RegistrationToken,
             timer::{TimeoutAction, Timer},
         },
-        wayland_server::protocol::wl_surface::WlSurface,
+        wayland_server::{Resource, protocol::wl_surface::WlSurface},
     },
     utils::{Logical, Point},
     wayland::shell::wlr_layer::ExclusiveZone,
@@ -39,8 +39,8 @@ pub struct Clocks {
     /// The edge that the pointer is at.
     edge: Option<u32>,
     rest: Option<RegistrationToken>,
-    /// When a person last clicked the pill.
-    used: Option<Instant>,
+    /// When a person last clicked the pill, and which program drew it.
+    used: Option<(Instant, i32)>,
     /// Where a finger last was on the screen.
     pub finger: (f64, f64),
 }
@@ -107,15 +107,20 @@ impl Wm {
     /// A button of the mouse goes down or up over the pill.
     pub fn note_pill(&mut self, at: Point<f64, Logical>) {
         let under = self.under(at).map(|(surface, _)| surface);
-        if under.and_then(|s| self.bar_name(&s)).as_deref() == Some(NAME) {
-            self.clocks.used = Some(Instant::now());
+        let pill = under.filter(|s| self.bar_name(s).as_deref() == Some(NAME));
+        let owner = pill.and_then(|s| s.client()?.get_credentials(&self.display).ok());
+        if let Some(owner) = owner {
+            self.clocks.used = Some((Instant::now(), owner.pid));
         }
     }
 
-    /// Whether a person just clicked the pill. One click is good for one
-    /// choice.
-    pub fn pill_clicked(&mut self) -> bool {
-        self.clocks.used.take().is_some_and(|t| t.elapsed() < CLICK)
+    /// Whether a person just clicked the pill that this program drew. It
+    /// alone knows what was clicked: another one that asks all the time must
+    /// not be answered by a click on something else. One click is good for
+    /// one choice.
+    pub fn pill_clicked(&mut self, asker: Option<i32>) -> bool {
+        let ours = self.clocks.used.take_if(|(_, owner)| asker == Some(*owner));
+        ours.is_some_and(|(when, _)| when.elapsed() < CLICK)
     }
 
     /// The name that the shell gave this surface; a window has none, and
