@@ -53,7 +53,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         Call::Validate(config) => {
             let (read, _) = session::read(&session::config_file(config.as_deref()));
             // System Settings shows what follows the cross.
-            return read.map(drop).map_err(|why| format!("× {why}").into());
+            let setup = read.map_err(|why| format!("× {why}"))?;
+            // The file is good without these lines, but a key may do nothing.
+            setup.left.iter().for_each(|line| println!("{line}"));
+            return Ok(());
         }
         Call::Help => {
             println!("{}", session::HELP);

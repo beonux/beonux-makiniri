@@ -164,6 +164,18 @@ class SessionTests(Trial):
             self.assertEqual(self.appears(seen), "a\n")
             os.remove(seen)
 
+    def test_a_key_that_does_nothing_is_named(self):
+        """The file is good without it, but whoever checks the file is told."""
+        lines = "binds {\n Mod+T { close-window; }\n Mod+Y { fly-away; }\n}\n"
+        pathlib.Path("keys.kdl").write_text(lines, encoding="utf-8")
+        checked = subprocess.run(
+            [trial.PROGRAM, "validate", "-c", "keys.kdl"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )  # fmt: skip
+        self.assertEqual((checked.returncode, checked.stderr), (0, ""))
+        (said,) = checked.stdout.splitlines()
+        self.assertIn("Mod+Y", said)
+
     def test_a_file_it_includes_is_read_again(self):
         """Also one that was not there, and a screen keeps what it was asked."""
         config, more = pathlib.Path("config.kdl"), pathlib.Path("more/keys.kdl")
