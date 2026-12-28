@@ -4,6 +4,7 @@
 //! What each screen shows, front to back.
 
 use crate::{
+    bars::in_front,
     card::{Head, Now},
     parts::{Cut, cut},
     round::{Drawn, Rounded, Shaders},
@@ -381,8 +382,8 @@ fn small_pieces(
 fn bars(renderer: &mut GlesRenderer, output: &Output, layer: Layer, scale: Scale<f64>) -> Vec<Piece> {
     let map = layer_map_for_output(output);
     let mut pieces = Vec::new();
-    for bar in map.layers_on(layer).rev() {
-        if let Some(area) = map.layer_geometry(bar) {
+    for bar in in_front(&map, layer) {
+        if let Some(area) = map.layer_geometry(&bar) {
             pieces.extend(bar.render_elements(renderer, area.loc.to_physical_precise_round(scale), scale, 1.0));
         }
     }

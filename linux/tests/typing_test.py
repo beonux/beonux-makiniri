@@ -17,6 +17,7 @@ import time
 import unittest
 from unittest import mock
 
+import screen
 import trial
 from keyboard import glass, keyboard
 from programs_test import Program
@@ -102,6 +103,17 @@ class TypingTests(Trial):
         self.tap(0.5, 0.02)
         self.tap(0.5, 0.6)
         self.assertIn("Err", self.types(LETTER_Q), "the finger is in the window now")
+
+    def test_a_launcher_does_not_cover_the_keyboard(self):
+        """It opens later and takes the whole screen, but the keys stay in front, for the eye and for the finger."""
+        over = self.start([sys.executable, str(HERE / "guest.py"), "cover"])
+        self.assertEqual(over.stdout.readline(), "ready\n")
+        time.sleep(0.3)
+        width, height, pixels = screen.grab(self.card)
+        seen = [pixels[3 * (y * width + width // 2) :][:3].hex() for y in (height // 50, height // 2)]
+        self.assertEqual(seen, ["5a2d82", "2d825a"])
+        self.tap(0.5, 0.02)
+        self.assertEqual(self.types(LETTER_Q), {"Ok": "Handled"})
 
     def test_the_keys_say_what_the_layout_has(self):
         """And the next layout is there after it is asked for."""

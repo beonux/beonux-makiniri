@@ -4,9 +4,9 @@
 //! The bar, the dock, the wallpaper and everything else that is not a
 //! window: surfaces that hold on to an edge of the screen.
 
-use crate::wm::Wm;
+use crate::{typing, wm::Wm};
 use smithay::{
-    desktop::{LayerSurface, PopupKind, WindowSurfaceType, layer_map_for_output},
+    desktop::{LayerMap, LayerSurface, PopupKind, WindowSurfaceType, layer_map_for_output},
     output::Output,
     reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface},
     wayland::{
@@ -137,6 +137,16 @@ impl Wm {
             map.layer_for_surface(bar, WindowSurfaceType::TOPLEVEL).cloned()
         })
     }
+}
+
+/// The bars of one layer, the front first. The keyboard on the screen and its
+/// button come before all others: a person who has only a finger could not
+/// type into a launcher that covers them.
+pub fn in_front(map: &LayerMap, layer: Layer) -> Vec<LayerSurface> {
+    let typed = |bar: &LayerSurface| bar.namespace().starts_with(typing::NAME);
+    let (mut bars, others): (Vec<_>, Vec<_>) = map.layers_on(layer).rev().cloned().partition(typed);
+    bars.extend(others);
+    bars
 }
 
 impl WlrLayerShellHandler for Wm {

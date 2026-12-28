@@ -30,6 +30,8 @@ All notable changes are recorded here, in the form of
 - On Linux, a touch screen does what a touchpad does: three fingers go along
   the strip and to the workspaces, four show all windows. One finger moves and
   sizes a window by the bar and the edges that its program draws.
+- On Linux, the keyboard on the screen stays in front of a launcher, so that a
+  person with only a finger can type into it.
 - `msg output` takes `position set X Y`, `position auto` and `transform`, which
   the shell sends and which were refused.
 - On Linux, a finger that rests on a part of the shell, such as an icon in the

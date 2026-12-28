@@ -3,7 +3,7 @@
 
 //! The keyboard, the pointer, and who gets them.
 
-use crate::{hand::Pressed, plain, wm::Wm};
+use crate::{bars::in_front, hand::Pressed, plain, wm::Wm};
 use makiniri_desk::{
     Way,
     setup::{Does, Held},
@@ -370,8 +370,8 @@ impl Wm {
         }
         let bar = |layer| {
             let map = layer_map_for_output(&output);
-            map.layers_on(layer).rev().find_map(|l| {
-                let place = map.layer_geometry(l)?.loc + corner;
+            in_front(&map, layer).into_iter().find_map(|l| {
+                let place = map.layer_geometry(&l)?.loc + corner;
                 let (surface, p) = l.surface_under(at - place.to_f64(), WindowSurfaceType::ALL)?;
                 Some((surface, (p + place).to_f64()))
             })

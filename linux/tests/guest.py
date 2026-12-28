@@ -204,12 +204,12 @@ def shape(way):
         way.draw(sender, code, body)
 
 
-def bar(way, name="bar", keeps=39, told=lambda what, body: None):
+def bar(way, name="bar", keeps=39, told=lambda what, body: None, front=2):
     """A bar at the top that keeps 39 free and reaches 13 further down. It says what `told` makes of an event."""
     shell = way.bind("zwlr_layer_shell_v1")
     surface, layer = way.new(), way.new()
     way.send(way.compositor, 0, surface)
-    way.send(shell, 0, layer, surface, 0, 2, name)
+    way.send(shell, 0, layer, surface, 0, front, name)
     way.send(layer, 0, 0, 52)
     way.send(layer, 1, 1 | 4 | 8)
     way.send(layer, 2, keeps)
@@ -244,7 +244,25 @@ def pill(way):
 def keys(way):
     """The keyboard on the screen, at the top. It asks as the pill does."""
     threading.Thread(target=pass_on, daemon=True).start()
-    bar(way, "beonux:keyboard")
+    bar(way, "beonux:keyboard", front=3)
+
+
+def cover(way):
+    """What a launcher is: over the whole screen, in front, and it takes the keys."""
+    shell = way.bind("zwlr_layer_shell_v1")
+    surface, layer = way.new(), way.new()
+    way.send(way.compositor, 0, surface)
+    way.send(shell, 0, layer, surface, 0, 3, "dms:spotlight")
+    way.send(layer, 0, 0, 0)
+    way.send(layer, 1, 1 | 2 | 4 | 8)
+    way.send(layer, 2, -1)
+    way.send(layer, 4, 1)
+    way.send(surface, 6)
+    size = struct.unpack("<III", way.until(layer, 0))
+    way.send(layer, 6, size[0])
+    paint(way, way.shm, surface, size[1:], 0x2D825A)
+    print("ready", flush=True)
+    way.until(0, 0)
 
 
 def presses(way):
@@ -400,7 +418,7 @@ def main():
     elif what in ("idle", "film"):
         idle(way, what == "film")
     elif what not in ("still", "inside"):
-        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "keys": keys, "touch": touch, "presses": presses,
+        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "keys": keys, "cover": cover, "touch": touch, "presses": presses,
                   "asks": asks, "fixed": fixed, "choice": choice}
         others[what](way)
     else:
