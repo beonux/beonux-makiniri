@@ -15,7 +15,7 @@ use crate::{
     watch::Watch,
 };
 use makiniri_desk::{
-    Desk, Drag,
+    Desk, Drag, Swipe,
     setup::{Does, Keyboard, Setup},
 };
 use makiniri_ipc::{Action, Shape};
@@ -45,6 +45,7 @@ use smithay::{
         fractional_scale::FractionalScaleManagerState,
         output::{OutputHandler, OutputManagerState},
         pointer_constraints::PointerConstraintsState,
+        pointer_gestures::PointerGesturesState,
         relative_pointer::RelativePointerManagerState,
         security_context::{
             SecurityContext, SecurityContextHandler, SecurityContextListenerSource, SecurityContextState,
@@ -133,6 +134,8 @@ pub struct Wm {
     pub held: Option<RegistrationToken>,
     /// The window that a person drags.
     pub drag: Option<Drag>,
+    /// Fingers that move over the touchpad together.
+    pub swipe: Option<Swipe>,
     /// What may show the pill of a window.
     pub clocks: Clocks,
     /// Pictures that programs wait for.
@@ -200,6 +203,7 @@ impl Wm {
             shell,
             rings: Rings::default(),
             drag: None,
+            swipe: None,
             clocks: Clocks::default(),
             shots: Vec::new(),
             setup,
@@ -294,6 +298,7 @@ impl Wm {
         XdgDecorationState::new::<Self>(d);
         PointerConstraintsState::new::<Self>(d);
         RelativePointerManagerState::new::<Self>(d);
+        PointerGesturesState::new::<Self>(d);
         crate::night::offer(d);
         crate::copy::offer(d);
         SecurityContextState::new::<Self, _>(d, trusted);

@@ -103,7 +103,7 @@ impl Wm {
             }
             InputEvent::PointerButton { event } => self.button::<B>(&event),
             InputEvent::PointerAxis { event } => self.scrolled::<B>(&event),
-            _ => {}
+            other => self.fingers(other),
         }
     }
 

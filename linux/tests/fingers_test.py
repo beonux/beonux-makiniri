@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Fingers on a touchpad: along the strip, to a workspace, to all windows.
+
+Run it as `session_test.py` is run. It takes about ten seconds.
+"""
+
+import sys
+import unittest
+
+from keyboard import touchpad
+from trial import HERE, Trial
+
+
+class FingersTests(Trial):
+    """Three windows and a touchpad."""
+
+    def setUp(self):
+        """Plug it in."""
+        super().setUp()
+        for colour in ("1e6b52", "5a2d82"):
+            window = self.start([sys.executable, str(HERE / "window.py"), colour])
+            window.stdout.readline()
+        pad = touchpad()
+        self.move = pad.__enter__()
+        self.addCleanup(pad.__exit__, None, None, None)
+
+    def swipe(self, fingers, right=0, down=0):
+        """Fingers side by side, from the middle, so many millimetres."""
+        starts = [(1300 + 450 * n, 1600) for n in range(fingers)]
+        self.move(*((s, (s[0] + 40 * right, s[1] + 40 * down)) for s in starts))
+
+    def used(self):
+        """The window in use, or none."""
+        window = self.ask("FocusedWindow")["Ok"]["FocusedWindow"]
+        return window and window["id"]
+
+    def workspace(self):
+        """The place of the workspace in use."""
+        (one,) = (w["idx"] for w in self.ask("Workspaces")["Ok"]["Workspaces"] if w["is_focused"])
+        return one
+
+    def test_three_fingers_go_to_windows_and_workspaces(self):
+        """The desktop follows them."""
+        self.assertEqual(self.used(), 3)
+        self.swipe(3, right=12)
+        self.assertEqual(self.used(), 2)
+        self.swipe(3, right=-12)
+        self.assertEqual(self.used(), 3)
+        self.swipe(3, down=-12)
+        self.assertEqual((self.workspace(), self.used()), (2, None))
+        self.swipe(3, down=12)
+        self.assertEqual((self.workspace(), self.used()), (1, 3))
+
+    def test_four_fingers_show_all_windows(self):
+        """Up opens the overview, down leaves it."""
+        opened = lambda: self.ask("OverviewState")["Ok"]["OverviewState"]["is_open"]
+        self.swipe(4, down=-15)
+        self.assertTrue(opened())
+        self.swipe(4, down=15)
+        self.assertFalse(opened())
+        self.swipe(2, down=15)
+        self.assertEqual((opened(), self.used()), (False, 3), "two fingers scroll")
+
+
+if __name__ == "__main__":
+    unittest.main()

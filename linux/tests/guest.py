@@ -4,7 +4,7 @@
 """A program that asks for one thing, for `guest_test.py`.
 
 Its first argument says what: "frame", "front", "scale", "idle", "film",
-"still" or "inside". It prints what it is told. "front" waits for a line on its input
+"still", "inside" or "pinch". It prints what it is told. "front" waits for a line on its input
 between two tries.
 """
 
@@ -153,6 +153,26 @@ def hold(way, how):
         way.draw(sender, code, body)
 
 
+def pinch(way):
+    """Say with how many fingers a pinch began, and what it made larger."""
+    gestures = way.bind("zwp_pointer_gestures_v1")
+    pointer, pinched, size = way.new(), way.new(), 1.0
+    way.send(way.seat, 0, pointer)
+    way.send(gestures, 1, pinched, pointer)
+    way.open()
+    while True:
+        sender, code, body = way.next()
+        if (sender, code) == (pointer, 0):
+            print("ready", flush=True)
+        if (sender, code) == (pinched, 0):
+            print("fingers", struct.unpack_from("<I", body, 12)[0], flush=True)
+        if (sender, code) == (pinched, 1):
+            size = number(body[12:16])
+        if (sender, code) == (pinched, 2):
+            print("larger" if size > 1 else "smaller", flush=True)
+        way.draw(sender, code, body)
+
+
 def main():
     """Do what the first argument says."""
     way, what = Guest(), sys.argv[1]
@@ -163,8 +183,8 @@ def main():
         front(way)
     elif what in ("idle", "film"):
         idle(way, what == "film")
-    elif what == "scale":
-        scale(way)
+    elif what in ("scale", "pinch"):
+        {"scale": scale, "pinch": pinch}[what](way)
     else:
         hold(way, what)
 

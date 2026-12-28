@@ -11,7 +11,7 @@ import sys
 import time
 import unittest
 
-from keyboard import keyboard, mouse
+from keyboard import keyboard, mouse, touchpad
 from trial import HERE, Trial
 
 
@@ -136,6 +136,21 @@ class GuestTests(Trial):
         for _ in range(3):
             push(-20, 0)
         self.assertIn("free", self.lines(guest))
+
+    def test_a_pinch_is_for_the_program(self):
+        """Under the pointer: two fingers go apart, then together."""
+        push, move = self.plug(mouse()), self.plug(touchpad())
+        guest = self.guest("pinch")
+        for _ in range(200):
+            push(9, 5)
+            if self.says(guest, 0.01) == "ready":
+                break
+        self.lines(guest)
+        near, far = ((1800, 1600), (2200, 1600)), ((900, 1600), (3100, 1600))
+        move(*zip(near, far))
+        self.assertEqual(self.lines(guest), ["fingers 2", "larger"])
+        move(*zip(far, near))
+        self.assertEqual(self.lines(guest), ["fingers 2", "smaller"])
 
 
 if __name__ == "__main__":

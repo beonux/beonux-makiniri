@@ -14,6 +14,7 @@ mod card;
 mod copy;
 mod drag;
 mod draw;
+mod gestures;
 mod hold;
 mod idle;
 mod input;

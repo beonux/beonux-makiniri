@@ -16,6 +16,7 @@ import time
 UI_SET_EVBIT, UI_SET_KEYBIT = 0x40045564, 0x40045565
 UI_DEV_CREATE, UI_DEV_DESTROY = 0x5501, 0x5502
 UI_DEV_SETUP = 0x405C5503
+UI_SET_PROPBIT = 0x4004556E
 UI_SET_RELBIT, UI_SET_ABSBIT = 0x40045566, 0x40045567
 UI_ABS_SETUP = 0x401C5504
 EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
@@ -109,3 +110,57 @@ def pointer():
                 send(EV_SYN, 0, 0)
 
         yield click
+
+
+# How a touchpad tells of its fingers: which one, its number, and where it is.
+SLOT, FINGER, ACROSS, DOWN = 47, 57, 53, 54
+TOUCH, TOOLS = 0x14A, {1: 0x145, 2: 0x14D, 3: 0x14E, 4: 0x14F}
+
+
+@contextlib.contextmanager
+def touchpad():
+    """Give the function that moves fingers over a pad of 100 by 80 mm."""
+    with open("/dev/uinput", "wb", buffering=0) as device:
+        for request, codes in (
+            (UI_SET_EVBIT, (EV_KEY, EV_ABS)),
+            (UI_SET_KEYBIT, (0x110, 0x111, TOUCH, *TOOLS.values())),
+            (UI_SET_ABSBIT, (0, 1, SLOT, FINGER, ACROSS, DOWN)),
+            (UI_SET_PROPBIT, (0,)),
+        ):
+            for code in codes:
+                fcntl.ioctl(device, request, code)
+        for axis, most, fine in (
+            (0, 4000, 40), (1, 3200, 40), (SLOT, 4, 0), (FINGER, 65535, 0), (ACROSS, 4000, 40), (DOWN, 3200, 40),
+        ):  # fmt: skip
+            fcntl.ioctl(device, UI_ABS_SETUP, struct.pack("=HH6i", axis, 0, 0, 0, most, 0, 0, fine))
+        fcntl.ioctl(device, UI_DEV_SETUP, struct.pack("=4H80sI", 3, 1, 1, 1, b"Beonux test touchpad", 0))
+        fcntl.ioctl(device, UI_DEV_CREATE)
+        time.sleep(1)
+
+        def send(*events):
+            for kind, code, value in (*events, (EV_SYN, 0, 0)):
+                device.write(struct.pack("@llHHi", 0, 0, kind, code, value))
+            time.sleep(0.01)
+
+        def places(ways, share):
+            for at, (start, end) in enumerate(ways):
+                here = [round(a + (b - a) * share) for a, b in zip(start, end)]
+                yield from ((EV_ABS, SLOT, at), (EV_ABS, ACROSS, here[0]), (EV_ABS, DOWN, here[1]))
+
+        def move(*ways, steps=30):
+            """Each finger goes from one place to another, in tenths of a millimetre times four."""
+            for at in range(len(ways)):
+                send((EV_ABS, SLOT, at), (EV_ABS, FINGER, 100 + at), *list(places(ways[: at + 1], 0))[-2:],
+                     (EV_KEY, TOUCH, 1), *((EV_KEY, tool, int(n == at + 1)) for n, tool in TOOLS.items()))  # fmt: skip
+            time.sleep(0.1)
+            for step in range(1, steps + 1):
+                send(*places(ways, step / steps))
+            time.sleep(0.1)
+            up = [event for at in range(len(ways)) for event in ((EV_ABS, SLOT, at), (EV_ABS, FINGER, -1))]
+            send(*up, (EV_KEY, TOUCH, 0), *((EV_KEY, tool, 0) for tool in TOOLS.values()))
+            time.sleep(0.4)
+
+        try:
+            yield move
+        finally:
+            fcntl.ioctl(device, UI_DEV_DESTROY)
