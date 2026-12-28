@@ -28,6 +28,8 @@ pub enum Does {
     Command(Vec<String>),
     /// Ask the window with the focus to close.
     Close,
+    /// Put the window with the focus away, into the dock.
+    Away,
     /// Let the window with the focus fill its screen, or no longer.
     Full,
     /// Let the window with the focus float, or put it back.
@@ -78,6 +80,8 @@ pub struct Keyboard {
     pub delay: i32,
     /// How often it repeats in a second.
     pub rate: i32,
+    /// Super and a letter is Control and that letter in apps, see [`crate::hand`].
+    pub hands: bool,
 }
 
 impl Default for Keyboard {
@@ -88,6 +92,7 @@ impl Default for Keyboard {
             options: None,
             delay: 400,
             rate: 30,
+            hands: false,
         }
     }
 }
@@ -323,6 +328,7 @@ impl Setup {
         match node.name.as_str() {
             "repeat-delay" => keyboard.delay = number(1.0).unwrap_or(keyboard.delay),
             "repeat-rate" => keyboard.rate = number(0.0).unwrap_or(keyboard.rate),
+            "super-for-apps" => keyboard.hands = node.args != [Value::Bool(false)],
             "xkb" => {
                 for child in &node.children {
                     let value = text_of(child);
@@ -420,6 +426,7 @@ fn does(node: &Node) -> Result<Does, &'static str> {
         "spawn-sh" if text_of(action).is_some() => Ok(Does::Start(in_shell(action))),
         "spawn" | "spawn-sh" => Err("names no program"),
         "close-window" => Ok(Does::Close),
+        "minimize-window" => Ok(Does::Away),
         "fullscreen-window" => Ok(Does::Full),
         "toggle-window-floating" => Ok(Does::Float),
         "toggle-overview" => Ok(Does::Overview),

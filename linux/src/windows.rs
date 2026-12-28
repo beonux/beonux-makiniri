@@ -85,7 +85,7 @@ impl Wm {
         self.windows.iter().find(|(_, w)| is(w, surface)).map(|(id, _)| *id)
     }
 
-    fn told(&self, top: &ToplevelSurface) -> Told {
+    pub fn told(&self, top: &ToplevelSurface) -> Told {
         let client = top.wl_surface().client();
         let pid = client
             .and_then(|c| c.get_credentials(&self.display).ok())

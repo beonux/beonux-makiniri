@@ -18,15 +18,15 @@ use crate::{
 };
 use makiniri_desk::{
     Desk, Drag, Swipe,
-    setup::{Does, Keyboard, Setup},
+    setup::{Keyboard, Setup},
 };
-use makiniri_ipc::{Action, Shape};
+use makiniri_ipc::Shape;
 use smithay::{
     backend::session::libseat::LibSeatSession,
     desktop::{PopupManager, Window},
     input::{
         Seat, SeatHandler, SeatState,
-        keyboard::{Keycode, LedState, XkbConfig},
+        keyboard::{LedState, XkbConfig},
         pointer::CursorImageStatus,
         tablet::TabletSeatHandler,
     },
@@ -134,7 +134,7 @@ pub struct Wm {
     pub config: Option<PathBuf>,
     pub programs: Programs,
     /// Keys that did something for us and are still down.
-    pub ours: Vec<Keycode>,
+    pub ours: crate::hand::Ours,
     /// The clock of the one that is held and goes on.
     pub held: Option<RegistrationToken>,
     /// The window that a person drags.
@@ -230,7 +230,7 @@ impl Wm {
             wishes: Vec::new(),
             config,
             programs,
-            ours: Vec::new(),
+            ours: crate::hand::Ours::new(&handle),
             held: None,
             dirty: true,
             gliding: false,
@@ -292,31 +292,6 @@ impl Wm {
     pub fn start_programs(&mut self) {
         for words in std::mem::take(&mut self.setup.start) {
             self.programs.start(&words);
-        }
-    }
-
-    /// Do what a key asks.
-    pub fn carry(&mut self, does: &Does) {
-        self.dirty = true;
-        let action = match does {
-            Does::Start(words) => {
-                self.programs.start(words);
-                return;
-            }
-            Does::Command(words) => {
-                let words: Vec<&str> = words.iter().map(String::as_str).collect();
-                // At the end of the strip there is no next column: no fault.
-                let _ = self.desk.command(&words);
-                return;
-            }
-            Does::Close => Action::CloseWindow(None),
-            Does::Full => Action::Full(None),
-            Does::Float => Action::Float(None),
-            Does::Overview => Action::Overview(None),
-            Does::Quit => Action::Quit,
-        };
-        if let Ok(Some(effect)) = self.desk.act(&action) {
-            self.carry_out(&effect);
         }
     }
 

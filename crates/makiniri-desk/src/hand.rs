@@ -1,0 +1,122 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Command in apps, as on a Mac: Super and C copies.
+//!
+//! Apps on Linux listen to Control. When the config file asks for it, a
+//! letter pressed with Super alone reaches the app as if Control were held.
+//! In a terminal it is Control and Shift, because Control alone stops
+//! programs there. What we bind ourselves never comes here.
+
+use crate::setup::Held;
+
+/// Terminals, by the start of their names.
+const TERMINALS: [&str; 8] = [
+    "kitty",
+    "foot",
+    "alacritty",
+    "com.mitchellh.ghostty",
+    "org.gnome.console",
+    "org.gnome.ptyxis",
+    "org.gnome.terminal",
+    "org.wezfurlong.wezterm",
+];
+
+/// Apps that show another computer, which wants the key itself.
+const OTHERS: [&str; 5] = [
+    "virt-manager",
+    "remote-viewer",
+    "org.gnome.boxes",
+    "org.gnome.connections",
+    "org.remmina.remmina",
+];
+
+/// What the key at this place says on a US keyboard, for the numbers and the
+/// signs around them. A French keyboard has no numbers there without Shift,
+/// and a German one no brackets.
+#[must_use]
+pub fn place(code: u32) -> Option<&'static str> {
+    const NUMBERS: [&str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "minus", "equal"];
+    match code {
+        34 => Some("bracketleft"),
+        35 => Some("bracketright"),
+        51 => Some("backslash"),
+        _ => NUMBERS.get(usize::try_from(code.checked_sub(10)?).ok()?).copied(),
+    }
+}
+
+/// Whether the key at this place is a number whatever the layout says.
+#[must_use]
+pub fn is_number(code: u32) -> bool {
+    (10..20).contains(&code)
+}
+
+/// What an app is told is held, for this key pressed in it. None when it
+/// gets the key as it is.
+#[must_use]
+pub fn for_app(held: Held, key: char, app: &str) -> Option<Held> {
+    // Hide and minimise on a Mac. Control and H is something else in apps.
+    let ours = matches!(key.to_ascii_lowercase(), 'h' | 'm');
+    let fits = held.logo && !held.ctrl && !held.alt && key.is_ascii_graphic() && !ours;
+    let app = app.to_ascii_lowercase();
+    let is = |all: &[&str]| all.iter().any(|name| app.starts_with(name));
+    (fits && !is(&OTHERS)).then(|| Held {
+        ctrl: true,
+        alt: false,
+        shift: held.shift || is(&TERMINALS),
+        logo: false,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SUPER: Held = Held {
+        ctrl: false,
+        alt: false,
+        shift: false,
+        logo: true,
+    };
+    const CONTROL: Held = Held {
+        ctrl: true,
+        logo: false,
+        ..SUPER
+    };
+
+    #[test]
+    fn a_letter_with_super_is_one_with_control() {
+        for key in ['c', 'V', '1', ','] {
+            assert_eq!(for_app(SUPER, key, "org.gnome.TextEditor"), Some(CONTROL), "{key}");
+        }
+        let shift = |held| Held { shift: true, ..held };
+        assert_eq!(for_app(shift(SUPER), 'z', ""), Some(shift(CONTROL)));
+        assert_eq!(for_app(SUPER, 'c', "kitty"), Some(shift(CONTROL)), "a terminal");
+        assert_eq!(for_app(SUPER, 'c', "org.gnome.Ptyxis"), Some(shift(CONTROL)));
+    }
+
+    #[test]
+    fn numbers_and_signs_have_their_place() {
+        let places = [10, 19, 20, 21, 34, 35, 51].map(|code| place(code).unwrap());
+        let names = ["1", "0", "minus", "equal", "bracketleft", "bracketright", "backslash"];
+        assert_eq!(places, names);
+        assert_eq!([0, 9, 22, 38].map(place), [None; 4]);
+        assert_eq!([9, 10, 19, 20].map(is_number), [false, true, true, false]);
+    }
+
+    #[test]
+    fn other_keys_and_other_computers_get_what_was_pressed() {
+        for held in [
+            Held::default(),
+            CONTROL,
+            Held { alt: true, ..SUPER },
+            Held { ctrl: true, ..SUPER },
+        ] {
+            assert_eq!(for_app(held, 'c', ""), None, "{held:?}");
+        }
+        for key in ['h', 'M', ' ', '\r', 'é'] {
+            assert_eq!(for_app(SUPER, key, ""), None, "{key:?}");
+        }
+        assert_eq!(for_app(SUPER, 'c', "org.gnome.Boxes"), None);
+    }
+}

@@ -24,6 +24,7 @@ pub mod edid;
 mod float;
 mod full;
 mod glide;
+pub mod hand;
 mod overview;
 mod pill;
 mod ring;

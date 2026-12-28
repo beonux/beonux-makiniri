@@ -16,6 +16,7 @@ mod dock;
 mod drag;
 mod draw;
 mod gestures;
+mod hand;
 mod hold;
 mod idle;
 mod input;

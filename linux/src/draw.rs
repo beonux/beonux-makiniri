@@ -168,13 +168,20 @@ impl Wm {
         }
         let corner = output.current_location();
         let radius = if self.is_full(output) { 0 } else { self.desk.radius() };
+        // An open menu lies over every window, also over the one beside.
+        for (id, [x, y, w, h]) in self.drawn_on(output).into_iter().rev() {
+            if let Some(window) = self.windows.get(&id).filter(|_| !self.desk.in_overview()) {
+                let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
+                pieces.extend(menu_pieces(renderer, window, area, scale));
+            }
+        }
         for (id, [x, y, w, h]) in self.drawn_on(output).into_iter().rev() {
             if let Some(window) = self.windows.get(&id) {
                 let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
                 pieces.extend(if self.desk.in_overview() {
                     small_pieces(renderer, shaders, window, (area, radius), scale)
                 } else {
-                    window_pieces(renderer, shaders, window, (area, radius), scale)
+                    body_pieces(renderer, shaders, window, (area, radius), scale)
                 });
             }
             pieces.extend(self.rings.pieces(shaders, id, corner, scale));
@@ -255,8 +262,37 @@ fn tree(
     render_elements_from_surface_tree(renderer, surface, at, scale, 1.0, kind)
 }
 
-/// A window and its menus, the front first. The menus keep their corners.
+/// The open menus of a window, the front first. They keep their corners.
+fn menu_pieces(
+    renderer: &mut GlesRenderer,
+    window: &Window,
+    area: Rectangle<i32, Logical>,
+    scale: Scale<f64>,
+) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    let Some(top) = window.toplevel() else { return pieces };
+    for (menu, place) in PopupManager::popups_for_surface(top.wl_surface()) {
+        let at = (area.loc + place - menu.geometry().loc).to_physical_precise_round(scale);
+        pieces.extend(tree(renderer, menu.wl_surface(), at, scale, Kind::Unspecified));
+    }
+    pieces
+}
+
+/// A window and its menus, the front first.
 pub fn window_pieces(
+    renderer: &mut GlesRenderer,
+    shaders: &Shaders,
+    window: &Window,
+    look: (Rectangle<i32, Logical>, i32),
+    scale: Scale<f64>,
+) -> Vec<Piece> {
+    let mut pieces = menu_pieces(renderer, window, look.0, scale);
+    pieces.extend(body_pieces(renderer, shaders, window, look, scale));
+    pieces
+}
+
+/// A window without its menus, the front first.
+fn body_pieces(
     renderer: &mut GlesRenderer,
     shaders: &Shaders,
     window: &Window,
@@ -264,13 +300,12 @@ pub fn window_pieces(
     scale: Scale<f64>,
 ) -> Vec<Piece> {
     let at = area.loc - window.geometry().loc;
-    let Some(top) = window.toplevel().filter(|_| radius > 0) else {
-        return window.render_elements(renderer, at.to_physical_precise_round(scale), scale, 1.0);
+    let Some(top) = window.toplevel() else {
+        return Vec::new();
     };
-    let mut pieces = Vec::new();
-    for (menu, place) in PopupManager::popups_for_surface(top.wl_surface()) {
-        let at = (area.loc + place - menu.geometry().loc).to_physical_precise_round(scale);
-        pieces.extend(tree(renderer, menu.wl_surface(), at, scale, Kind::Unspecified));
+    if radius == 0 {
+        let at = at.to_physical_precise_round(scale);
+        return tree(renderer, top.wl_surface(), at, scale, Kind::Unspecified);
     }
     let whole = area.to_physical_precise_round(scale);
     let radius = Size::<i32, Logical>::from((radius, 0))
@@ -279,12 +314,10 @@ pub fn window_pieces(
     let at = at.to_physical_precise_round(scale);
     let drawn: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
         render_elements_from_surface_tree(renderer, top.wl_surface(), at, scale, 1.0, Kind::Unspecified);
-    pieces.extend(
-        drawn
-            .into_iter()
-            .map(|d| Piece::from(Rounded::new(d, shaders, whole, radius))),
-    );
-    pieces
+    drawn
+        .into_iter()
+        .map(|d| Piece::from(Rounded::new(d, shaders, whole, radius)))
+        .collect()
 }
 
 /// A window in the overview: as large as it was, drawn small into `area`.

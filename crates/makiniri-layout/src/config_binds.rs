@@ -110,10 +110,21 @@ pub fn command(action: &Node) -> Result<String, &'static str> {
     match name {
         "focus-workspace" => target("workspace", action),
         "move-column-to-workspace" => target("move-to-workspace", action),
+        "set-column-width" => by_percent(action),
         "spawn" | "spawn-sh" => Err("Makiniri runs no programs from keys; use Shortcuts or a launcher"),
         "close-window" => Err("Makiniri never closes windows; use Command-W"),
         "screenshot" | "screenshot-screen" | "screenshot-window" => Err("use macOS's screenshot keys"),
         _ => Err("a niri action Makiniri does not have"),
+    }
+}
+
+/// `set-column-width "+10%"`: wider or narrower by a share of the screen.
+fn by_percent(action: &Node) -> Result<String, &'static str> {
+    let text = first_str(action).unwrap_or_default();
+    let percent = text.strip_suffix('%').filter(|t| t.starts_with(['+', '-']));
+    match percent.and_then(|t| t.parse::<f64>().ok()) {
+        Some(by) if by.abs() <= 100.0 => Ok(format!("width-by {}", by / 100.0)),
+        _ => Err("takes a change such as \"+10%\""),
     }
 }
 

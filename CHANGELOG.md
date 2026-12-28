@@ -18,6 +18,19 @@ All notable changes are recorded here, in the form of
   put away, together. The free space of one screen can change on its own,
   as when a bar appears. A bar can ask for every workspace, by a number
   that stays the same when screens change, and go to one of them.
+- The focus, and a column moved left or right, go over the end of a row to
+  the next display and arrive at the edge they crossed.
+- On Linux, `super-for-apps` in the `input` section hands a letter pressed
+  with Super to apps as one with Control: Super and C copies. Terminals get
+  Control and Shift, and apps that show another computer get the key as it is.
+- `minimize-window` puts the window in use into the dock, and
+  `set-column-width "+10%"` makes it wider or narrower. Numbers and brackets
+  are known by their place, so they work on French and German keyboards.
+- An app can ask for every key, as Settings does for a new shortcut. Control,
+  Alt and Delete stays the desktop's.
+- An open menu lies over the window beside its own.
+- The pill's Pop Out is Super+Alt+U and Archive Context is Super+Alt+B; O and
+  R are the overview and the width, as in the Mac app.
 - `makiniri-desk`, a crate that joins the layout and the shell's messages:
   a host says what happens, the desk decides, and the host reads where each
   window goes. It needs no system, so macOS and Linux can both use it.

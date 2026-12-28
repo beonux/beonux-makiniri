@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Super and a letter reaches an app as Control and that letter.
+
+Run it as `session_test.py` is run. It takes about five seconds.
+"""
+
+import os
+import pathlib
+import struct
+import time
+import unittest
+from unittest import mock
+
+import trial
+from keyboard import keyboard
+from programs_test import Program
+from trial import Trial
+
+SHIFT, CONTROL, LOGO = 1, 4, 64
+LETTER_A, LETTER_T = 30, 20
+
+
+class HandTests(Trial):
+    """A program that writes down every key and what was held with it."""
+
+    asks = "input { keyboard { super-for-apps; }; }"
+
+    binds = 'binds { Mod+T { spawn "true"; }; Mod+M { minimize-window; }; Mod+1 { spawn "touch" "FOLDER/one"; }; }'
+
+    def call(self):
+        """With one key of our own, and with or without the setting."""
+        config = pathlib.Path(self.folder.name) / "config.kdl"
+        config.write_text(f"{self.asks}\n{self.binds.replace('FOLDER', self.folder.name)}\n", encoding="utf-8")
+        return [trial.PROGRAM, "-c", str(config)]
+
+    def asked(self, program, surface):
+        """It asks for nothing."""
+
+    def heard(self, *chords, app=None):
+        """The key presses and releases a program hears, each with what is held."""
+        with mock.patch.dict(os.environ, self.env):
+            program = Program()
+        self.addCleanup(program.socket.close)
+        keys = program.new()
+        program.send(program.seat, 1, keys)
+        surface = program.open()
+        if app:
+            ((_, window),) = program.windows.values()
+            program.send(window, 3, app)
+            program.send(surface, 6)
+        self.asked(program, surface)
+        program.look(0.5)
+        with keyboard() as press:
+            program.look(0.5)
+            program.heard.clear()
+            for chord in chords:
+                press(chord)
+            program.look(0.5)
+        held, said = 0, []
+        for sender, code, body in program.heard:
+            if (sender, code) == (keys, 4):
+                held = struct.unpack("<5I", body)[1]
+            elif (sender, code) == (keys, 3):
+                _, _, key, down = struct.unpack("<4I", body)
+                said.append((key, down, held))
+        return [each for each in said if each[0] in (LETTER_A, LETTER_T)], held
+
+    def test_a_letter_comes_with_control(self):
+        """And afterwards the program hears what is really held: nothing."""
+        said, held = self.heard("super+a", "a")
+        self.assertEqual(
+            [(key, down, with_ & (SHIFT | CONTROL | LOGO)) for key, down, with_ in said],
+            [(LETTER_A, 1, CONTROL), (LETTER_A, 0, CONTROL), (LETTER_A, 1, 0), (LETTER_A, 0, 0)],
+        )
+        self.assertEqual(held, 0)
+
+    def test_shift_stays(self):
+        """Super, Shift and A is Control, Shift and A."""
+        said, _ = self.heard("super+shift+a")
+        self.assertEqual(said[0][2] & (SHIFT | CONTROL | LOGO), SHIFT | CONTROL)
+
+    def test_a_terminal_and_another_computer_are_different(self):
+        """Control and Shift in the first, and what was pressed in the second."""
+        for app, wanted in (("kitty", SHIFT | CONTROL), ("org.gnome.Boxes", LOGO)):
+            said, _ = self.heard("super+a", app=app)
+            self.assertEqual(said[0][2] & (SHIFT | CONTROL | LOGO), wanted, app)
+
+    def test_our_own_keys_reach_no_app(self):
+        """Super and T is ours here."""
+        said, _ = self.heard("super+t")
+        self.assertEqual(said, [])
+
+
+class EveryKeyTests(HandTests):
+    """A program that asks for every key, as Settings does for a new shortcut."""
+
+    test_a_letter_comes_with_control = test_shift_stays = None
+    test_a_terminal_and_another_computer_are_different = None
+
+    def asked(self, program, surface):
+        """It asks as soon as it has a window."""
+        manager = program.bind("zwp_keyboard_shortcuts_inhibit_manager_v1")
+        program.send(manager, 1, program.new(), surface, program.seat)
+
+    def test_our_own_keys_reach_no_app(self):
+        """They do now, with what is held."""
+        said, _ = self.heard("super+t")
+        self.assertEqual([(key, with_ & (CONTROL | LOGO)) for key, _, with_ in said[:1]], [(LETTER_T, LOGO)])
+
+
+class AsPressedTests(HandTests):
+    """Without the setting an app hears what a person presses."""
+
+    asks = ""
+
+    def test_a_letter_comes_with_control(self):
+        """It comes with Super."""
+        said, _ = self.heard("super+a")
+        self.assertEqual(said[0][2] & (CONTROL | LOGO), LOGO)
+
+    def test_shift_stays(self):
+        """With Super, too."""
+        said, _ = self.heard("super+shift+a")
+        self.assertEqual(said[0][2] & (SHIFT | CONTROL | LOGO), SHIFT | LOGO)
+
+    def test_a_terminal_and_another_computer_are_different(self):
+        """They are not, without the setting."""
+        said, _ = self.heard("super+a", app="kitty")
+        self.assertEqual(said[0][2] & (SHIFT | CONTROL | LOGO), LOGO)
+
+
+class NumberTests(HandTests):
+    """A French keyboard, where the first number needs Shift."""
+
+    asks = 'input { keyboard { xkb { layout "fr"; }; }; }'
+    test_a_letter_comes_with_control = test_shift_stays = None
+    test_a_terminal_and_another_computer_are_different = test_our_own_keys_reach_no_app = None
+
+    def test_a_number_is_known_by_its_place(self):
+        """Super and the key of the 1, and one that puts the window away."""
+        with keyboard() as press:
+            time.sleep(0.5)
+            press("super+1")
+            press("super+semicolon")  # an M there
+            time.sleep(0.3)
+        self.assertTrue((pathlib.Path(self.folder.name) / "one").exists())
+        (window,) = self.ask("Windows")["Ok"]["Windows"]
+        self.assertFalse(window["is_focused"], "it waits in the dock")
+
+
+if __name__ == "__main__":
+    unittest.main()

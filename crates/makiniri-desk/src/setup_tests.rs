@@ -28,6 +28,8 @@ fn a_key_starts_a_program_closes_a_window_or_moves_the_focus() {
             Super+Shift+E { quit; }
             F11 { fullscreen-window; }
             F10 { toggle-window-floating; }
+            Mod+M { minimize-window; }
+            Mod+minus { set-column-width "-10%"; }
             Mod+Q { close-window; }
             Ctrl+Alt+T { spawn-sh "kitty | cat"; }
             Mod+H { focus-column-left; }
@@ -42,6 +44,18 @@ fn a_key_starts_a_program_closes_a_window_or_moves_the_focus() {
     assert_eq!(setup.does(Held::default(), "F11", false), Some(&Does::Full));
     assert_eq!(setup.does(Held::default(), "F10", false), Some(&Does::Float));
     assert_eq!(setup.does(LOGO, "e", false), None);
+    assert_eq!(setup.does(LOGO, "m", false), Some(&Does::Away));
+    let less = Does::Command(list(&["width-by", "-0.1"]));
+    assert_eq!(setup.does(LOGO, "minus", false), Some(&less));
+    for wrong in ["", "\"10%\"", "\"+x%\"", "\"+900%\"", "5"] {
+        assert_eq!(
+            alone(&format!("binds {{ Mod+A {{ set-column-width {wrong}; }}; }}"))
+                .left
+                .len(),
+            1,
+            "{wrong}"
+        );
+    }
     let both = Held {
         ctrl: true,
         alt: true,
@@ -177,8 +191,11 @@ fn the_session_the_layout_and_the_devices_are_read() {
         options: Some("caps:escape".into()),
         delay: 250,
         rate: 40,
+        hands: false,
     };
     assert_eq!(setup.keyboard, keyboard);
+    assert!(alone("input { keyboard { super-for-apps; }; }").keyboard.hands);
+    assert!(!alone("input { keyboard { super-for-apps false; }; }").keyboard.hands);
     let mut desk = Desk::new(8.0);
     for line in &setup.layout {
         let words: Vec<&str> = line.iter().map(String::as_str).collect();

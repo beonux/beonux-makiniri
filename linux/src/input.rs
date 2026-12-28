@@ -3,7 +3,7 @@
 
 //! The keyboard, the pointer, and who gets them.
 
-use crate::{plain, wm::Wm};
+use crate::{hand::Pressed, plain, wm::Wm};
 use makiniri_desk::{
     Way,
     setup::{Does, Held},
@@ -19,10 +19,7 @@ use smithay::{
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
     },
     desktop::{WindowSurfaceType, layer_map_for_output},
-    input::{
-        keyboard::{FilterResult, Keysym, KeysymHandle, ModifiersState, keysyms, xkb},
-        pointer::{AxisFrame, ButtonEvent, MotionEvent},
-    },
+    input::pointer::{AxisFrame, ButtonEvent, MotionEvent},
     reexports::{
         calloop::{
             LoopHandle,
@@ -38,20 +35,6 @@ use std::{
     error::Error,
     time::{Duration, Instant},
 };
-
-/// Keys that are ours and not the program's.
-enum Pressed {
-    /// Another session, by its number.
-    Console(u32),
-    /// What the pill of a window offers.
-    Offer(u32, &'static str),
-    /// What the config file says of it, and whether it goes on.
-    Does(Does, bool),
-    /// A way through the overview.
-    See(Way),
-    /// Nothing more: it was let go.
-    LetGo,
-}
 
 /// A surface, and where its corner is.
 /// A surface, and where its corner is.
@@ -152,8 +135,14 @@ impl Wm {
         if self.bar_with_keys().is_some() {
             self.shell_used = Some(Instant::now());
         }
+        if let Some(Pressed::Hand(held)) = pressed {
+            return self.lend(event.key_code(), held, event.time());
+        }
+        if !down {
+            self.take_back(event.key_code());
+        }
         if down && pressed.is_some() {
-            self.ours.push(event.key_code());
+            self.ours.keys.push(event.key_code());
         }
         match pressed {
             Some(Pressed::Console(n)) => {
@@ -172,50 +161,7 @@ impl Wm {
                 self.dirty = true;
                 self.desk.steer(way);
             }
-            Some(Pressed::LetGo) | None => {}
-        }
-    }
-
-    /// Whether this key is for us, and what it does.
-    fn meant(&mut self, held: ModifiersState, key: &KeysymHandle<'_>, down: bool) -> FilterResult<Pressed> {
-        if let Some(at) = self.ours.iter().position(|k| *k == key.raw_code()) {
-            if !down {
-                self.ours.swap_remove(at);
-            }
-            return FilterResult::Intercept(Pressed::LetGo);
-        }
-        if !down {
-            return FilterResult::Forward;
-        }
-        let letter = key.raw_latin_sym_or_raw_current_sym().and_then(Keysym::key_char);
-        if held.logo
-            && held.alt
-            && !self.locked.state.hides()
-            && let Some((id, name)) = letter.and_then(|l| self.desk.offer_for(l))
-        {
-            return FilterResult::Intercept(Pressed::Offer(id, name));
-        }
-        // Ctrl, Alt and a function key: another session, even when locked.
-        let first = keysyms::KEY_XF86Switch_VT_1;
-        if let Some(n @ ..12) = key.modified_sym().raw().checked_sub(first) {
-            return FilterResult::Intercept(Pressed::Console(n + 1));
-        }
-        let held = Held {
-            ctrl: held.ctrl,
-            alt: held.alt,
-            shift: held.shift,
-            logo: held.logo,
-        };
-        let name = xkb::keysym_get_name(key.raw_latin_sym_or_raw_current_sym().unwrap_or(key.modified_sym()));
-        if let Some(way) = self.in_overview(held, &name) {
-            return FilterResult::Intercept(Pressed::See(way));
-        }
-        match self.setup.does(held, &name, self.locked.state.hides()) {
-            Some(does) => {
-                let goes_on = self.setup.repeats(held, &name);
-                FilterResult::Intercept(Pressed::Does(does.clone(), goes_on))
-            }
-            None => FilterResult::Forward,
+            Some(Pressed::LetGo | Pressed::Hand(_)) | None => {}
         }
     }
 
@@ -317,7 +263,7 @@ impl Wm {
 
     /// What a key without others does in the overview, unless a program
     /// that lies over it, such as a search, reads the keys.
-    fn in_overview(&self, held: Held, key: &str) -> Option<Way> {
+    pub fn in_overview(&self, held: Held, key: &str) -> Option<Way> {
         if held != Held::default() || !self.desk.in_overview() || self.locked.state.hides() {
             return None;
         }
@@ -415,14 +361,14 @@ impl Wm {
                 Some((surface, (p + place).to_f64()))
             })
         };
-        let window = || {
+        let window = |kind| {
             self.windows_on(&output)
                 .into_iter()
                 .rev()
                 .find_map(|(id, [x, y, _, _])| {
                     let window = self.windows.get(&id)?;
                     let place = Point::from((x, y)) - window.geometry().loc;
-                    let (surface, p) = window.surface_under(at - place.to_f64(), WindowSurfaceType::ALL)?;
+                    let (surface, p) = window.surface_under(at - place.to_f64(), kind)?;
                     Some((surface, (p + place).to_f64()))
                 })
         };
@@ -431,7 +377,8 @@ impl Wm {
             return front;
         }
         front
-            .or_else(window)
+            .or_else(|| window(WindowSurfaceType::POPUP | WindowSurfaceType::SUBSURFACE))
+            .or_else(|| window(WindowSurfaceType::ALL))
             .or_else(|| bar(Layer::Bottom))
             .or_else(|| bar(Layer::Background))
     }

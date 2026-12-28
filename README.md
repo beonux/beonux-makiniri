@@ -130,7 +130,7 @@ already uses one of niri's keys, macOS keeps it: Option-Command-W, -H,
 | :--- | :--- |
 | Option-Command-Left / Right | focus the column left / right |
 | Option-Command-Up / Down | focus the window above / below in the column |
-| Control-Option-Command-Left / Right | move the column left / right |
+| Control-Option-Command-Left / Right | move the column left / right, and past the end to the next display |
 | Control-Option-Command-Up / Down | move the window up / down its column |
 | Option-Command-Home / End | focus the first / last column (Fn-Left / Fn-Right on a laptop) |
 | Control-Option-Command-Home / End | move the column to the start / end |
@@ -163,7 +163,8 @@ column, and the menu-bar icon becomes a small map of the strip. New
 windows open right of the focused one; clicking a window focuses its
 column. Each display has its own strip, and workspaces stacked top to
 bottom, as in niri; there is always an empty one at the bottom. Focus
-left or right past the last column goes on to the next display. Windows
+left or right past the last column goes on to the nearest column of
+the next display. Windows
 on a workspace not shown wait in a corner of their display, and
 switching to one with Command-Tab shows its workspace. Connecting or
 disconnecting a display puts every window back and tiles again. Each
