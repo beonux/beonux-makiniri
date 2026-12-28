@@ -102,13 +102,27 @@ impl Wm {
                 }
             }
         }
-        let clicked = self.bar.as_ref()?;
-        let here = self.outputs().iter().any(|output| {
+        self.bar.clone().filter(|bar| self.takes_keys(bar))
+    }
+
+    /// Whether this is a bar on a screen that takes the keyboard.
+    pub fn takes_keys(&self, bar: &WlSurface) -> bool {
+        self.layer_of(bar)
+            .is_some_and(|layer| layer.can_receive_keyboard_focus())
+    }
+
+    /// Whether this is a bar without keys under the menus, as a wallpaper is.
+    pub fn gives_keys_back(&self, bar: &WlSurface) -> bool {
+        self.layer_of(bar)
+            .is_some_and(|layer| !layer.can_receive_keyboard_focus() && layer.layer() != Layer::Overlay)
+    }
+
+    /// The bar with this surface, on any screen.
+    fn layer_of(&self, bar: &WlSurface) -> Option<LayerSurface> {
+        self.outputs().iter().find_map(|output| {
             let map = layer_map_for_output(output);
-            let layer = map.layer_for_surface(clicked, WindowSurfaceType::TOPLEVEL);
-            layer.is_some_and(LayerSurface::can_receive_keyboard_focus)
-        });
-        here.then(|| clicked.clone())
+            map.layer_for_surface(bar, WindowSurfaceType::TOPLEVEL).cloned()
+        })
     }
 }
 

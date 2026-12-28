@@ -351,7 +351,13 @@ impl Wm {
             self.desk.focus(id);
         } else {
             self.shell_used = Some(Instant::now());
-            self.bar = Some(root);
+            // A menu that takes no keys leaves them where they are: a
+            // program that loses them during a click drops the click.
+            if self.takes_keys(&root) {
+                self.bar = Some(root);
+            } else if self.gives_keys_back(&root) {
+                self.bar = None;
+            }
         }
         self.dirty = true;
         self.give_focus();

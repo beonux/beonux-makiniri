@@ -92,6 +92,10 @@ All notable changes are recorded here, in the form of
   the volume. `repeat=false` stops that.
 - The Caps Lock, Num Lock and Scroll Lock lights of every keyboard show
   the locks, also on a keyboard that is plugged in later.
+- A click on a menu that takes no keys, as the Dock's is, no longer takes
+  the keyboard from its bar, so the menu closes at the first click. The
+  wallpaper and a bar without keys still give the keyboard back to the
+  window.
 - The shell hears when nobody has used the keyboard or the mouse for a
   while, so the screen locks and goes dark by itself. A film that is seen
   keeps it on.

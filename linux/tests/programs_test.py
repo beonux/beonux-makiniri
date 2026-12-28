@@ -373,6 +373,77 @@ class ProgramTests(Trial):
         program.look()
         self.assertIn(MENU.to_bytes(3), colours(self.card))
 
+    def bar(self, program, over, edges, high, keys):
+        """A bar of the program, painted, with what it wants of the keyboard."""
+        layers = program.bind("zwlr_layer_shell_v1", 4)
+        surface, layer = program.new(), program.new()
+        program.send(program.compositor, 0, surface)
+        program.send(layers, 0, layer, surface, 0, over, "bar")
+        for code, words in ((0, (0, high)), (1, (edges,)), (2, (-1,)), (4, (keys,))):
+            program.send(layer, code, *words)
+        program.send(surface, 6)
+        program.look()
+        serial, wide, high = struct.unpack("<III", program.last_of(layer, 0))
+        program.send(layer, 6, serial)
+        paint(program, program.shm, surface, (wide, high), MENU)
+        program.look()
+        return surface
+
+    def test_a_menu_without_keys_leaves_them_to_its_bar(self):
+        """A click on it reaches the menu, and the bar keeps the keyboard: a
+        program that loses it during a click drops the click."""
+        program = self.program()
+        keys, mouse = program.new(), program.new()
+        program.send(program.seat, 1, keys)
+        program.send(program.seat, 0, mouse)
+        dock = self.bar(program, 2, 1 | 4 | 8, 39, 2)
+        with pointer() as go:
+            go(0.5, 0.01)
+            program.look()
+            self.assertEqual(struct.unpack_from("<2I", program.last_of(keys, 1))[1], dock)
+            self.bar(program, 3, 15, 0, 0)
+            program.heard.clear()
+            go(0.5, 0.75)
+            program.look()
+            self.assertIsNotNone(program.last_of(mouse, 3), "the menu hears the click")
+            self.assertIsNone(program.last_of(keys, 2), "the bar keeps the keys")
+
+    def keys_leave_a_bar(self, over, edges, high):
+        """A dock has the keys; then a click further down, on a window or on
+        this bar without keys."""
+        program = self.program()
+        keys = program.new()
+        program.send(program.seat, 1, keys)
+        if over is None:
+            program.open()
+            program.look()
+        else:
+            self.bar(program, over, edges, high, 0)
+        dock = self.bar(program, 2, 1 | 4 | 8, 39, 2)
+        with pointer() as go:
+            go(0.5, 0.01)
+            program.look()
+            self.assertEqual(struct.unpack_from("<2I", program.last_of(keys, 1))[1], dock)
+            program.heard.clear()
+            go(0.75, 0.75)
+            program.look()
+            left = program.last_of(keys, 2)
+            self.assertIsNotNone(left, "the dock loses the keys")
+            self.assertEqual(struct.unpack("<2I", left)[1], dock)
+
+    def test_a_window_takes_the_keys_from_a_bar(self):
+        """A click on it ends what the bar had."""
+        self.keys_leave_a_bar(None, 0, 0)
+
+    def test_a_wallpaper_gives_the_keys_back(self):
+        """Else a person types into a dock that nobody uses any more."""
+        self.act("CloseWindow", id=1)
+        self.keys_leave_a_bar(0, 15, 0)
+
+    def test_a_bar_without_keys_gives_them_back(self):
+        """Its empty part is no menu."""
+        self.keys_leave_a_bar(2, 2 | 4 | 8, 377)
+
     def test_another_console_that_is_not_there(self):
         """The key asks for it; nothing else happens."""
         with keyboard() as press:
