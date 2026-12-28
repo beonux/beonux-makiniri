@@ -11,6 +11,7 @@
 use makiniri_desk::setup::Setup;
 use makiniri_ipc::client;
 use std::{
+    cell::RefCell,
     error::Error,
     io::{BufRead as _, BufReader, Write as _},
     os::unix::{
@@ -84,7 +85,7 @@ impl Call {
 pub fn setup(asked: Option<&Path>) -> Setup {
     let first = config_file(asked);
     for path in [first.as_path(), Path::new(OURS)] {
-        match read(path) {
+        match read(path).0 {
             Ok(setup) => {
                 for line in &setup.left {
                     eprintln!("makiniri: {}: {line}", path.display());
@@ -100,19 +101,44 @@ pub fn setup(asked: Option<&Path>) -> Setup {
 /// The config file asked for, or else the person's, or else ours.
 pub fn config_file(asked: Option<&Path>) -> PathBuf {
     if let Some(path) = asked {
-        return path.to_owned();
+        // From the root, so that the folders above it can be watched.
+        return std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
     }
-    let folder = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
-    let folder = folder.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")));
-    let own = folder.map(|f| f.join(OWN)).filter(|p| p.exists());
-    own.unwrap_or_else(|| OURS.into())
+    own_file().filter(|p| p.exists()).unwrap_or_else(|| OURS.into())
 }
 
+/// Where a person's own config file is, or would be.
+fn own_file() -> Option<PathBuf> {
+    let folder = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+    let folder = folder.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")));
+    folder.map(|f| f.join(OWN))
+}
+
+/// Read the config file while the session runs. A person's own one may come
+/// only then, so it is among the files even when it is not there.
+pub fn read_now(asked: Option<&Path>) -> (Result<Setup, String>, Files) {
+    let path = config_file(asked);
+    let (setup, mut files) = read(&path);
+    let own = own_file().filter(|own| asked.is_none() && *own != path);
+    files.extend(own.map(|own| (own, None)));
+    (setup, files)
+}
+
+/// Each file that was looked for, and its text if it is there.
+pub type Files = Vec<(PathBuf, Option<String>)>;
+
 /// Read one config file and those it includes.
-pub fn read(path: &Path) -> Result<Setup, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+pub fn read(path: &Path) -> (Result<Setup, String>, Files) {
+    let files = RefCell::new(Files::new());
+    let open = |path: PathBuf| {
+        let text = std::fs::read_to_string(&path);
+        files.borrow_mut().push((path, text.as_ref().ok().cloned()));
+        text
+    };
     let folder = path.parent().unwrap_or(Path::new("/"));
-    Setup::read(&text, &|other| std::fs::read_to_string(folder.join(other)).ok())
+    let text = open(path.to_owned()).map_err(|e| e.to_string());
+    let setup = text.and_then(|text| Setup::read(&text, &|other| open(folder.join(other)).ok()));
+    (setup, files.into_inner())
 }
 
 /// Put a request to the window manager that runs, and give its answer.

@@ -25,6 +25,7 @@ mod round;
 mod scale;
 mod session;
 mod shell;
+mod watch;
 mod windows;
 mod wm;
 
@@ -43,7 +44,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Ok(());
         }
         Call::Validate(config) => {
-            let read = session::read(&session::config_file(config.as_deref()));
+            let (read, _) = session::read(&session::config_file(config.as_deref()));
             // System Settings shows what follows the cross.
             return read.map(drop).map_err(|why| format!("× {why}").into());
         }

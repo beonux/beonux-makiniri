@@ -159,10 +159,29 @@ class SessionTests(Trial):
             )  # fmt: skip
             self.assertEqual(checked.returncode == 0, text == new)
             self.assertEqual("×" in checked.stderr, text != new)
-            self.act("LoadConfigFile")
+            time.sleep(0.5)  # it sees the change by itself
             self.press("super+t")
             self.assertEqual(self.appears(seen), "a\n")
             os.remove(seen)
+
+    def test_a_file_it_includes_is_read_again(self):
+        """Also one that was not there, and a screen keeps what it was asked."""
+        config, more = pathlib.Path("config.kdl"), pathlib.Path("more/keys.kdl")
+        config.write_text(CONFIG + 'include "more/keys.kdl"\n', encoding="utf-8")
+        time.sleep(0.5)
+        self.ask({"Output": {"output": "Virtual-1", "action": {"Scale": {"scale": {"Specific": 2}}}}})
+        for name in ("one", "two"):
+            more.parent.mkdir(exist_ok=True)
+            time.sleep(0.5 if name == "one" else 0)
+            fresh = pathlib.Path("more/new")
+            keys = 'binds { Mod+T { spawn "sh" "-c" "echo a > %s-more"; }; }' % name
+            fresh.write_text(keys, encoding="utf-8")
+            fresh.rename(more)  # as editors save
+            time.sleep(0.5)
+            self.press("super+t")
+            self.assertIsNotNone(self.appears(f"{name}-more"))
+        (_, screen), = self.ask("Outputs")["Ok"]["Outputs"].items()
+        self.assertEqual(screen["logical"]["scale"], 2.0)
 
     def test_a_window_takes_the_golden_share(self):
         """Of the screen, less the gap on each side."""

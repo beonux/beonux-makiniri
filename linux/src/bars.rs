@@ -37,8 +37,18 @@ impl Wm {
         at.map(|at| self.desk.shown_on(at)).unwrap_or_default()
     }
 
+    /// The windows of this screen as they are drawn: small in the overview.
+    pub fn drawn_on(&self, output: &Output) -> Vec<(u32, [i32; 4])> {
+        let name = output.name();
+        let at = self.desk.screens().iter().position(|s| s.name == name);
+        at.map(|at| self.desk.drawn_on(at)).unwrap_or_default()
+    }
+
     /// Whether one window fills this screen, over the bars.
     pub fn is_full(&self, output: &Output) -> bool {
+        if self.desk.in_overview() {
+            return false;
+        }
         let name = output.name();
         let at = self.desk.screens().iter().position(|s| s.name == name);
         at.is_some_and(|at| self.desk.full_on(at).is_some())

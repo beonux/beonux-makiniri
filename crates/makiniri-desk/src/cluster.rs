@@ -205,30 +205,32 @@ impl Desk {
 
     /// The rings to draw, for each window on a screen, the front first, at
     /// `ms` milliseconds since the start; and in how many a moving one
-    /// changes, when there is one. The shadows come with the number 0: they
-    /// fall behind every window, not on the one beside.
+    /// changes, when there is one. What lies behind every window comes with
+    /// the number 0: the shadows, or the cards of the overview.
     #[must_use]
     pub fn rings(&self, ms: u64) -> (Vec<(u32, Vec<Line>)>, Option<u64>) {
         let (focused, mut next) = (self.focused(), None);
-        let full: Vec<u32> = (0..self.screens.len()).filter_map(|at| self.full_on(at)).collect();
-        let rings = self
-            .shown()
-            .into_iter()
-            .filter(|(id, _)| !full.contains(id))
-            .map(|(id, area)| {
-                let status = self.status(id);
-                let time = step_ms(status).filter(|_| !self.still).map(u64::from);
-                let left = time.map(|t| t - ms % t);
-                next = [next, left].into_iter().flatten().min();
-                // The count may start again after 27 years.
-                let step = time.map(|t| u32::try_from(ms / t).unwrap_or(0));
-                (id, ring(area, self.look.radius, status, focused == Some(id), step))
-            });
+        let full: Vec<u32> = (0..self.screens.len())
+            .filter(|_| !self.overview)
+            .filter_map(|at| self.full_on(at))
+            .collect();
+        let mut areas: Vec<_> = (0..self.screens.len()).flat_map(|at| self.drawn_on(at)).collect();
+        areas.retain(|(id, _)| !full.contains(id));
+        let radius = self.small_radius();
+        let rings = areas.iter().map(|(id, area)| {
+            let status = self.status(*id);
+            let time = step_ms(status).filter(|_| !self.still).map(u64::from);
+            let left = time.map(|t| t - ms % t);
+            next = [next, left].into_iter().flatten().min();
+            // The count may start again after 27 years.
+            let step = time.map(|t| u32::try_from(ms / t).unwrap_or(0));
+            (*id, ring(*area, radius, status, focused == Some(*id), step))
+        });
         let mut all: Vec<_> = rings.collect();
-        if self.look.shadow {
-            let cast = self.shown().into_iter().filter(|(id, _)| !full.contains(id));
-            let shadows = cast.map(|(_, area)| shadow(area, self.look.radius)).collect();
-            all.push((0, shadows));
+        if self.overview {
+            all.push((0, self.cards()));
+        } else if self.look.shadow {
+            all.push((0, areas.iter().map(|(_, area)| shadow(*area, radius)).collect()));
         }
         (all, next)
     }

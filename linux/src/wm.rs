@@ -11,12 +11,13 @@ use crate::{
     rings::Rings,
     session::{self, Programs},
     shell::Shell,
+    watch::Watch,
 };
 use makiniri_desk::{
     Desk,
     setup::{Does, Keyboard, Setup},
 };
-use makiniri_ipc::Action;
+use makiniri_ipc::{Action, Shape};
 use smithay::{
     backend::session::libseat::LibSeatSession,
     desktop::{PopupManager, Window},
@@ -119,8 +120,11 @@ pub struct Wm {
     pub rings: Rings,
     /// What the config file asks.
     pub setup: Setup,
+    pub watch: Watch,
+    /// What programs asked of the screens since the file last spoke of them.
+    pub wishes: Vec<(String, Shape)>,
     /// The config file, when one was asked for.
-    config: Option<PathBuf>,
+    pub config: Option<PathBuf>,
     pub programs: Programs,
     /// Keys that did something for us and are still down.
     pub ours: Vec<Keycode>,
@@ -155,6 +159,7 @@ impl Wm {
     /// Start: the socket for programs, the seat, and the screens.
     pub fn new(events: &LoopHandle<'static, Self>, config: Option<PathBuf>) -> Result<Self, Box<dyn Error>> {
         let setup = session::setup(config.as_deref());
+        let watch = Watch::start(events, config.as_deref())?;
         let display: Display<Self> = Display::new()?;
         let handle = display.handle();
         let mut protocols = Self::protocols(&handle);
@@ -191,6 +196,8 @@ impl Wm {
             rings: Rings::default(),
             shots: Vec::new(),
             setup,
+            watch,
+            wishes: Vec::new(),
             config,
             programs,
             ours: Vec::new(),
@@ -216,10 +223,13 @@ impl Wm {
     /// Read the config file again. One with a mistake changes nothing. The
     /// space between windows and the touchpad follow at the next sign-in.
     pub fn reload(&mut self) {
-        let read = session::read(&session::config_file(self.config.as_deref()));
+        let read = self.read_again();
         self.tell_all(&makiniri_ipc::loaded(read.is_err()));
         match read {
             Ok(setup) => {
+                if setup.screens != self.setup.screens {
+                    self.wishes.clear();
+                }
                 self.setup = setup;
                 self.set_layout();
                 self.shape_screens();
@@ -255,6 +265,7 @@ impl Wm {
             }
             Does::Close => Action::CloseWindow(None),
             Does::Full => Action::Full(None),
+            Does::Overview => Action::Overview(None),
             Does::Quit => Action::Quit,
         };
         if let Ok(Some(effect)) = self.desk.act(&action) {

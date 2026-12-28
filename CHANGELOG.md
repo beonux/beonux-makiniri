@@ -35,8 +35,12 @@ All notable changes are recorded here, in the form of
   there. The file also names programs that start with the session, the
   keyboard's layout, and tapping and scrolling on a touchpad. A mistake in
   it never keeps a person out: the desktop then starts with our own file,
-  and says why. Missing: a held key does not repeat its action. A
-  changed file is read again when a program asks for it.
+  and says why. A held key repeats its action. A changed file,
+  or one it includes, is used at once.
+- The overview on Linux: every workspace of a screen, small, one below the
+  other, with the one in use in the middle. Arrow keys move, Return and
+  Escape leave, and a click goes to a window or a workspace. Windows keep
+  their size; only their picture is small.
 - `linux/session/` runs the window manager as a service of the person who
   signs in, and `makiniri msg` puts a request to the one that runs. No
   image has them yet, and the service itself is not tested yet.

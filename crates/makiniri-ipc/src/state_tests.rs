@@ -48,6 +48,7 @@ fn state() -> State {
             window(8, None, Some(2)),
             window(9, None, None),
         ],
+        overview: false,
     }
 }
 
@@ -155,7 +156,10 @@ fn a_listener_hears_all_at_first_and_then_only_what_changed() {
             .collect::<Vec<_>>()
     };
     let old = state();
-    assert_eq!(names(old.events(None)), ["WorkspacesChanged", "WindowsChanged"]);
+    assert_eq!(
+        names(old.events(None)),
+        ["WorkspacesChanged", "WindowsChanged", "OverviewOpenedOrClosed"]
+    );
     assert_eq!(old.events(Some(&old)), Vec::<String>::new());
     let mut new = state();
     new.windows[0].title = "Other".into();
@@ -163,4 +167,10 @@ fn a_listener_hears_all_at_first_and_then_only_what_changed() {
     new = state();
     new.workspaces[0].name = Some("mail".into());
     assert_eq!(names(new.events(Some(&old))), ["WorkspacesChanged"]);
+    new = state();
+    new.overview = true;
+    let told = r#"{"OverviewOpenedOrClosed":{"is_open":true}}"#;
+    assert_eq!(new.events(Some(&old)), [told]);
+    let answer = r#"{"Ok":{"OverviewState":{"is_open":true}}}"#;
+    assert_eq!(new.answer(&Request::OverviewState, ""), answer);
 }

@@ -54,6 +54,8 @@ pub struct Desk {
     last: u32,
     gap: f64,
     pub(crate) look: Look,
+    /// All windows are shown, small.
+    pub(crate) overview: bool,
     share: Option<f64>,
 }
 
@@ -65,7 +67,7 @@ fn rect(area: [i32; 4]) -> Rect {
 /// `rect` in whole units. Each edge is rounded, not the size, so that two
 /// windows that touch still touch.
 #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-fn whole(rect: Rect) -> [i32; 4] {
+pub(crate) fn whole(rect: Rect) -> [i32; 4] {
     let at = |v: f64| v.round() as i32;
     let (left, top) = (at(rect.x), at(rect.y));
     [left, top, at(rect.x + rect.w) - left, at(rect.y + rect.h) - top]
@@ -92,6 +94,7 @@ impl Desk {
             last: 0,
             gap,
             look: Look::default(),
+            overview: false,
             share: None,
         }
     }
@@ -109,7 +112,7 @@ impl Desk {
     /// The radius of a window's corners.
     #[must_use]
     pub fn radius(&self) -> i32 {
-        self.look.radius
+        self.small_radius()
     }
 
     /// These are the screens now. Windows of one that left go to another
@@ -187,6 +190,7 @@ impl Desk {
     }
 
     fn added(&mut self, told: Told) -> u32 {
+        self.overview = false;
         self.last += 1;
         self.windows.insert(self.last, told);
         self.keep(self.last);

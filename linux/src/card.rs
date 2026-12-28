@@ -237,7 +237,7 @@ impl Wm {
         let about = output.physical_properties();
         let identity = format!("{} {} {}", about.make, about.model, about.serial_number);
         let (mut size, mut scale) = (None, None);
-        for (name, wish) in &self.setup.screens {
+        for (name, wish) in self.setup.screens.iter().chain(&self.wishes) {
             if *name == output.name() || *name == identity {
                 match wish {
                     Shape::Mode(wish) => size = *wish,

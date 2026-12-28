@@ -5,6 +5,7 @@
 
 use crate::{plain, wm::Wm};
 use makiniri_desk::setup::{Does, Held};
+use makiniri_ipc::Action;
 use smithay::{
     backend::{
         input::{
@@ -40,6 +41,8 @@ enum Pressed {
     Offer(u32, &'static str),
     /// What the config file says of it, and whether it goes on.
     Does(Does, bool),
+    /// A way through the overview.
+    See(Action),
     /// Nothing more: it was let go.
     LetGo,
 }
@@ -134,6 +137,10 @@ impl Wm {
                     self.hold_key(does);
                 }
             }
+            Some(Pressed::See(action)) => {
+                self.dirty = true;
+                let _ = self.desk.act(&action);
+            }
             Some(Pressed::LetGo) | None => {}
         }
     }
@@ -169,6 +176,9 @@ impl Wm {
             logo: held.logo,
         };
         let name = xkb::keysym_get_name(key.raw_latin_sym_or_raw_current_sym().unwrap_or(key.modified_sym()));
+        if let Some(action) = self.in_overview(held, &name) {
+            return FilterResult::Intercept(Pressed::See(action));
+        }
         match self.setup.does(held, &name, self.locked.state.hides()) {
             Some(does) => {
                 let goes_on = self.setup.repeats(held, &name);
@@ -200,7 +210,7 @@ impl Wm {
 
     /// Do what the pill of a window offers, chosen by its keys.
     fn choose(&mut self, id: u32, name: &str) {
-        let action = makiniri_ipc::Action::WindowAction {
+        let action = Action::WindowAction {
             id: id.into(),
             name: name.into(),
         };
@@ -247,12 +257,36 @@ impl Wm {
         pointer.frame(self);
     }
 
+    /// What a key without others does in the overview, unless a program
+    /// that lies over it, such as a search, reads the keys.
+    fn in_overview(&self, held: Held, key: &str) -> Option<Action> {
+        if held != Held::default() || !self.desk.in_overview() || self.locked.state.hides() {
+            return None;
+        }
+        let action = match key {
+            "Escape" | "Return" | "KP_Enter" => Action::Overview(Some(false)),
+            "Left" => Action::FocusColumn { left: true },
+            "Right" => Action::FocusColumn { left: false },
+            "Up" => Action::StepWorkspace { up: true },
+            "Down" => Action::StepWorkspace { up: false },
+            _ => return None,
+        };
+        self.bar_with_keys().is_none().then_some(action)
+    }
+
     /// A click gives the focus, unless the screen is locked.
     fn clicked(&mut self, at: Point<f64, Logical>) {
         if self.locked.state.hides() {
             return;
         }
-        let Some((surface, _)) = self.under(at) else { return };
+        let under = self.under(at);
+        if under.is_none() && self.desk.in_overview() {
+            #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
+            self.desk.pick(at.x as i32, at.y as i32);
+            self.dirty = true;
+            return self.give_focus();
+        }
+        let Some((surface, _)) = under else { return };
         let mut root = surface;
         while let Some(parent) = smithay::wayland::compositor::get_parent(&root) {
             root = parent;
@@ -325,8 +359,11 @@ impl Wm {
                     Some((surface, (p + place).to_f64()))
                 })
         };
-        bar(Layer::Overlay)
-            .or_else(|| bar(Layer::Top).filter(|_| !self.is_full(&output)))
+        let front = bar(Layer::Overlay).or_else(|| bar(Layer::Top).filter(|_| !self.is_full(&output)));
+        if self.desk.in_overview() {
+            return front;
+        }
+        front
             .or_else(window)
             .or_else(|| bar(Layer::Bottom))
             .or_else(|| bar(Layer::Background))
@@ -350,6 +387,9 @@ impl Wm {
                 .map(|s| s.wl_surface().clone())
         } else {
             self.bar_with_keys().or_else(|| {
+                if self.desk.in_overview() {
+                    return None;
+                }
                 let window = self.windows.get(&self.desk.focused()?)?;
                 Some(window.toplevel()?.wl_surface().clone())
             })

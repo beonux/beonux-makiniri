@@ -5,7 +5,7 @@
 //! D35).
 
 use super::Layout;
-use crate::WindowId;
+use crate::{Rect, WindowId};
 
 /// One workspace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +41,17 @@ impl Layout {
                 window: strip.focused(),
             })
         })
+    }
+
+    /// Call `each` with every window of every workspace: its display and
+    /// its workspace, both from 0, and the frame it has when that
+    /// workspace is shown. An overview draws them all.
+    pub fn each_everywhere(&self, mut each: impl FnMut(usize, usize, WindowId, Rect)) {
+        for (at, display) in self.displays.iter().enumerate() {
+            for (place, strip) in display.workspaces.iter().enumerate() {
+                strip.each_frame(|window, rect| each(at, place, window, rect));
+            }
+        }
     }
 
     /// Show the workspace with this number on its display, and focus it.

@@ -165,10 +165,14 @@ impl Wm {
         }
         let corner = output.current_location();
         let radius = if self.is_full(output) { 0 } else { self.desk.radius() };
-        for (id, [x, y, w, h]) in self.windows_on(output).into_iter().rev() {
+        for (id, [x, y, w, h]) in self.drawn_on(output).into_iter().rev() {
             if let Some(window) = self.windows.get(&id) {
                 let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
-                pieces.extend(window_pieces(renderer, shaders, window, (area, radius), scale));
+                pieces.extend(if self.desk.in_overview() {
+                    small_pieces(renderer, shaders, window, (area, radius), scale)
+                } else {
+                    window_pieces(renderer, shaders, window, (area, radius), scale)
+                });
             }
             pieces.extend(self.rings.pieces(shaders, id, corner, scale));
         }
@@ -235,7 +239,7 @@ impl Wm {
         for layer in layer_map_for_output(output).layers() {
             layer.send_frame(output, time, None, on);
         }
-        for (id, _) in self.windows_on(output) {
+        for (id, _) in self.drawn_on(output) {
             if let Some(window) = self.windows.get(&id) {
                 window.send_frame(output, time, None, on);
             }
@@ -284,6 +288,33 @@ pub fn window_pieces(
             .map(|d| Piece::from(Rounded::new(d, shaders, whole, radius))),
     );
     pieces
+}
+
+/// A window in the overview: as large as it was, drawn small into `area`.
+/// Its menus stay away.
+fn small_pieces(
+    renderer: &mut GlesRenderer,
+    shaders: &Shaders,
+    window: &Window,
+    (area, radius): (Rectangle<i32, Logical>, i32),
+    scale: Scale<f64>,
+) -> Vec<Piece> {
+    let own = window.geometry();
+    let Some(top) = window.toplevel().filter(|_| own.size.w > 0) else {
+        return Vec::new();
+    };
+    let whole: Rectangle<i32, Physical> = area.to_physical_precise_round(scale);
+    let radius = Size::<i32, Logical>::from((radius, 0))
+        .to_physical_precise_round::<_, i32>(scale)
+        .w;
+    let at = whole.loc - own.loc.to_physical_precise_round(scale);
+    let size = f64::from(area.size.w) / f64::from(own.size.w);
+    let drawn: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+        render_elements_from_surface_tree(renderer, top.wl_surface(), at, scale, 1.0, Kind::Unspecified);
+    drawn
+        .into_iter()
+        .map(|d| Piece::from(Rounded::new(d, shaders, whole, radius).drawn_at(size)))
+        .collect()
 }
 
 /// The bars of one layer, the front first.

@@ -61,6 +61,8 @@ pub struct Rounded {
     /// The window on the screen, and the radius of its corners.
     pub window: Rectangle<i32, Physical>,
     pub radius: i32,
+    /// How large it is drawn: 1 is as it is.
+    size: f64,
 }
 
 impl Rounded {
@@ -75,7 +77,22 @@ impl Rounded {
             program: shaders.window.clone(),
             window,
             radius,
+            size: 1.0,
         }
+    }
+
+    /// Drawn smaller, by `size`, around the window's top left corner.
+    pub fn drawn_at(self, size: f64) -> Self {
+        Self { size, ..self }
+    }
+
+    fn small(&self, area: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
+        if self.size >= 1.0 {
+            return area;
+        }
+        let corner = self.window.loc.to_f64();
+        let from = corner + (area.loc.to_f64() - corner).upscale(self.size);
+        Rectangle::new(from, area.size.to_f64().upscale(self.size)).to_i32_round()
     }
 }
 
@@ -93,7 +110,7 @@ impl Element for Rounded {
     }
 
     fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
-        self.inner.geometry(scale)
+        self.small(self.inner.geometry(scale))
     }
 
     fn transform(&self) -> Transform {
@@ -101,10 +118,18 @@ impl Element for Rounded {
     }
 
     fn damage_since(&self, scale: Scale<f64>, commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
-        self.inner.damage_since(scale, commit)
+        let damage = self.inner.damage_since(scale, commit);
+        if self.size >= 1.0 {
+            return damage;
+        }
+        let small = |d: &Rectangle<i32, Physical>| d.to_f64().upscale(self.size).to_i32_up();
+        damage.iter().map(small).collect()
     }
 
     fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        if self.size < 1.0 {
+            return OpaqueRegions::default();
+        }
         let at = self.geometry(scale).loc;
         let full = plain::cross(
             [

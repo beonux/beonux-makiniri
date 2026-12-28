@@ -20,6 +20,8 @@ pub enum Request {
     FocusedWindow,
     /// The output with the focus.
     FocusedOutput,
+    /// Whether all windows are shown.
+    OverviewState,
     /// All there is now, then every change.
     EventStream,
     /// Do something.
@@ -63,6 +65,13 @@ pub enum Action {
     FocusColumn {
         /// On the left.
         left: bool,
+    },
+    /// Show all windows, or the desk; none is the other one.
+    Overview(Option<bool>),
+    /// Show the workspace above, or below.
+    StepWorkspace {
+        /// Above.
+        up: bool,
     },
     /// Show a workspace.
     FocusWorkspace(Which),
@@ -148,6 +157,7 @@ impl Request {
             Some("Windows") => Ok(Self::Windows),
             Some("FocusedWindow") => Ok(Self::FocusedWindow),
             Some("FocusedOutput") => Ok(Self::FocusedOutput),
+            Some("OverviewState") => Ok(Self::OverviewState),
             Some("EventStream") => Ok(Self::EventStream),
             Some(name) => Err(format!("unknown request: {name}")),
             None => Err("unknown request".into()),
@@ -201,6 +211,11 @@ impl Action {
             "LoadConfigFile" => Some(Self::Reload),
             "PowerOnMonitors" => Some(Self::Screens(true)),
             "PowerOffMonitors" => Some(Self::Screens(false)),
+            "ToggleOverview" => Some(Self::Overview(None)),
+            "OpenOverview" => Some(Self::Overview(Some(true))),
+            "CloseOverview" => Some(Self::Overview(Some(false))),
+            "FocusWorkspaceUp" => Some(Self::StepWorkspace { up: true }),
+            "FocusWorkspaceDown" => Some(Self::StepWorkspace { up: false }),
             "FocusColumnLeft" => Some(Self::FocusColumn { left: true }),
             "FocusColumnRight" => Some(Self::FocusColumn { left: false }),
             _ => None,

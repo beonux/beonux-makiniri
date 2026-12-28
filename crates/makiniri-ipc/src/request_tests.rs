@@ -77,6 +77,7 @@ fn every_question_of_the_shell_is_understood() {
         ("Windows", Request::Windows),
         ("FocusedWindow", Request::FocusedWindow),
         ("FocusedOutput", Request::FocusedOutput),
+        ("OverviewState", Request::OverviewState),
         ("EventStream", Request::EventStream),
     ] {
         assert_eq!(Request::parse(&format!("\"{name}\"")), Ok(request));
@@ -140,6 +141,19 @@ fn every_action_of_the_shell_is_understood() {
                 which: named("mail"),
             },
         ),
+    ] {
+        assert_eq!(act(words), Ok(action), "{words}");
+    }
+}
+
+#[test]
+fn the_overview_and_the_ways_through_it_are_understood() {
+    for (words, action) in [
+        ("{\"ToggleOverview\":{}}", Action::Overview(None)),
+        ("{\"OpenOverview\":{}}", Action::Overview(Some(true))),
+        ("{\"CloseOverview\":{}}", Action::Overview(Some(false))),
+        ("{\"FocusWorkspaceUp\":{}}", Action::StepWorkspace { up: true }),
+        ("{\"FocusWorkspaceDown\":{}}", Action::StepWorkspace { up: false }),
     ] {
         assert_eq!(act(words), Ok(action), "{words}");
     }

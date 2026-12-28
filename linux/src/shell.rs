@@ -207,7 +207,7 @@ impl Wm {
                 Err(why) => eprintln!("makiniri: no picture of window {id}: {why}"),
             },
             Effect::ShapeScreen(name, shape) => {
-                self.setup.screens.push((name.clone(), *shape));
+                self.wishes.push((name.clone(), *shape));
                 self.shape_screens();
             }
             Effect::Screens(on) => self.light_screens(*on),

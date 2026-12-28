@@ -16,16 +16,20 @@ import time
 UI_SET_EVBIT, UI_SET_KEYBIT = 0x40045564, 0x40045565
 UI_DEV_CREATE, UI_DEV_DESTROY = 0x5501, 0x5502
 UI_DEV_SETUP = 0x405C5503
-UI_SET_RELBIT = 0x40045566
-EV_SYN, EV_KEY, EV_REL = 0, 1, 2
+UI_SET_RELBIT, UI_SET_ABSBIT = 0x40045566, 0x40045567
+UI_ABS_SETUP = 0x401C5504
+EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
+# The last place of a pointer that says where it is.
+FAR = 32767
 CODES = {
     "ctrl": 29, "alt": 56, "shift": 42, "super": 125, "return": 28,
     "h": 35, "l": 38, "q": 16, "e": 18, "t": 20, "a": 30, "mute": 113,
+    "tab": 15, "esc": 1, "up": 103, "left": 105, "right": 106, "down": 108,
 }  # fmt: skip
 
 
 @contextlib.contextmanager
-def plugged(name, keys, axes=()):
+def plugged(name, keys, axes=(), places=()):
     """Plug a device in, and give the function that sends its events."""
     with open("/dev/uinput", "wb", buffering=0) as device:
         for kind in (EV_KEY, EV_REL)[: 1 + bool(axes)]:
@@ -34,6 +38,11 @@ def plugged(name, keys, axes=()):
             fcntl.ioctl(device, UI_SET_KEYBIT, code)
         for axis in axes:
             fcntl.ioctl(device, UI_SET_RELBIT, axis)
+        if places:
+            fcntl.ioctl(device, UI_SET_EVBIT, EV_ABS)
+        for axis in places:
+            fcntl.ioctl(device, UI_SET_ABSBIT, axis)
+            fcntl.ioctl(device, UI_ABS_SETUP, struct.pack("=HH6i", axis, 0, 0, 0, FAR, 0, 0, 0))
         fcntl.ioctl(device, UI_DEV_SETUP, struct.pack("=4H80sI", 3, 1, 1, 1, name, 0))
         fcntl.ioctl(device, UI_DEV_CREATE)
         time.sleep(1)  # udev names it, then the window manager opens it
@@ -78,3 +87,22 @@ def mouse():
             time.sleep(0.01)
 
         yield push
+
+
+@contextlib.contextmanager
+def pointer():
+    """Give the function that clicks at a place, as a virtual machine's
+    pointer does: right and down as shares of the screen."""
+    with plugged(b"Beonux test pointer", (0x110, 0x111), (), (0, 1)) as send:
+
+        def click(right, down):
+            """Go there, then press and let go."""
+            for axis, share in enumerate((right, down)):
+                send(EV_ABS, axis, round(share * FAR))
+            send(EV_SYN, 0, 0)
+            for value in (1, 0):
+                time.sleep(0.05)
+                send(EV_KEY, 0x110, value)
+                send(EV_SYN, 0, 0)
+
+        yield click

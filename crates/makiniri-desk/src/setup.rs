@@ -30,6 +30,8 @@ pub enum Does {
     Close,
     /// Let the window with the focus fill its screen, or no longer.
     Full,
+    /// Show all windows, or the desk again.
+    Overview,
     /// End the session.
     Quit,
 }
@@ -179,7 +181,7 @@ impl Setup {
             Ok((held, key, does)) => {
                 let says = |name: &str, what| node.props.iter().any(|p| p == &(name.into(), Value::Bool(what)));
                 let locked = says("allow-when-locked", true);
-                let once = matches!(does, Does::Close | Does::Full | Does::Quit);
+                let once = matches!(does, Does::Close | Does::Full | Does::Overview | Does::Quit);
                 let repeats = !once && !says("repeat", false);
                 self.binds.push(Bind {
                     held,
@@ -205,10 +207,10 @@ impl Setup {
     fn corners(&mut self, node: &Node) {
         let some = |name: &str| node.children.iter().any(|c| c.name == name);
         let radius = node.children.iter().find(|c| c.name == "geometry-corner-radius");
-        if let Some([Value::Num(n)]) = radius.map(|c| c.args.as_slice())
-            && (0.0..=100.0).contains(n)
-            && !some("match")
-        {
+        let Some([Value::Num(n)]) = radius.map(|c| c.args.as_slice()) else {
+            return;
+        };
+        if (0.0..=100.0).contains(n) && !some("match") {
             self.look.radius = n.round() as i32;
         }
     }
@@ -331,6 +333,7 @@ fn does(node: &Node) -> Result<Does, &'static str> {
         "spawn" | "spawn-sh" => Err("names no program"),
         "close-window" => Ok(Does::Close),
         "fullscreen-window" => Ok(Does::Full),
+        "toggle-overview" => Ok(Does::Overview),
         "quit" => Ok(Does::Quit),
         _ => {
             let words: Vec<String> = config::command(action)?.split(' ').map(str::to_owned).collect();

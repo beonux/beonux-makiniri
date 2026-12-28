@@ -64,6 +64,31 @@ pub fn shadow([x, y, w, h]: [i32; 4], radius: i32) -> Line {
     }
 }
 
+/// The colour behind the windows of a workspace in the overview.
+const CARD: [u8; 4] = [0x0D, 0x0D, 0x18, 0xB3];
+
+/// A workspace in the overview, the front first.
+pub(crate) fn card(area: [i32; 4], radius: i32, used: bool) -> Vec<Line> {
+    let form = Form {
+        frame: area,
+        radius,
+        wide: None,
+        soft: 0,
+    };
+    let fill = Line {
+        area,
+        colour: CARD,
+        form: Some(form),
+    };
+    let mut lines = if used {
+        frame(area, radius, 0, 1, ACCENT)
+    } else {
+        Vec::new()
+    };
+    lines.push(fill);
+    lines
+}
+
 /// The accent of Beonux.
 const ACCENT: [u8; 3] = [0x9C, 0xA2, 0xFF];
 /// Amber, for a question.

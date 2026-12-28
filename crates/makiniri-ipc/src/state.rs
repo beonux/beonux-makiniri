@@ -89,6 +89,8 @@ pub struct State {
     pub workspaces: Vec<Workspace>,
     /// The windows.
     pub windows: Vec<Window>,
+    /// Whether all windows are shown.
+    pub overview: bool,
 }
 
 /// The answer to an action that was taken on.
@@ -145,6 +147,7 @@ impl State {
             Request::Outputs => ("Outputs", self.outputs()),
             Request::Workspaces => ("Workspaces", self.workspaces()),
             Request::Windows => ("Windows", self.windows()),
+            Request::OverviewState => ("OverviewState", self.overview()),
             Request::FocusedWindow => ("FocusedWindow", self.focused_window().map(window).into()),
             Request::FocusedOutput => ("FocusedOutput", self.focused_output().map(output).into()),
         };
@@ -165,7 +168,14 @@ impl State {
             let list = map([("windows", self.windows())]);
             lines.push(map([("WindowsChanged", list)]).to_string());
         }
+        if before.is_none_or(|b| b.overview != self.overview) {
+            lines.push(map([("OverviewOpenedOrClosed", self.overview())]).to_string());
+        }
         lines
+    }
+
+    fn overview(&self) -> Value {
+        map([("is_open", self.overview.into())])
     }
 
     fn focused_window(&self) -> Option<&Window> {
