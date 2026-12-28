@@ -26,6 +26,6 @@ mod shell;
 mod status;
 
 pub use desk::{Desk, Screen, Told};
-pub use ring::{Line, ring, step_ms};
+pub use ring::{Form, Line, Look, ring, shadow, step_ms};
 pub use shell::Effect;
 pub use status::{By, Offer, Role, Signal, Status, offers};

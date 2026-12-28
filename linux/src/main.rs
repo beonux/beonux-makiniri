@@ -16,6 +16,7 @@ mod lock;
 mod night;
 mod plain;
 mod rings;
+mod round;
 mod session;
 mod shell;
 mod windows;

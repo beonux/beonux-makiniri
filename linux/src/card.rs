@@ -6,6 +6,7 @@
 use crate::{
     night::{self, Light},
     plain,
+    round::Shaders,
     wm::Wm,
 };
 use makiniri_desk::{
@@ -50,6 +51,7 @@ type Manager = DrmOutputManager<Allocator, Exporter, bool, DrmDeviceFd>;
 pub struct Card {
     pub manager: Manager,
     pub renderer: GlesRenderer,
+    pub shaders: Shaders,
     /// Its screens, left to right.
     pub heads: Vec<Head>,
     /// False while another session has the screens.
@@ -122,7 +124,8 @@ impl Wm {
         let fd = DrmDeviceFd::new(DeviceFd::from(fd));
         let (device, notifier) = DrmDevice::new(fd.clone(), true)?;
         let gbm = GbmDevice::new(fd)?;
-        let renderer = renderer(&gbm)?;
+        let mut renderer = renderer(&gbm)?;
+        let shaders = Shaders::new(&mut renderer)?;
         let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
         let formats = renderer.egl_context().dmabuf_render_formats().clone();
         let exporter = GbmFramebufferExporter::new(gbm.clone(), NodeFilter::None);
@@ -131,6 +134,7 @@ impl Wm {
         self.card = Some(Card {
             manager,
             renderer,
+            shaders,
             heads: Vec::new(),
             active: true,
         });

@@ -182,6 +182,7 @@ impl Wm {
     }
 
     fn set_layout(&mut self) {
+        self.desk.set_look(self.setup.look);
         for line in &self.setup.layout {
             let words: Vec<&str> = line.iter().map(String::as_str).collect();
             if let Err(why) = self.desk.command(&words) {

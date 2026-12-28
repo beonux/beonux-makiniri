@@ -46,6 +46,8 @@ All notable changes are recorded here, in the form of
 - A window can fill its screen, over the bar and without a ring, when its
   program asks or by a key. Another window that gets the focus is seen at
   once; going back fills the screen again.
+- Windows have round corners, as the config file asks, and their rings go
+  round them. A window can cast a shadow, which falls behind every window.
 - A ring around each window says how the work in it stands: at rest, at
   work, waiting for a person, or failed until the person acknowledges it.
   Each has a form of its own and is seen on any wallpaper, and none moves

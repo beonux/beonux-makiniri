@@ -38,6 +38,17 @@ pub fn scale(pixels: (i32, i32), millimetres: (i32, i32)) -> f64 {
     }
 }
 
+/// The parts of a window, `[x, y, width, height]`, that its round corners
+/// leave whole: three bars that lie over each other.
+pub fn cross([x, y, w, h]: [i32; 4], radius: i32) -> [[i32; 4]; 3] {
+    let cut = radius.min(w / 2).min(h / 2).max(0);
+    [
+        [x + cut, y, w - 2 * cut, cut],
+        [x, y + cut, w, h - 2 * cut],
+        [x + cut, y + h - cut, w - 2 * cut, cut],
+    ]
+}
+
 /// The parent in a line of `/proc/<pid>/stat`: number, name, state, parent.
 /// The name is in brackets and may hold any character, brackets too.
 pub fn parent(stat: &str) -> Option<i32> {
@@ -156,6 +167,21 @@ mod tests {
         assert_eq!(scale((1920, 1080), (527, 296)), 1.0, "a 24-inch screen");
         assert_eq!(scale((3840, 2160), (0, 0)), 1.0, "a projector that does not say");
         assert_eq!(scale((1280, 800), (120, 75)), 1.0, "too few lines to spare");
+    }
+
+    #[test]
+    fn corners_leave_the_rest_of_a_window_whole() {
+        let parts = cross([10, 20, 100, 50], 13);
+        let has = |x, y| {
+            parts
+                .iter()
+                .any(|[l, t, w, h]| (*l..l + w).contains(&x) && (*t..t + h).contains(&y))
+        };
+        for (x, y) in (10..110).flat_map(|x| (20..70).map(move |y| (x, y))) {
+            let corner = !(23..97).contains(&x) && !(33..57).contains(&y);
+            assert_eq!(has(x, y), !corner, "{x} {y}");
+        }
+        assert_eq!(cross([0, 0, 10, 10], 99)[1], [0, 5, 10, 0], "no more than there is");
     }
 
     #[test]

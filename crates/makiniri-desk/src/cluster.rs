@@ -7,7 +7,7 @@
 //! lead of the cluster; the others came for its sake and go with it.
 
 use crate::{
-    Desk, Effect, Line, Told, ring,
+    Desk, Effect, Line, Told, ring, shadow,
     status::{By, Offer, Role, Signal, Status, offers},
     step_ms,
 };
@@ -205,7 +205,8 @@ impl Desk {
 
     /// The rings to draw, for each window on a screen, the front first, at
     /// `ms` milliseconds since the start; and in how many a moving one
-    /// changes, when there is one.
+    /// changes, when there is one. The shadows come with the number 0: they
+    /// fall behind every window, not on the one beside.
     #[must_use]
     pub fn rings(&self, ms: u64) -> (Vec<(u32, Vec<Line>)>, Option<u64>) {
         let (focused, mut next) = (self.focused(), None);
@@ -221,9 +222,15 @@ impl Desk {
                 next = [next, left].into_iter().flatten().min();
                 // The count may start again after 27 years.
                 let step = time.map(|t| u32::try_from(ms / t).unwrap_or(0));
-                (id, ring(area, status, focused == Some(id), step))
+                (id, ring(area, self.look.radius, status, focused == Some(id), step))
             });
-        (rings.collect(), next)
+        let mut all: Vec<_> = rings.collect();
+        if self.look.shadow {
+            let cast = self.shown().into_iter().filter(|(id, _)| !full.contains(id));
+            let shadows = cast.map(|(_, area)| shadow(area, self.look.radius)).collect();
+            all.push((0, shadows));
+        }
+        (all, next)
     }
 
     /// What to tell the shell of a window beside its place.

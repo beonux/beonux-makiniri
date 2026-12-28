@@ -193,3 +193,14 @@ fn a_screen_has_its_size_and_scale() {
     assert_eq!(setup.left.len(), 6);
     assert_eq!(setup.left[5], "line 2: output off: not on Linux yet");
 }
+
+#[test]
+fn windows_have_corners_and_a_shadow() {
+    let look = |text| alone(text).look;
+    let ours = look("layout { shadow { on; softness 40; }; }\nwindow-rule { geometry-corner-radius 13; }");
+    assert_eq!((ours.radius, ours.shadow), (13, true));
+    let none = look("layout { shadow { off; }; }\nwindow-rule { match app-id=\"x\"; geometry-corner-radius 13; }");
+    assert_eq!(none, crate::Look::default());
+    assert_eq!(look("window-rule { geometry-corner-radius 999; }").radius, 0);
+    assert_eq!(look("window-rule { opacity 1; }").radius, 0);
+}

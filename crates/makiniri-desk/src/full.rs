@@ -54,6 +54,17 @@ mod tests {
             [2],
             "no ring around it"
         );
+        desk.set_look(crate::Look {
+            radius: 13,
+            shadow: true,
+        });
+        let (rings, _) = desk.rings(0);
+        assert_eq!(
+            (rings[1].0, rings[1].1.len()),
+            (0, 1),
+            "one shadow, for the other window"
+        );
+        assert_eq!(desk.radius(), 13);
         desk.focus(2);
         assert_eq!(desk.full_on(0), Some(1), "it stays while the person works beside it");
         desk.focus(1);

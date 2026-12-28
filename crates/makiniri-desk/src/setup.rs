@@ -9,6 +9,7 @@
 //! over an earlier one, so a file that is included last has the last word.
 //! What the desk cannot do is named in `left`, never dropped in silence.
 
+use crate::Look;
 use makiniri_ipc::Shape;
 use makiniri_layout::{
     actions, config,
@@ -105,6 +106,8 @@ pub struct Setup {
     /// Screens, by name or by maker, model and serial number, and what each
     /// is to become.
     pub screens: Vec<(String, Shape)>,
+    /// How windows look.
+    pub look: Look,
     /// Lines that the desk cannot do, and why.
     pub left: Vec<String>,
     binds: Vec<Bind>,
@@ -135,6 +138,8 @@ impl Setup {
                     self.env.extend(named);
                 }
                 "output" => self.screen(node),
+                "layout" => self.shadow(node),
+                "window-rule" => self.corners(node),
                 "input" => node.children.iter().for_each(|d| self.device(d)),
                 _ => {}
             }
@@ -178,6 +183,26 @@ impl Setup {
                 });
             }
             Err(why) => self.left.push(format!("line {}: {}: {why}", node.line, node.name)),
+        }
+    }
+
+    fn shadow(&mut self, node: &Node) {
+        for shadow in node.children.iter().filter(|c| c.name == "shadow") {
+            self.look.shadow = shadow.children.iter().any(|c| c.name == "on");
+        }
+    }
+
+    /// Every window has the same corners; a rule for some windows is not
+    /// for this.
+    #[allow(clippy::cast_possible_truncation)] // the range is checked first
+    fn corners(&mut self, node: &Node) {
+        let some = |name: &str| node.children.iter().any(|c| c.name == name);
+        let radius = node.children.iter().find(|c| c.name == "geometry-corner-radius");
+        if let Some([Value::Num(n)]) = radius.map(|c| c.args.as_slice())
+            && (0.0..=100.0).contains(n)
+            && !some("match")
+        {
+            self.look.radius = n.round() as i32;
         }
     }
 

@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Windows have round corners and a shadow, on a real screen.
+
+Run it as `lock_test.py` is run. It takes about five seconds.
+"""
+
+import pathlib
+import time
+import unittest
+
+import screen
+import trial
+from trial import ACCENT, BLACK, WINDOW, Trial
+
+RADIUS = 13
+CORNERS = "window-rule { geometry-corner-radius 13; }\n"
+SHADOW = "layout { shadow { on; }; }\n"
+
+
+class LookTests(Trial):
+    """One window manager, with a config file, for each test."""
+
+    def call(self):
+        """Start it with round corners and nothing else."""
+        self.config = pathlib.Path(self.folder.name) / "config.kdl"
+        self.config.write_text(CORNERS, encoding="utf-8")
+        return [trial.PROGRAM, "-c", str(self.config)]
+
+    def sees(self, *wanted):
+        """Round edges mix colours: only ask that these are there."""
+        for _ in range(20):
+            if {bytes(colour) for colour in wanted} <= trial.colours(self.card):
+                return
+            time.sleep(0.1)
+        self.fail(f"not all of {wanted}")
+
+    def picture(self):
+        """The colour at a point of the screen, and the window's edges."""
+        time.sleep(0.4)
+        width, _, pixels = screen.grab(self.card)
+
+        def at(x, y):
+            return tuple(pixels[3 * (y * width + x) : 3 * (y * width + x) + 3])
+
+        spots = [n // 3 for n in range(0, len(pixels), 3) if pixels[n : n + 3] == bytes(WINDOW)]
+        across, down = [s % width for s in spots], [s // width for s in spots]
+        return at, (min(across), min(down), max(across), max(down))
+
+    def test_corners_are_round(self):
+        """Each corner of the window shows what is behind; its sides do not."""
+        at, (left, top, right, low) = self.picture()
+        for x, y in ((left, top), (right, top), (left, low), (right, low)):
+            self.assertNotEqual(at(x, y), WINDOW)
+        for x in (left + RADIUS + 1, right - RADIUS - 1):
+            self.assertEqual((at(x, top), at(x, low)), (WINDOW, WINDOW))
+        for y in (top + RADIUS + 1, low - RADIUS - 1):
+            self.assertEqual((at(left, y), at(right, y)), (WINDOW, WINDOW))
+        # The ring goes round the corner: its middle lies on the diagonal.
+        middle, far = RADIUS, round((RADIUS + 1) * 0.7071)
+        ring = at(left + middle - far, top + middle - far)
+        self.assertLess(sum(abs(a - b) for a, b in zip(ring, ACCENT)), 60, ring)
+        # And nothing sticks out beyond it.
+        self.assertEqual(at(left - 2, top - 2), BLACK)
+
+    def test_a_full_window_has_its_corners(self):
+        """It fills the screen to the last pixel."""
+        self.act("FullscreenWindow", id=None)
+        time.sleep(0.4)
+        self.assertEqual(trial.colours(self.card), {bytes(WINDOW)})
+
+    def test_a_shadow_falls(self):
+        """Below the window more than above, and only when it is asked for."""
+        at, (left, top, right, low) = self.picture()
+        middle = (left + right) // 2
+        self.assertEqual(at(middle, low + 6), BLACK)
+        self.config.write_text(CORNERS + SHADOW, encoding="utf-8")
+        self.act("LoadConfigFile")
+        at, _ = self.picture()
+        below, above = at(middle, low + 6), at(middle, top - 6)
+        self.assertGreater(sum(below), sum(above), "its colour is lighter than black")
+
+
+if __name__ == "__main__":
+    unittest.main()

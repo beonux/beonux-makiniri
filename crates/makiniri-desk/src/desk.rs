@@ -3,7 +3,7 @@
 
 //! Screens and windows, and where each window goes.
 
-use crate::cluster::Kept;
+use crate::{Look, cluster::Kept};
 use makiniri_layout::{Layout, Rect, Strip, WindowId, actions};
 use std::collections::BTreeMap;
 
@@ -53,6 +53,7 @@ pub struct Desk {
     names: Vec<String>,
     last: u32,
     gap: f64,
+    pub(crate) look: Look,
 }
 
 fn rect(area: [i32; 4]) -> Rect {
@@ -89,7 +90,19 @@ impl Desk {
             names: Vec::new(),
             last: 0,
             gap,
+            look: Look::default(),
         }
+    }
+
+    /// Windows look like this from now on.
+    pub fn set_look(&mut self, look: Look) {
+        self.look = look;
+    }
+
+    /// The radius of a window's corners.
+    #[must_use]
+    pub fn radius(&self) -> i32 {
+        self.look.radius
     }
 
     /// These are the screens now. Windows of one that left go to another
