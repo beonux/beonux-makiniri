@@ -161,8 +161,7 @@ impl WlrLayerShellHandler for Wm {
             .and_then(Output::from_resource)
             .or_else(|| self.output_at(self.pointer()));
         let Some(output) = output else {
-            surface.send_close();
-            return;
+            return surface.send_close();
         };
         let layer = LayerSurface::new(surface, namespace);
         kept(layer_map_for_output(&output).map_layer(&layer), "a bar has no place");

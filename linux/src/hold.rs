@@ -115,9 +115,8 @@ impl PointerConstraintsHandler for Wm {
     /// A game that draws its own pointer says where ours continues. Only on
     /// its own surface: no program moves the pointer elsewhere.
     fn cursor_position_hint(&mut self, surface: &WlSurface, pointer: &PointerHandle<Self>, hint: At) {
-        let Some((there, corner)) = self.under(pointer.current_location()) else {
-            return;
-        };
+        let under = self.under(pointer.current_location());
+        let Some((there, corner)) = under else { return };
         let to = corner + hint;
         let same = |p: Option<(WlSurface, At)>| p.is_some_and(|(s, _)| s == *surface);
         if there == *surface && matches!(self.hold(surface, pointer), Hold::Still) && same(self.under(to)) {

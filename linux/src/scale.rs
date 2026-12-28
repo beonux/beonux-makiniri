@@ -52,8 +52,7 @@ impl FractionalScaleHandler for Wm {
     /// Before a new surface has a place, it hears of the screen with the
     /// pointer, where it will most likely open.
     fn new_fractional_scale(&mut self, surface: WlSurface) {
-        if let Some(output) = self.output_at(self.pointer()) {
-            with_states(&surface, |data| tell(&surface, data, &output));
-        }
+        let output = self.output_at(self.pointer());
+        output.inspect(|output| with_states(&surface, |data| tell(&surface, data, output)));
     }
 }

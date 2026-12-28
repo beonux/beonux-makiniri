@@ -73,8 +73,8 @@ class NamelessTests(Trial):
         self.assertEqual(sorted(name or "" for name in names), ["", "org.example.Two-words"])
 
 
-class ProgramTests(Trial):
-    """The first window, and a program of the test."""
+class Programs(Trial):
+    """The first window, and programs of the test."""
 
     def program(self, kind=Program, **env):
         """It connects as the others do."""
@@ -98,6 +98,26 @@ class ProgramTests(Trial):
         wide, _, pixels = screen.grab(self.card)
         at = next(n // 3 for n in range(0, len(pixels), 3) if pixels[n : n + 3] == colour.to_bytes(3))
         return at % wide, at // wide
+
+    def bar(self, program, over, edges, high, keys):
+        """A bar of the program, painted, with what it wants of the keyboard."""
+        layers = program.bind("zwlr_layer_shell_v1", 4)
+        surface, layer = program.new(), program.new()
+        program.send(program.compositor, 0, surface)
+        program.send(layers, 0, layer, surface, 0, over, "bar")
+        for code, words in ((0, (0, high)), (1, (edges,)), (2, (-1,)), (4, (keys,))):
+            program.send(layer, code, *words)
+        program.send(surface, 6)
+        program.look()
+        serial, wide, high = struct.unpack("<III", program.last_of(layer, 0))
+        program.send(layer, 6, serial)
+        paint(program, program.shm, surface, (wide, high), MENU)
+        program.look()
+        return surface
+
+
+class ProgramTests(Programs):
+    """What such a program asks for."""
 
     def copying(self, program):
         """A program with a clipboard, which need not have a window."""
@@ -395,22 +415,6 @@ class ProgramTests(Trial):
         paint(program, program.shm, menu, (90, 55), MENU)
         program.look()
         self.assertIn(MENU.to_bytes(3), colours(self.card))
-
-    def bar(self, program, over, edges, high, keys):
-        """A bar of the program, painted, with what it wants of the keyboard."""
-        layers = program.bind("zwlr_layer_shell_v1", 4)
-        surface, layer = program.new(), program.new()
-        program.send(program.compositor, 0, surface)
-        program.send(layers, 0, layer, surface, 0, over, "bar")
-        for code, words in ((0, (0, high)), (1, (edges,)), (2, (-1,)), (4, (keys,))):
-            program.send(layer, code, *words)
-        program.send(surface, 6)
-        program.look()
-        serial, wide, high = struct.unpack("<III", program.last_of(layer, 0))
-        program.send(layer, 6, serial)
-        paint(program, program.shm, surface, (wide, high), MENU)
-        program.look()
-        return surface
 
     def test_a_window_floats_where_its_title_bar_is_let_go(self):
         """Far enough down it is not put away; with Super it would be."""

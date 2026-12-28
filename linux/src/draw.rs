@@ -117,7 +117,6 @@ impl Wm {
     /// Wait as long as one picture lasts, so that a program that asks for
     /// the next one without drawing does not keep us busy.
     fn rest(&self, head: &mut Head) {
-        head.now = Now::Waits;
         let (crtc, rate) = (
             head.drm.crtc(),
             head.output.current_mode().map_or(60_000, |m| m.refresh.max(1_000)),
@@ -127,9 +126,7 @@ impl Wm {
             wm.ready(crtc);
             TimeoutAction::Drop
         });
-        if added.is_err() {
-            head.now = Now::Ready;
-        }
+        head.now = if added.is_ok() { Now::Waits } else { Now::Ready };
     }
 
     /// Everything on this screen, the front first. `hidden` is a locked
@@ -204,14 +201,13 @@ impl Wm {
             }
         }
         for (id, [x, y, w, h]) in self.drawn_on(output).into_iter().rev() {
-            if let Some(window) = self.windows.get(&id) {
-                let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
-                pieces.extend(if small {
-                    small_pieces(renderer, shaders, window, (area, radius), scale)
-                } else {
-                    body_pieces(renderer, shaders, window, (area, radius), scale)
-                });
-            }
+            let Some(window) = self.windows.get(&id) else { continue };
+            let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
+            pieces.extend(if small {
+                small_pieces(renderer, shaders, window, (area, radius), scale)
+            } else {
+                body_pieces(renderer, shaders, window, (area, radius), scale)
+            });
             pieces.extend(self.rings.pieces(shaders, id, corner, scale));
         }
         pieces.extend(self.rings.pieces(shaders, 0, corner, scale)); // the shadows
@@ -325,9 +321,7 @@ fn body_pieces(
     scale: Scale<f64>,
 ) -> Vec<Piece> {
     let at = area.loc - window.geometry().loc;
-    let Some(top) = window.toplevel() else {
-        return Vec::new();
-    };
+    let Some(top) = window.toplevel() else { return vec![] };
     if radius == 0 {
         let at = at.to_physical_precise_round(scale);
         return tree(renderer, top.wl_surface(), at, scale, Kind::Unspecified);
@@ -355,9 +349,8 @@ fn small_pieces(
     scale: Scale<f64>,
 ) -> Vec<Piece> {
     let own = window.geometry();
-    let Some(top) = window.toplevel().filter(|_| own.size.w > 0) else {
-        return Vec::new();
-    };
+    let top = window.toplevel().filter(|_| own.size.w > 0);
+    let Some(top) = top else { return vec![] };
     let whole: Rectangle<i32, Physical> = area.to_physical_precise_round(scale);
     let radius = Size::<i32, Logical>::from((radius, 0))
         .to_physical_precise_round::<_, i32>(scale)

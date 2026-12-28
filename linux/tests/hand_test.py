@@ -21,7 +21,7 @@ from programs_test import Program
 from trial import Trial
 
 SHIFT, CONTROL, LOGO = 1, 4, 64
-LETTER_A, LETTER_T = 30, 20
+LETTER_A, LETTER_C, LETTER_T = 30, 46, 20
 
 
 class HandTests(Trial):
@@ -67,7 +67,7 @@ class HandTests(Trial):
             elif (sender, code) == (keys, 3):
                 _, _, key, down = struct.unpack("<4I", body)
                 said.append((key, down, held))
-        return [each for each in said if each[0] in (LETTER_A, LETTER_T)], held
+        return [each for each in said if each[0] in (LETTER_A, LETTER_C, LETTER_T)], held
 
     def test_a_letter_comes_with_control(self):
         """And afterwards the program hears what is really held: nothing."""
@@ -86,7 +86,7 @@ class HandTests(Trial):
     def test_a_terminal_and_another_computer_are_different(self):
         """Control and Shift in the first, and what was pressed in the second."""
         for app, wanted in (("kitty", SHIFT | CONTROL), ("org.gnome.Boxes", LOGO)):
-            said, _ = self.heard("super+a", app=app)
+            said, _ = self.heard("super+c", app=app)
             self.assertEqual(said[0][2] & (SHIFT | CONTROL | LOGO), wanted, app)
 
     def test_a_terminal_writes_no_signs_for_a_key_that_does_nothing(self):

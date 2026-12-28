@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Run every test of the Linux part, and say which share of its lines ran.
 
-    python3 tests/every.py 96
+    python3 tests/every.py 97.5
 
 from the folder `linux`, on a test machine with `vkms` and `uinput`, as a
 person who may use `sudo`. The number is the least share, in per cent; raise

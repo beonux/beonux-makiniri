@@ -12,6 +12,7 @@ import time
 import unittest
 
 import screen
+from keyboard import pointer
 from trial import ACCENT, BLACK, HERE, WINDOW, Trial
 
 LOCK, OTHER = (0x20, 0x30, 0x40), (0x11, 0x66, 0x22)
@@ -126,6 +127,17 @@ class ShareTests(Trial):
         lock.stdin.flush()
         self.sees(BLACK, WINDOW, ACCENT)
         self.assertEqual(self.answer(one)[2:], names(WINDOW))
+
+    def test_a_window_with_the_pointer(self):
+        """The arrow is on it; when nobody shares any more, the work for it ends."""
+        with pointer() as go:
+            go(0.25, 0.5, press=False)
+            caller = self.caller("0+")
+            self.assertGreater(len(self.next(caller)[2:]), 1)
+        caller.kill()
+        caller.wait()
+        time.sleep(1)
+        self.sees(BLACK, WINDOW, ACCENT)
 
     def test_a_program_that_leaves_does_no_harm(self):
         """In the middle of a picture, too."""

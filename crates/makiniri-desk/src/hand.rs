@@ -24,6 +24,11 @@ const TERMINALS: [&str; 9] = [
     "org.beonux.install",
 ];
 
+/// What a terminal is told of: copy, paste, a new tab or window, close, and
+/// the size of the letters. With any other key it would open a tool of its
+/// own, or write the key out as signs.
+const IN_TERMINALS: &str = "cvtnw+=-";
+
 /// Apps that show another computer, which wants the key itself.
 const OTHERS: [&str; 5] = [
     "virt-manager",
@@ -90,11 +95,13 @@ pub fn for_app(held: Held, key: char, app: &str) -> Option<Held> {
     let ours = matches!(key.to_ascii_lowercase(), 'h' | 'm');
     let fits = held.logo && !held.ctrl && !held.alt && key.is_ascii_graphic() && !ours;
     let app = app.to_ascii_lowercase();
-    let is = |all: &[&str]| all.iter().any(|name| app.starts_with(name));
-    (fits && !is(&OTHERS)).then(|| Held {
+    let terminal = is_terminal(&app);
+    let known = !terminal || IN_TERMINALS.contains(key.to_ascii_lowercase());
+    let other = OTHERS.iter().any(|name| app.starts_with(name));
+    (fits && known && !other).then_some(Held {
         ctrl: true,
         alt: false,
-        shift: held.shift || is(&TERMINALS),
+        shift: held.shift || terminal,
         logo: false,
     })
 }
@@ -103,8 +110,14 @@ pub fn for_app(held: Held, key: char, app: &str) -> Option<Held> {
 /// terminal would write it out as signs, such as `[108;11u`.
 #[must_use]
 pub fn is_lost(held: Held, app: &str) -> bool {
+    held.logo && is_terminal(app)
+}
+
+/// Whether this app is a terminal: a field for text and nothing else.
+#[must_use]
+pub fn is_terminal(app: &str) -> bool {
     let app = app.to_ascii_lowercase();
-    held.logo && TERMINALS.iter().any(|name| app.starts_with(name))
+    TERMINALS.iter().any(|name| app.starts_with(name))
 }
 
 /// `Mod+Shift+H`: the keys held, and the key.
@@ -226,6 +239,24 @@ mod tests {
     fn a_terminal_hears_of_no_key_with_super() {
         assert!(is_lost(SUPER, "kitty") && is_lost(Held { alt: true, ..SUPER }, "org.gnome.Ptyxis"));
         assert!(!is_lost(CONTROL, "kitty") && !is_lost(SUPER, "org.gnome.TextEditor"));
+    }
+
+    #[test]
+    fn a_terminal_hears_only_of_keys_it_has_a_use_for() {
+        for key in ['d', 'i', 'j', 'u', '1', ','] {
+            assert_eq!(for_app(SUPER, key, "kitty"), None, "{key}");
+        }
+        assert!(
+            ['c', 'v', 'T', 'n', 'w', '+', '=']
+                .iter()
+                .all(|k| for_app(SUPER, *k, "kitty").is_some())
+        );
+    }
+
+    #[test]
+    fn a_terminal_is_known_by_its_name() {
+        assert!(is_terminal("kitty") && is_terminal("org.gnome.Ptyxis"));
+        assert!(!is_terminal("org.gnome.TextEditor") && !is_terminal(""));
     }
 
     #[test]

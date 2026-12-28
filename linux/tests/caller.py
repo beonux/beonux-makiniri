@@ -31,6 +31,7 @@ def handle_of(way, wanted):
 
 def source_of(way, what):
     """What is shared, as the protocol names it."""
+    what = what.removesuffix("+")
     if what in ("screen", "pointer"):
         maker, thing = way.bind("ext_output_image_capture_source_manager_v1"), way.bind("wl_output")
     else:
@@ -51,7 +52,7 @@ class Call:
         manager = self.way.bind("ext_image_copy_capture_manager_v1")
         source = source_of(self.way, what)
         self.session = self.way.new()
-        self.way.send(manager, 0, self.session, source, int(what == "pointer"))
+        self.way.send(manager, 0, self.session, source, int(what == "pointer" or what.endswith("+")))
         while not self.told:
             self.hear()
 

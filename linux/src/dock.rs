@@ -55,11 +55,9 @@ fn states(window: &Listed, version: u32) -> Vec<u8> {
 impl Dock {
     /// A window is new to this dock.
     fn meet(&mut self, display: &DisplayHandle, window: &Listed) {
-        let Some(client) = self.manager.client() else { return };
-        let version = self.manager.version();
-        let Ok(handle) = client.create_resource::<Handle, _, Wm>(display, version, Of(window.id)) else {
-            return;
-        };
+        let made = |c: Client| c.create_resource::<_, _, Wm>(display, self.manager.version(), Of(window.id));
+        let made: Option<Handle> = self.manager.client().and_then(|c| made(c).ok());
+        let Some(handle) = made else { return };
         self.manager.toplevel(&handle);
         let nothing = Listed {
             title: String::new(),

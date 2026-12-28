@@ -15,7 +15,7 @@ use smithay::{
         PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, PopupUngrabStrategy, Window,
         find_popup_root_surface, get_popup_toplevel_coords,
     },
-    input::{Seat, pointer::Focus},
+    input::pointer::Focus,
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel::{ResizeEdge, State},
         wayland_server::{
@@ -110,11 +110,10 @@ impl Wm {
 
     /// A window has said what it is, and gets its place.
     fn arrive(&mut self, surface: &WlSurface) {
-        let Some(at) = self.new.iter().position(|w| is(w, surface)) else {
-            return;
-        };
-        let window = self.new.remove(at);
-        let Some(top) = window.toplevel().cloned() else {
+        let found = self.new.iter().position(|w| is(w, surface));
+        let window = found.map(|at| self.new.remove(at));
+        let top = window.as_ref().and_then(|w| w.toplevel()).cloned();
+        let (Some(window), Some(top)) = (window, top) else {
             return;
         };
         let told = self.told(&top);
@@ -217,18 +216,15 @@ impl Wm {
     /// Keep a menu on the screen its window is on.
     fn fit_popup(&self, popup: &PopupSurface) {
         let kind = PopupKind::Xdg(popup.clone());
-        let Ok(root) = find_popup_root_surface(&kind) else {
-            return;
-        };
+        let root = find_popup_root_surface(&kind).ok();
         let bar = || {
-            let area = self.bar_area(&root)?;
+            let area = self.bar_area(root.as_ref()?)?;
             let screens = self.desk.screens();
             Some((screens.get(self.desk.screen_at(area[0], area[1]))?, area))
         };
-        let window = || self.desk.place_of(self.window_of(&root)?);
-        let Some((screen, [x, y, _, _])) = bar().or_else(window) else {
-            return;
-        };
+        let window = || self.desk.place_of(self.window_of(root.as_ref()?)?);
+        let place = bar().or_else(window);
+        let Some((screen, [x, y, _, _])) = place else { return };
         let [left, above, w, h] = screen.area;
         let mut free = Rectangle::new((left - x, above - y).into(), (w, h).into());
         free.loc -= get_popup_toplevel_coords(&kind);
@@ -348,14 +344,11 @@ impl XdgShellHandler for Wm {
         popup.send_repositioned(token);
     }
 
-    fn grab(&mut self, popup: PopupSurface, seat: WlSeat, serial: Serial) {
+    fn grab(&mut self, popup: PopupSurface, _: WlSeat, serial: Serial) {
         let kind = PopupKind::Xdg(popup);
-        let (Some(seat), Ok(root)) = (Seat::<Self>::from_resource(&seat), find_popup_root_surface(&kind)) else {
-            return;
-        };
-        let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else {
-            return;
-        };
+        let root = find_popup_root_surface(&kind).ok();
+        let grab = root.and_then(|root| self.popups.grab_popup(root, kind, &self.seat, serial).ok());
+        let Some(mut grab) = grab else { return };
         let (keyboard, pointer) = (self.keyboard.clone(), self.mouse.clone());
         let before = grab.previous_serial().unwrap_or(serial);
         let other = |held: bool, ours: bool| held && !ours;

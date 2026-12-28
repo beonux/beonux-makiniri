@@ -162,9 +162,8 @@ impl Wm {
             }
             return;
         }
-        let Some(pieces) = self.shared_pieces(card, of, form, cast.session.draw_cursor()) else {
-            return;
-        };
+        let pieces = self.shared_pieces(card, of, form, cast.session.draw_cursor());
+        let Some(pieces) = pieces else { return };
         if cast.is_same(form, &pieces) && !cast.is_old() {
             return;
         }

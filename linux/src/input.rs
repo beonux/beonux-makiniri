@@ -48,17 +48,15 @@ pub fn start(events: &LoopHandle<'static, Wm>) -> Result<LibSeatSession, Box<dyn
     devices
         .udev_assign_seat(&session.seat())
         .map_err(|()| "no input devices on this seat")?;
-    events.insert_source(
-        LibinputInputBackend::new(devices.clone()),
-        |event, (), wm| match event {
-            InputEvent::DeviceAdded { device } => wm.plugged_in(device),
-            InputEvent::DeviceRemoved { device } => {
-                wm.pads.retain(|pad| *pad != device);
-                wm.boards.retain(|board| *board != device);
-            }
-            event => wm.input(event),
-        },
-    )?;
+    let plugged = LibinputInputBackend::new(devices.clone());
+    events.insert_source(plugged, |event, (), wm| match event {
+        InputEvent::DeviceAdded { device } => wm.plugged_in(device),
+        InputEvent::DeviceRemoved { device } => {
+            wm.pads.retain(|pad| *pad != device);
+            wm.boards.retain(|board| *board != device);
+        }
+        event => wm.input(event),
+    })?;
     events.insert_source(notifier, move |event, (), wm| match event {
         SessionEvent::PauseSession => {
             devices.suspend();
@@ -133,9 +131,7 @@ impl Wm {
             |wm, held, key| wm.meant(*held, &key, down),
         );
         self.super_key(keyboard.modifier_state().logo);
-        if self.bar_with_keys().is_some() {
-            self.shell_used = Some(Instant::now());
-        }
+        self.shell_used = self.bar_with_keys().map(|_| Instant::now()).or(self.shell_used);
         if let Some(Pressed::Hand(held)) = pressed {
             return self.lend(event.key_code(), held, event.time());
         }
@@ -305,10 +301,7 @@ impl Wm {
             return self.give_focus();
         }
         let Some((surface, _)) = under else { return };
-        let mut root = surface;
-        while let Some(parent) = smithay::wayland::compositor::get_parent(&root) {
-            root = parent;
-        }
+        let root = crate::windows::root(&surface);
         if let Some(id) = self.window_of(&root) {
             self.bar = None;
             self.desk.focus(id);

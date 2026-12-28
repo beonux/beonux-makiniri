@@ -8,7 +8,7 @@ use crate::plain;
 use makiniri_desk::{Form, Line};
 use smithay::{
     backend::renderer::{
-        element::{Element, Id, Kind, RenderElement, UnderlyingStorage, surface::WaylandSurfaceRenderElement},
+        element::{Element, Id, Kind, RenderElement, surface::WaylandSurfaceRenderElement},
         gles::{
             GlesError, GlesFrame, GlesPixelProgram, GlesRenderer, GlesTexProgram, Uniform, UniformName, UniformType,
         },
@@ -55,7 +55,8 @@ impl Shaders {
     }
 }
 
-/// What a window's program drew, without the corners of the window.
+/// What a window's program drew, without the corners of the window. It gives
+/// no storage: a screen that showed it by itself would show the corners.
 pub struct Rounded {
     pub inner: WaylandSurfaceRenderElement<GlesRenderer>,
     pub program: GlesTexProgram,
@@ -189,11 +190,6 @@ impl RenderElement<GlesRenderer> for Rounded {
         let drawn = RenderElement::<GlesRenderer>::draw(&self.inner, frame, src, dst, damage, opaque, cache);
         frame.clear_tex_program_override();
         drawn
-    }
-
-    /// The screen cannot show it by itself: it would show the corners.
-    fn underlying_storage(&self, _: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
-        None
     }
 }
 

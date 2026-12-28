@@ -47,12 +47,9 @@ impl Wm {
             return;
         }
         let Some((surface, _)) = self.under(at) else { return };
-        let Some(id) = self.window_of(&crate::windows::root(&surface)) else {
-            return;
-        };
-        let Some((_, [x, y, w, h])) = self.desk.place_of(id) else {
-            return;
-        };
+        let window = self.window_of(&crate::windows::root(&surface));
+        let placed = window.and_then(|id| Some((id, self.desk.place_of(id)?.1)));
+        let Some((id, [x, y, w, h])) = placed else { return };
         let side = |at: f64, start: i32, length: i32| if at < f64::from(start + length / 2) { -1 } else { 1 };
         let edges = match button {
             LEFT => (0, 0),

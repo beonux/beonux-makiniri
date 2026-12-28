@@ -37,7 +37,7 @@ use smithay::{
         wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode,
         wayland_server::{
             Client, Display, DisplayHandle, Resource,
-            backend::{ClientData, ClientId, DisconnectReason},
+            backend::ClientData,
             protocol::{wl_buffer::WlBuffer, wl_surface::WlSurface},
         },
     },
@@ -173,10 +173,7 @@ pub struct Program {
     sandboxed: bool,
 }
 
-impl ClientData for Program {
-    fn initialized(&self, _: ClientId) {}
-    fn disconnected(&self, _: ClientId, _: DisconnectReason) {}
-}
+impl ClientData for Program {}
 
 /// Whether a program may draw over others, lock the screen and read the
 /// clipboard unasked: not from a sandbox.
@@ -438,7 +435,7 @@ impl SeatHandler for Wm {
         let client = focused.and_then(|s| self.display.get_client(s.id()).ok());
         set_data_device_focus(&self.display, seat, client.clone());
         set_primary_focus(&self.display, seat, client);
-        self.with_text(false);
+        self.no_field();
     }
 }
 

@@ -95,9 +95,6 @@ impl Wm {
     /// Write a picture of a window, whole and with its round corners, to a
     /// new file that only this user can read.
     pub fn shoot(&mut self, id: u32, path: &str, pointer: bool) -> Result<(), Box<dyn Error>> {
-        if self.locked.state.hides() {
-            return Err("the screen is locked".into());
-        }
         let mut card = self.card.take().ok_or("there is no screen")?;
         let picture = self.window_picture(&mut card, id, pointer);
         self.card = Some(card);
@@ -127,13 +124,8 @@ impl Wm {
         pieces.extend(window_pieces(&mut card.renderer, &card.shaders, window, look, scale));
         let size: Size<i32, Physical> = area.size.to_physical_precise_round(scale);
         let whole = Rectangle::from_size((size.w, size.h).into());
-        let pixels = paint(
-            &mut card.renderer,
-            (size, Transform::Normal),
-            scale,
-            &pieces,
-            (Fourcc::Abgr8888, whole),
-        )?;
+        let (as_it_is, form) = ((size, Transform::Normal), (Fourcc::Abgr8888, whole));
+        let pixels = paint(&mut card.renderer, as_it_is, scale, &pieces, form)?;
         Ok((u32::try_from(size.w)?, pixels))
     }
 }
@@ -150,13 +142,8 @@ pub fn paint(
     let mut target = renderer.bind(&mut picture)?;
     // Where nothing is drawn, a screen is black and a window is clear.
     let cover = if format == Fourcc::Xrgb8888 { 1.0 } else { 0.0 };
-    OutputDamageTracker::new(size, scale, turn).render_output(
-        renderer,
-        &mut target,
-        0,
-        pieces,
-        [0.0, 0.0, 0.0, cover],
-    )?;
+    let (mut all, ground) = (OutputDamageTracker::new(size, scale, turn), [0.0, 0.0, 0.0, cover]);
+    all.render_output(renderer, &mut target, 0, pieces, ground)?;
     let copy = renderer.copy_framebuffer(&target, part, format)?;
     Ok(renderer.map_texture(&copy)?.to_vec())
 }

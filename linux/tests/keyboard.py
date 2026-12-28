@@ -21,6 +21,7 @@ UI_DEV_SETUP = 0x405C5503
 UI_GET_SYSNAME = 0x8020552C  # into 32 bytes
 UI_SET_PROPBIT = 0x4004556E
 UI_SET_LEDBIT, EV_LED = 0x40045569, 0x11
+UI_SET_SWBIT, EV_SW = 0x4004556D, 5
 UI_SET_RELBIT, UI_SET_ABSBIT = 0x40045566, 0x40045567
 UI_ABS_SETUP = 0x401C5504
 EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
@@ -28,8 +29,8 @@ EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
 FAR = 32767
 CODES = {
     "ctrl": 29, "alt": 56, "shift": 42, "super": 125, "return": 28,
-    "d": 32, "h": 35, "l": 38, "q": 16, "e": 18, "t": 20, "a": 30, "mute": 113,
-    "caps": 58, "num": 69, "tab": 15, "esc": 1, "up": 103, "y": 21, "left": 105, "right": 106, "down": 108, "pageup": 104, "pagedown": 109, "f3": 61, "1": 2,
+    "d": 32, "h": 35, "l": 38, "q": 16, "e": 18, "t": 20, "a": 30, "c": 46, "mute": 113,
+    "caps": 58, "num": 69, "tab": 15, "esc": 1, "up": 103, "y": 21, "left": 105, "right": 106, "down": 108, "pageup": 104, "pagedown": 109, "f3": 61, "f10": 68, "f11": 87, "1": 2,
     "semicolon": 39,
 }  # fmt: skip
 
@@ -66,7 +67,7 @@ def opened(device):
 
 
 @contextlib.contextmanager
-def plugged(name, keys, axes=(), places=(), direct=False, lights=()):
+def plugged(name, keys, axes=(), places=(), direct=False, lights=(), switches=()):
     """Plug a device in, and give the function that sends its events."""
     with open("/dev/uinput", "wb", buffering=0) as device:
         for kind in (EV_KEY, EV_REL)[: 1 + bool(axes)]:
@@ -79,6 +80,10 @@ def plugged(name, keys, axes=(), places=(), direct=False, lights=()):
             fcntl.ioctl(device, UI_SET_EVBIT, EV_LED)
         for light in lights:
             fcntl.ioctl(device, UI_SET_LEDBIT, light)
+        if switches:
+            fcntl.ioctl(device, UI_SET_EVBIT, EV_SW)
+        for switch in switches:
+            fcntl.ioctl(device, UI_SET_SWBIT, switch)
         if direct:
             fcntl.ioctl(device, UI_SET_PROPBIT, 1)  # the fingers are on the picture
         if places:
@@ -120,7 +125,7 @@ def keyboard(name=b"Beonux test keyboard"):
 @contextlib.contextmanager
 def mouse():
     """Give the function that pushes it, right and down."""
-    with plugged(b"Beonux test mouse", (0x110, 0x111), (0, 1)) as send:
+    with plugged(b"Beonux test mouse", (0x110, 0x111), (0, 1, 8, 11)) as send:
 
         def push(right, down, press=False):
             """One push, and a click after it."""
@@ -133,6 +138,13 @@ def mouse():
                 send(EV_SYN, 0, 0)
                 time.sleep(0.05)
 
+        def wheel(steps):
+            """Turn it; more than 0 is away from the person."""
+            send(EV_REL, 8, steps)
+            send(EV_REL, 11, steps * 120)
+            send(EV_SYN, 0, 0)
+
+        push.wheel = wheel
         yield push
 
 
@@ -140,7 +152,7 @@ def mouse():
 def pointer():
     """Give the function that clicks at a place, as a virtual machine's
     pointer does: right and down as shares of the screen."""
-    with plugged(b"Beonux test pointer", (0x110, 0x111), (), (0, 1)) as send:
+    with plugged(b"Beonux test pointer", (0x110, 0x111, 0x112), (), (0, 1)) as send:
 
         def click(right, down, press=True, button=0x110, to=None, rest=0.05):
             """Go there, then press and let go; `to` is where it is let go, and
@@ -160,14 +172,14 @@ def pointer():
 
 
 # How a touchpad tells of its fingers: which one, its number, and where it is.
-SLOT, FINGER, ACROSS, DOWN = 47, 57, 53, 54
+SLOT, FINGER, ACROSS, DOWN, KIND = 47, 57, 53, 54, 55
 TOUCH, TOOLS = 0x14A, {1: 0x145, 2: 0x14D, 3: 0x14E, 4: 0x14F}
 
 
 @contextlib.contextmanager
 def glass():
     """Give the function that puts a finger on the screen, as shares of it."""
-    with plugged(b"Beonux test glass", (TOUCH,), (), (0, 1, SLOT, FINGER, ACROSS, DOWN), direct=True) as send:
+    with plugged(b"Beonux test glass", (TOUCH,), (), (0, 1, SLOT, FINGER, ACROSS, DOWN, KIND), direct=True) as send:
 
         def tap(right, down, seconds=0.05, to=None):
             """Down, perhaps along to another place, and up."""
@@ -202,7 +214,19 @@ def glass():
                 time.sleep(0.01)
             time.sleep(0.4)
 
-        tap.hand = hand
+        def palm(right, down):
+            """A finger comes down, and turns out to be the side of the hand."""
+            for event in ((EV_ABS, SLOT, 0), (EV_ABS, FINGER, 9), (EV_ABS, ACROSS, round(right * FAR)),
+                          (EV_ABS, DOWN, round(down * FAR)), (EV_KEY, TOUCH, 1), (EV_SYN, 0, 0)):  # fmt: skip
+                send(*event)
+            time.sleep(0.1)
+            for event in ((EV_ABS, KIND, 2), (EV_SYN, 0, 0)):
+                send(*event)
+            time.sleep(0.1)
+            for event in ((EV_ABS, KIND, 0), (EV_ABS, FINGER, -1), (EV_KEY, TOUCH, 0), (EV_SYN, 0, 0)):
+                send(*event)
+
+        tap.hand, tap.palm = hand, palm
         yield tap
 
 

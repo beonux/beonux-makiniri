@@ -118,10 +118,8 @@ impl Wm {
         let seat = self.session.seat();
         let chosen = std::env::var_os("MAKINIRI_CARD").map(PathBuf::from);
         let path = chosen.or(primary_gpu(&seat)?).ok_or("no graphics card on this seat")?;
-        let fd = self.session.open(
-            &path,
-            OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK,
-        )?;
+        let how = OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
+        let fd = self.session.open(&path, how)?;
         let fd = DrmDeviceFd::new(DeviceFd::from(fd));
         let (device, notifier) = DrmDevice::new(fd.clone(), true)?;
         let gbm = GbmDevice::new(fd)?;
@@ -195,15 +193,10 @@ impl Wm {
         let output = Output::new(name(info), properties(card.manager.device(), info));
         let mode = self.shape(&output, info).ok_or("it has no mode")?;
         let nothing = DrmOutputRenderElements::<GlesRenderer, crate::draw::Piece>::default();
-        let drm = card.manager.lock().initialize_output(
-            crtc,
-            mode,
-            &[info.handle()],
-            &output,
-            None,
-            &mut card.renderer,
-            &nothing,
-        )?;
+        let (card, renderer) = (&mut card.manager, &mut card.renderer);
+        let drm = card
+            .lock()
+            .initialize_output(crtc, mode, &[info.handle()], &output, None, renderer, &nothing)?;
         Ok(Head {
             global: output.create_global::<Self>(&self.display),
             connector: info.handle(),

@@ -6,6 +6,7 @@
 Run it as `session_test.py` is run. It takes about eight seconds.
 """
 
+import contextlib
 import json
 import os
 import pathlib
@@ -101,7 +102,7 @@ class TypingTests(Trial):
         time.sleep(1.1)
         self.assertIn("Err", self.types(LETTER_Q), "long after the finger left")
         self.tap(0.5, 0.02)
-        self.tap(0.5, 0.6)
+        self.tap(0.75, 0.6)
         self.assertIn("Err", self.types(LETTER_Q), "the finger is in the window now")
 
     def test_a_launcher_does_not_cover_the_keyboard(self):
@@ -135,7 +136,7 @@ class TypingTests(Trial):
             shell.connect(self.env["NIRI_SOCKET"])
             shell.sendall(b'"EventStream"\n')
             time.sleep(0.2)
-            self.tap(0.5, 0.6)
+            self.tap(0.75, 0.6)
             press("a")
             time.sleep(0.3)
             shell.setblocking(False)
@@ -143,6 +144,41 @@ class TypingTests(Trial):
         said = [line["BeonuxTouchUsed"]["output"] for line in lines if "BeonuxTouchUsed" in line]
         (name,) = self.ask("Outputs")["Ok"]["Outputs"]
         self.assertEqual(said, [None, name, None])
+
+    def wishes(self):
+        """What the shell heard since it was last asked: whether text is wanted."""
+        shell = socket.socket(socket.AF_UNIX)
+        self.addCleanup(shell.close)
+        shell.connect(self.env["NIRI_SOCKET"])
+        shell.sendall(b'"EventStream"\n')
+        time.sleep(0.2)
+        shell.recv(1 << 20)
+        shell.settimeout(0.3)
+
+        def told():
+            heard = b""
+            with contextlib.suppress(TimeoutError):
+                while True:
+                    heard += shell.recv(1 << 20)
+            lines = map(json.loads, heard.decode().splitlines())
+            return [line["BeonuxTextWanted"]["wanted"] for line in lines if "BeonuxTextWanted" in line]
+
+        return told
+
+    def test_a_touch_into_a_terminal_asks_again(self):
+        """It said once that it wants text; the person closed the keyboard since."""
+        told = self.wishes()
+        self.tap(0.75, 0.6)
+        self.assertEqual(told(), [], "another app says it itself")
+        ((_, top),) = self.app.windows.values()
+        self.app.send(top, 3, "kitty")
+        self.app.look(0.2)
+        self.tap(0.75, 0.6)
+        self.assertEqual(told(), [True])
+        self.tap(0.75, 0.6, to=(0.75, 0.8))
+        self.assertEqual(told(), [], "a finger that scrolls does not write")
+        self.tap(0.5, 0.05)
+        self.assertNotIn(True, told(), "nor one on the keyboard itself")
 
     def test_a_field_for_text_opens_the_keyboard(self):
         """When a finger is in it. Nothing is asked of apps before, nor after a real key."""
@@ -155,39 +191,31 @@ class TypingTests(Trial):
             self.app.send(field, 7)
             self.app.look(0.2)
 
-        def told():
-            shell.settimeout(0.3)
-            try:
-                lines = [json.loads(line) for line in shell.recv(1 << 20).decode().splitlines()]
-            except TimeoutError:
-                return []
-            return [line["BeonuxTextWanted"]["wanted"] for line in lines if "BeonuxTextWanted" in line]
-
-        with keyboard() as press, socket.socket(socket.AF_UNIX) as shell:
-            shell.connect(self.env["NIRI_SOCKET"])
-            shell.sendall(b'"EventStream"\n')
-            time.sleep(0.2)
+        told = self.wishes()
+        with keyboard() as press:
             self.app.heard.clear()
             use(True)
             self.assertIsNone(self.app.last_of(field, 0), "no finger yet")
             self.assertEqual(told(), [])
-            self.tap(0.5, 0.6)
+            self.tap(0.75, 0.6)
             self.app.look(0.2)
             self.assertIsNotNone(self.app.last_of(field, 0), "the app hears that somebody writes")
             use(True)
-            self.tap(0.5, 0.6)
-            use(True)
+            self.assertEqual(told(), [True])
+            self.tap(0.75, 0.6)
+            self.assertEqual(told(), [True], "the person had closed the keyboard, and the app says nothing new")
             use(False)
-            self.assertEqual(told(), [True, True, False])
+            self.tap(0.75, 0.6)
+            self.assertEqual(told(), [False], "no field any more")
             time.sleep(1.1)
             use(True)
             self.assertEqual(told(), [], "nobody touched it")
-            self.tap(0.5, 0.6)
+            self.tap(0.75, 0.6)
             use(True)
             press("a")
             self.app.look(0.2)
             self.assertIsNotNone(self.app.last_of(field, 1), "a real key: all is as before")
-            self.assertEqual(told(), [True, False])
+            self.assertEqual(told(), [True, True, False])
 
 
 if __name__ == "__main__":

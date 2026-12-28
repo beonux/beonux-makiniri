@@ -56,13 +56,15 @@ fn steps(card: &DrmDevice, crtc: crtc::Handle) -> u32 {
 pub fn apply(card: &DrmDevice, head: &Head) -> io::Result<()> {
     let crtc = head.drm.crtc();
     let steps = steps(card, crtc);
-    if steps == 0 {
-        return Ok(());
-    }
     let own = || plain::own_colours(steps);
     let chosen = head.light.as_ref().and_then(|l| l.ramps.clone());
     let [red, green, blue] = chosen.unwrap_or_else(own);
-    card.set_gamma(crtc, &red, &green, &blue)
+    // A card without such colours has none to set.
+    if steps > 0 {
+        card.set_gamma(crtc, &red, &green, &blue)
+    } else {
+        Ok(())
+    }
 }
 
 /// The colours in a file. Only a real file of the right length is read, so
@@ -105,9 +107,8 @@ impl Wm {
     fn set_light(&mut self, control: &ZwlrGammaControlV1, file: OwnedFd) {
         let Some(card) = &mut self.card else { return };
         let device = card.manager.device();
-        let Some(head) = card.heads.iter_mut().find(|h| h.lit_by(control)) else {
-            return;
-        };
+        let head = card.heads.iter_mut().find(|h| h.lit_by(control));
+        let Some(head) = head else { return };
         let Some(ramps) = read(file, steps(device, head.drm.crtc())) else {
             let why = "the table is not a file of three ramps of the size that was told";
             return control.post_error(zwlr_gamma_control_v1::Error::InvalidGamma, why);
@@ -124,9 +125,8 @@ impl Wm {
     /// It lets go.
     fn drop_light(&mut self, control: &ZwlrGammaControlV1) {
         let Some(card) = &mut self.card else { return };
-        let Some(head) = card.heads.iter_mut().find(|h| h.lit_by(control)) else {
-            return;
-        };
+        let head = card.heads.iter_mut().find(|h| h.lit_by(control));
+        let Some(head) = head else { return };
         head.light = None;
         if card.active {
             let done = apply(card.manager.device(), head);

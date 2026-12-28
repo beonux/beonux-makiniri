@@ -6,12 +6,16 @@
 //! top edge of a window shows its pill, and one that rests on a part of the
 //! shell its menu. Three or four are the desk's.
 
-use crate::{plain, rest::Rest, windows::close_menus, wm::Wm};
+use crate::{
+    plain,
+    rest::Rest,
+    windows::{close_menus, root},
+    wm::Wm,
+};
 use smithay::{
     backend::input::{AbsolutePositionEvent, Event, InputBackend, InputEvent, InputTime, TouchEvent},
     input::touch::{DownEvent, MotionEvent, UpEvent},
     utils::{Logical, Point, SERIAL_COUNTER},
-    wayland::compositor::get_parent,
 };
 
 impl Wm {
@@ -26,11 +30,11 @@ impl Wm {
                     touch.frame(self);
                 }
             }
-            InputEvent::TouchCancel { .. } => {
+            // What is left is TouchCancel: a palm, not a finger.
+            _ => {
                 self.finger_lets_go();
                 self.no_fingers(InputTime::now());
             }
-            _ => {}
         }
     }
 
@@ -48,7 +52,8 @@ impl Wm {
 
     fn finger_down<B: InputBackend>(&mut self, event: &B::TouchDownEvent) {
         self.with_finger(true);
-        let (Some(touch), Some(location)) = (self.seat.get_touch(), self.place::<B>(event)) else {
+        let place = self.place::<B>(event);
+        let (Some(touch), Some(location)) = (self.seat.get_touch(), place) else {
             return;
         };
         if self.third_finger(i32::from(event.slot()), location) {
@@ -59,13 +64,11 @@ impl Wm {
         }
         let alone = self.hands.glass.is_one() && self.is_for_menus(location);
         self.hands.rests = alone.then(|| Rest::new(event.slot(), location));
+        self.hands.tap = self.hands.glass.is_one().then(|| Rest::new(event.slot(), location));
         self.hands.rim = self.rim_under(event.slot(), location);
         self.clocks.finger = location.into();
         let mut under = self.under(location);
-        let mut root = under.as_ref().map(|(surface, _)| surface.clone());
-        while let Some(parent) = root.as_ref().and_then(get_parent) {
-            root = Some(parent);
-        }
+        let root = under.as_ref().map(|(surface, _)| root(surface));
         let in_menu = root.is_some_and(|root| self.popups.find_popup(&root).is_some());
         if !in_menu {
             if self.keyboard.is_grabbed() {
@@ -119,7 +122,8 @@ impl Wm {
     }
 
     fn finger_moves<B: InputBackend>(&mut self, event: &B::TouchMotionEvent) {
-        let (Some(touch), Some(location)) = (self.seat.get_touch(), self.place::<B>(event)) else {
+        let place = self.place::<B>(event);
+        let (Some(touch), Some(location)) = (self.seat.get_touch(), place) else {
             return;
         };
         let wish = self.hands.glass.moved(i32::from(event.slot()), location.into());
@@ -134,7 +138,9 @@ impl Wm {
             return;
         }
         self.clocks.finger = location.into();
-        self.hands.rests.take_if(|rest| !rest.holds(event.slot(), location));
+        for rest in [&mut self.hands.rests, &mut self.hands.tap] {
+            rest.take_if(|rest| !rest.holds(event.slot(), location));
+        }
         if self.pulls_rim(event.slot(), location, event.time()) {
             return;
         }
@@ -170,6 +176,7 @@ impl Wm {
         }
         self.lifted();
         self.end_typing();
+        self.tapped();
         self.note_pill(self.clocks.finger.into());
         let up = UpEvent {
             slot: event.slot(),

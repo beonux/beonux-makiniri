@@ -8,7 +8,7 @@
 
 use crate::{plain, windows::root, wm::Wm};
 use makiniri_desk::hand;
-use makiniri_ipc::{keys, text_wanted, touched};
+use makiniri_ipc::{failed, keys, text_wanted, touched};
 use smithay::{
     backend::input::{InputTime, KeyState},
     input::keyboard::{Keycode, ModifiersState, xkb},
@@ -39,6 +39,8 @@ pub struct Typing {
     touch: bool,
     /// That person is in a field for text.
     text: bool,
+    /// The app in use has such a field in use, touched or not.
+    field: bool,
     /// The layout in use, to read what a key says.
     map: Option<xkb::Keymap>,
 }
@@ -115,6 +117,24 @@ impl Wm {
         }
     }
 
+    /// The app in use has no field for text in use any more, or is another one.
+    pub fn no_field(&mut self) {
+        self.hands.typing.field = false;
+        self.with_text(false);
+    }
+
+    /// A finger left without having moved. An app may say only once that a
+    /// field is in use, so a touch into its window asks for the keyboard again,
+    /// which may be closed. A terminal is such a field, whatever it says.
+    pub fn tapped(&mut self) {
+        let at = self.hands.tap.take().and_then(|tap| self.under(tap.at()));
+        let window = at.and_then(|(surface, _)| self.window_of(&root(&surface)));
+        let writes = self.hands.typing.field || hand::is_terminal(&self.app_in_use());
+        if writes && window.is_some() && window == self.desk.focused() {
+            self.with_text(true);
+        }
+    }
+
     /// Which screen a person uses with a finger now.
     pub fn touch_used(&self) -> String {
         let names: Vec<_> = self.desk.screens().iter().map(|s| s.name.as_str()).collect();
@@ -144,8 +164,9 @@ impl Wm {
 
     /// The answer to a program that wants to draw the keys.
     pub fn tell_signs(&mut self) -> String {
-        let Some((layout, map)) = self.layout() else {
-            return makiniri_ipc::failed("no keyboard");
+        let used = self.layout();
+        let Some((layout, map)) = used else {
+            return failed("no keyboard");
         };
         let all = hand::signs().map(|code| (code, (0..4).map(|level| says(map, code, layout, level)).collect()));
         keys(map.layout_get_name(layout), map.num_layouts(), &all.collect::<Vec<_>>())
@@ -187,10 +208,11 @@ impl Wm {
 
 impl TextInputActivation for Wm {
     fn activated(&mut self, _: Option<(ContentHint, ContentPurpose)>) {
+        self.hands.typing.field = true;
         self.with_text(true);
     }
 
     fn deactivated(&mut self) {
-        self.with_text(false);
+        self.no_field();
     }
 }
