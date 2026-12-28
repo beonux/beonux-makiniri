@@ -620,6 +620,9 @@ All notable changes are recorded here, in the form of
 
 ### Fixed
 
+- On Linux, a touch opened the keyboard on the screen in any window of a
+  Qt app, with a field for text or without one. A field counts now when
+  the app says what is written in it.
 - The Caps Lock light of a keyboard that joins could stay dark: the kernel
   sets the lights of a new keyboard itself, at times after us.
 - Undo no longer forgets a window that was set aside after the step it

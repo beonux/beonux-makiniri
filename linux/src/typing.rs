@@ -13,8 +13,8 @@ use smithay::{
     backend::input::{InputTime, KeyState},
     input::keyboard::{Keycode, ModifiersState, xkb},
     reexports::{
-        wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3::{ContentHint, ContentPurpose},
-        wayland_server::Resource,
+        wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3::ZwpTextInputV3,
+        wayland_server::{Resource, backend::ObjectId},
     },
     utils::{Logical, Point, SERIAL_COUNTER},
     wayland::text_input::{TextInputActivation, TextInputSeat},
@@ -41,6 +41,8 @@ pub struct Typing {
     text: bool,
     /// The app in use has such a field in use, touched or not.
     field: bool,
+    /// The one that said what is written in it, until it has said all.
+    kind: Option<ObjectId>,
     /// The layout in use, to read what a key says.
     map: Option<xkb::Keymap>,
 }
@@ -101,7 +103,7 @@ impl Wm {
             // person with real keys nobody does, and all stays as it is.
             let seat = self.seat.clone();
             seat.text_input().set_compositor_input_method(on);
-            self.with_text(false);
+            self.no_field();
         }
     }
 
@@ -123,14 +125,34 @@ impl Wm {
         self.with_text(false);
     }
 
+    /// A field says what is written in it.
+    pub fn hears_kind(&mut self, field: &ZwpTextInputV3) {
+        self.hands.typing.kind = Some(field.id());
+    }
+
+    /// It has said all. In use it counts, once: it speaks at every letter.
+    pub fn hears_field(&mut self, field: &ZwpTextInputV3) {
+        let said = self.hands.typing.kind.take() == Some(field.id());
+        let mut used = false;
+        let texts = self.seat.text_input().clone();
+        texts.with_active_text_input(|active, _| used = active == field);
+        if said && used && !std::mem::replace(&mut self.hands.typing.field, true) {
+            self.with_text(true);
+        }
+    }
+
     /// A finger left without having moved. An app may say only once that a
     /// field is in use, so a touch into its window asks for the keyboard again,
     /// which may be closed. A terminal is such a field, whatever it says.
     pub fn tapped(&mut self) {
         let at = self.hands.tap.take().and_then(|tap| self.under(tap.at()));
-        let window = at.and_then(|(surface, _)| self.window_of(&root(&surface)));
-        let writes = self.hands.typing.field || hand::is_terminal(&self.app_in_use());
-        if writes && window.is_some() && window == self.desk.focused() {
+        let Some(touched) = at.map(|(surface, _)| root(&surface)) else {
+            return;
+        };
+        let used = self.seat.text_input().focus().map(|surface| root(&surface));
+        let window = self.window_of(&touched);
+        let terminal = hand::is_terminal(&self.app_in_use()) && window.is_some() && window == self.desk.focused();
+        if terminal || (self.hands.typing.field && used == Some(touched)) {
             self.with_text(true);
         }
     }
@@ -207,11 +229,6 @@ impl Wm {
 }
 
 impl TextInputActivation for Wm {
-    fn activated(&mut self, _: Option<(ContentHint, ContentPurpose)>) {
-        self.hands.typing.field = true;
-        self.with_text(true);
-    }
-
     fn deactivated(&mut self) {
         self.no_field();
     }

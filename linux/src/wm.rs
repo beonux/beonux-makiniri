@@ -470,4 +470,3 @@ impl DataControlHandler for Wm {
 }
 impl smithay::input::dnd::DndGrabHandler for Wm {}
 impl WaylandDndGrabHandler for Wm {}
-smithay::delegate_dispatch2!(Wm);

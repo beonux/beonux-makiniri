@@ -9,6 +9,7 @@
 //! locked desktop may be seen again.
 
 mod ask;
+mod asks;
 mod bars;
 mod card;
 mod copy;

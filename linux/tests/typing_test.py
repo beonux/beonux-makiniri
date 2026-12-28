@@ -186,8 +186,10 @@ class TypingTests(Trial):
         field = self.app.new()
         self.app.send(manager, 1, field, self.app.seat)
 
-        def use(on):
+        def use(on, kind=True):
             self.app.send(field, 1 if on else 2)
+            if on and kind:
+                self.app.send(field, 5, 0, 0)  # what is written there: anything
             self.app.send(field, 7)
             self.app.look(0.2)
 
@@ -207,6 +209,14 @@ class TypingTests(Trial):
             use(False)
             self.tap(0.75, 0.6)
             self.assertEqual(told(), [False], "no field any more")
+            use(True, kind=False)
+            self.tap(0.75, 0.6)
+            self.assertNotIn(True, told(), "a window of Qt has the keyboard, and no field")
+            self.app.send(field, 5, 0, 0)
+            self.app.send(field, 7)
+            self.assertIn(True, told(), "now the person is in a field of that window")
+            use(False)
+            self.assertEqual(told(), [False])
             time.sleep(1.1)
             use(True)
             self.assertEqual(told(), [], "nobody touched it")
@@ -215,7 +225,10 @@ class TypingTests(Trial):
             press("a")
             self.app.look(0.2)
             self.assertIsNotNone(self.app.last_of(field, 1), "a real key: all is as before")
-            self.assertEqual(told(), [True, True, False])
+            self.assertEqual(told(), [True, False], "once, however often the app says it")
+            self.tap(0.75, 0.6)
+            use(True)
+            self.assertEqual(told(), [True], "a finger again, and the same field")
 
 
 if __name__ == "__main__":
