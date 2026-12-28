@@ -78,14 +78,18 @@ impl Rings {
 }
 
 impl Wm {
+    /// Milliseconds since the session began.
+    pub fn since_start(&self) -> u64 {
+        u64::try_from(self.start.elapsed().as_millis()).unwrap_or(0)
+    }
+
     /// Bring the rings up to date, and come back when the next one moves.
     /// Nothing runs while no ring moves or nobody can see one.
     pub fn turn_rings(&mut self) {
-        if !self.dirty || self.locked.state.hides() {
+        if self.locked.state.hides() {
             return;
         }
-        let ms = u64::try_from(self.start.elapsed().as_millis()).unwrap_or(0);
-        let (rings, next) = self.desk.rings(ms);
+        let (rings, next) = self.desk.rings(self.since_start());
         self.rings.set(rings);
         let lit = self.card.as_ref().is_some_and(Card::lit);
         let Some(next) = next.filter(|_| lit && !self.rings.ticks) else {

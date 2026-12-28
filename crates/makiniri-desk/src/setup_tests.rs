@@ -239,3 +239,10 @@ fn windows_have_corners_and_a_shadow() {
     assert_eq!(look("window-rule { geometry-corner-radius 999; }").radius, 0);
     assert_eq!(look("window-rule { opacity 1; }").radius, 0);
 }
+
+#[test]
+fn the_file_can_stop_all_movement() {
+    let calm = |text: &str| Setup::read(text, &|_| None).unwrap().calm;
+    assert!(calm("animations { off; }"));
+    assert!(!calm("animations { slowdown 2.0; }"));
+}

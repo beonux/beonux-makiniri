@@ -21,6 +21,7 @@ mod desk;
 pub mod edid;
 mod float;
 mod full;
+mod glide;
 mod overview;
 mod pill;
 mod ring;

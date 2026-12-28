@@ -116,6 +116,8 @@ pub struct Setup {
     /// Screens, by name or by maker, model and serial number, and what each
     /// is to become.
     pub screens: Vec<(String, Shape)>,
+    /// Nothing moves on its own.
+    pub calm: bool,
     /// How windows look.
     pub look: Look,
     /// Lines that the desk cannot do, and why.
@@ -148,6 +150,7 @@ impl Setup {
                     let named = node.children.iter().map(|n| (n.name.clone(), text_of(n)));
                     self.env.extend(named);
                 }
+                "animations" => self.calm = node.children.iter().any(|c| c.name == "off"),
                 "output" => self.screen(node),
                 "layout" => self.shadow(node),
                 "window-rule" => self.corners(node),

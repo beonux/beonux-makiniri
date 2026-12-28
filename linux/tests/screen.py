@@ -43,10 +43,27 @@ def lit(card, which=0):
 
 
 def grab(path, which=0):
-    """Width, height and the pixels of the picture, row by row, as RGB."""
+    """Width, height and the pixels of the picture, row by row, as RGB.
+
+    While we read, the next picture may be shown and this one drawn over.
+    Then it is a mixture that nobody saw, and we read again.
+    """
     card = os.open(path, os.O_RDWR)
+    try:
+        for _ in range(100):
+            picture = lit(card, which)[1]
+            seen = read(card, picture)
+            if lit(card, which)[1] == picture:
+                break
+        return seen
+    finally:
+        os.close(card)
+
+
+def read(card, picture):
+    """The same, of the picture with this number."""
     data = bytearray(104)
-    struct.pack_into("<I", data, 0, lit(card, which)[1])
+    struct.pack_into("<I", data, 0, picture)
     ask(card, 0xCE, data)
     width, height = struct.unpack_from("<II", data, 4)
     handle, pitch, start = (
@@ -65,7 +82,6 @@ def grab(path, which=0):
             pixels[0::3], pixels[1::3], pixels[2::3] = row[2::4], row[1::4], row[0::4]
             rows += pixels
     os.close(file)
-    os.close(card)
     return width, height, bytes(rows)
 
 

@@ -53,6 +53,10 @@ All notable changes are recorded here, in the form of
 - `linux/session/` runs the window manager as a service of the person who
   signs in, and `makiniri msg` puts a request to the one that runs. No
   image has them yet, and the service itself is not tested yet.
+- Windows glide to a new place in 233 milliseconds. They do not with
+  "Reduce motion", or with `animations { off }` in the config file.
+- A picture is shown once it is drawn to the end. With a driver that has no
+  signal for this, half-drawn ones were seen.
 - Three fingers on a touchpad go to the window or the workspace beside,
   four open the overview or leave it. A pinch goes to the program.
 - Super and the left button take a window out of its column; 144 units up

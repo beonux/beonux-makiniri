@@ -253,12 +253,14 @@ impl Desk {
             .filter(|_| !self.overview)
             .filter_map(|at| self.full_on(at))
             .collect();
-        let mut areas: Vec<_> = (0..self.screens.len()).flat_map(|at| self.drawn_on(at)).collect();
+        let mut areas: Vec<_> = (0..self.screens.len()).flat_map(|at| self.seen_on(at)).collect();
         areas.retain(|(id, _)| !full.contains(id));
         let radius = self.small_radius();
         let rings = areas.iter().map(|(id, area)| {
             let status = self.status(*id);
-            let time = step_ms(status).filter(|_| !self.still).map(u64::from);
+            let time = step_ms(status)
+                .filter(|_| !self.still && !self.gliding.calm)
+                .map(u64::from);
             let left = time.map(|t| t - ms % t);
             next = [next, left].into_iter().flatten().min();
             // The count may start again after 27 years.

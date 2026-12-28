@@ -142,6 +142,8 @@ pub struct Wm {
     pub shots: Vec<Shot>,
     /// Whether something changed since the last picture.
     pub dirty: bool,
+    /// Windows are on their way to a new place.
+    pub gliding: bool,
 }
 
 /// What we know of a program.
@@ -214,6 +216,7 @@ impl Wm {
             ours: Vec::new(),
             held: None,
             dirty: true,
+            gliding: false,
         };
         wm.set_layout();
         wm.open_card()?;
@@ -223,6 +226,7 @@ impl Wm {
     fn set_layout(&mut self) {
         self.desk.set_look(self.setup.look);
         self.desk.set_share(self.setup.share);
+        self.desk.set_calm(self.setup.calm);
         self.desk.set_agent(self.setup.agent.is_some());
         for line in &self.setup.layout {
             let words: Vec<&str> = line.iter().map(String::as_str).collect();

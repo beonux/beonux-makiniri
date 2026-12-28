@@ -12,7 +12,7 @@ use crate::{
 use smithay::{
     backend::{
         allocator::Fourcc,
-        drm::compositor::FrameFlags,
+        drm::compositor::{FrameFlags, PrimaryPlaneElement},
         renderer::{
             element::{
                 AsRenderElements, Kind,
@@ -67,13 +67,17 @@ pub fn arrow(scale: f64) -> MemoryRenderBuffer {
 impl Wm {
     /// Draw every screen that changed and is ready for a new picture.
     pub fn draw(&mut self) {
-        self.turn_rings();
+        let changed = self.dirty || self.gliding;
+        if changed {
+            self.gliding = self.desk.glide(self.since_start(), self.drag.is_some());
+            self.turn_rings();
+        }
         let Some(mut card) = self.card.take() else { return };
         for head in &mut card.heads {
             if card.active {
-                self.take_shots(&mut card.renderer, &card.shaders, head, self.dirty);
+                self.take_shots(&mut card.renderer, &card.shaders, head, changed);
             }
-            head.stale |= self.dirty;
+            head.stale |= changed;
             if head.stale && head.now == Now::Ready && card.active {
                 head.stale = false;
                 self.draw_head(&mut card.renderer, &card.shaders, head);
@@ -90,7 +94,17 @@ impl Wm {
             .drm
             .render_frame(renderer, &pieces, [0.0, 0.0, 0.0, 1.0], FrameFlags::DEFAULT);
         let same = match drawn {
-            Ok(frame) => frame.is_empty,
+            Ok(frame) => {
+                // Not every card waits by itself until a picture is drawn;
+                // a half-drawn one would be seen.
+                if frame.needs_sync()
+                    && let PrimaryPlaneElement::Swapchain(picture) = &frame.primary_element
+                    && picture.sync.wait().is_err()
+                {
+                    head.stale = true;
+                }
+                frame.is_empty
+            }
             Err(why) => {
                 eprintln!("makiniri: {} was not drawn: {why}", head.output.name());
                 self.rest(head);

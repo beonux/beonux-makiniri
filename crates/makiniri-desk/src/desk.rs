@@ -3,7 +3,7 @@
 
 //! Screens and windows, and where each window goes.
 
-use crate::{Look, cluster::Kept, pill::Asked};
+use crate::{Look, cluster::Kept, glide::Glide, pill::Asked};
 use makiniri_layout::{Layout, Rect, Strip, Width, WindowId, actions};
 use std::collections::BTreeMap;
 
@@ -53,6 +53,8 @@ pub struct Desk {
     pub(crate) kept: BTreeMap<u32, Kept>,
     /// The person wants no movement.
     pub(crate) still: bool,
+    /// Windows on their way to a new place.
+    pub(crate) gliding: Glide,
     /// The name of every screen seen; its place here plus one is its key,
     /// so a screen that returns finds its workspaces again.
     names: Vec<String>,
@@ -106,6 +108,7 @@ impl Desk {
             windows: BTreeMap::new(),
             kept: BTreeMap::new(),
             still: false,
+            gliding: Glide::default(),
             names: Vec::new(),
             last: 0,
             gap,
