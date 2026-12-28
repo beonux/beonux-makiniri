@@ -8,8 +8,8 @@
 //! after 420 milliseconds. All in whole numbers: the same milliseconds give
 //! the same picture.
 
-/// The whole way.
-pub(crate) const FULL: i32 = 4096;
+// The whole way.
+pub(crate) use makiniri_rules::part::FULL;
 /// Milliseconds between two entries of [`LEFT`].
 const STEP: u64 = 20;
 /// How much of the way is left every [`STEP`]: (1 + a) / e^a, where a is 25

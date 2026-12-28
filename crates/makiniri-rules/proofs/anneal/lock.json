@@ -8,6 +8,7 @@
     "source_files": [
       "lib.rs",
       "lock.rs",
+      "part.rs",
       "pin.rs"
     ]
   },

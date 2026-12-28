@@ -14,6 +14,7 @@
 #![no_std]
 
 pub mod lock;
+pub mod part;
 pub mod pin;
 
 /// How many units make a point.

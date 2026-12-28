@@ -13,6 +13,7 @@ use crate::{
     ring::ACCENT,
     spring::{FULL, Spring},
 };
+use makiniri_rules::part::{half, way};
 
 /// How much of the windows stays in each corner.
 pub(crate) const STAYS: i32 = 21;
@@ -39,10 +40,10 @@ pub struct Part {
 
 /// The four parts of a screen, `at` of [`FULL`] on their way.
 fn parts([x, y, w, h]: [i32; 4], at: i32) -> [Part; 4] {
-    let (left, top) = (w / 2, h / 2);
+    let (left, top) = (half(w), half(h));
     let part = |right: bool, below: bool| {
         let (wide, high) = (if right { w - left } else { left }, if below { h - top } else { top });
-        let way = |size: i32, on: bool| (size - STAYS).max(0) * at / FULL * if on { 1 } else { -1 };
+        let way = |size: i32, on: bool| way(size, STAYS, at) * if on { 1 } else { -1 };
         let by = (way(wide, right), way(high, below));
         let corner = (x + if right { left } else { 0 }, y + if below { top } else { 0 });
         Part {
