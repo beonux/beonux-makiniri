@@ -119,6 +119,13 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
       - run: cargo deny check
+      - name: Fetch the shortcuts that the image ships
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          # The same branch, or the default one where core has no such branch.
+          core() { git clone --quiet --depth 1 "$@" https://github.com/beonux/beonux-core "$GITHUB_WORKSPACE/../beonux-core"; }
+          core --branch "$BRANCH" || core
       - name: Every test on virtual screens, and the share of lines that ran
         run: |
           # Older kernels keep it in a package of its own.
