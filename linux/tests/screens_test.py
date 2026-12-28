@@ -145,6 +145,19 @@ class ScreensTests(Trial):
             self.waits(lambda: len(self.places()) == 2)
             self.assertEqual(self.places(), before)
 
+    def test_a_window_opens_on_the_screen_in_use(self):
+        """Where the pointer rests does not matter, and it has the keyboard."""
+        for _, name in reversed(self.places()):
+            self.act("FocusMonitor", output=name)
+            before = {w["id"] for w in self.ask("Windows")["Ok"]["Windows"]}
+            window = self.start([sys.executable, str(HERE / "window.py"), "1e6b52"])
+            window.stdout.readline()
+            windows = self.ask("Windows")["Ok"]["Windows"]
+            (new,) = (w for w in windows if w["id"] not in before)
+            spaces = self.ask("Workspaces")["Ok"]["Workspaces"]
+            (space,) = (s for s in spaces if s["id"] == new["workspace_id"])
+            self.assertEqual((space["output"], new["is_focused"]), (name, True))
+
     def waits(self, ready):
         """Go on when this is so, within three seconds."""
         for _ in itertools.repeat(None, 30):

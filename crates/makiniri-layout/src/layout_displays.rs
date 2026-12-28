@@ -91,13 +91,19 @@ impl Display {
     }
 
     /// Take out the workspaces with windows whose home `goes`; the one
-    /// shown stays shown if it stays, and the empty one last stays.
+    /// shown stays shown if it stays, and the empty one last stays. If the
+    /// one shown goes, one with windows is shown while there is one.
     fn release(&mut self, goes: impl Fn(u64) -> bool) -> Vec<Strip> {
         let leaves = |s: &Strip| !s.is_empty() && s.home().is_some_and(&goes);
         let before = self.workspaces[..self.active].iter().filter(|s| leaves(s)).count();
+        let out_shown = leaves(&self.workspaces[self.active]);
         let (out, kept) = std::mem::take(&mut self.workspaces).into_iter().partition(leaves);
         self.workspaces = kept;
         self.active = (self.active - before).min(self.workspaces.len() - 1);
+        if out_shown && self.workspaces[self.active].is_empty() {
+            let last = self.workspaces[..self.active].iter().rposition(|s| !s.is_empty());
+            self.active = last.unwrap_or(self.active);
+        }
         self.previous = None;
         out
     }

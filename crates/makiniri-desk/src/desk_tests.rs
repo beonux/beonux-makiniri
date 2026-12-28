@@ -116,6 +116,16 @@ fn a_point_is_on_one_screen() {
 }
 
 #[test]
+fn a_click_beside_the_windows_chooses_the_screen() {
+    let mut desk = desk(2);
+    assert_eq!(desk.screen_in_use(), 0);
+    desk.use_screen_at(1920, 5);
+    assert_eq!(desk.screen_in_use(), 1);
+    desk.use_screen_at(5, 5);
+    assert_eq!(desk.screen_in_use(), 0);
+}
+
+#[test]
 fn windows_that_touch_still_touch_in_whole_units() {
     let left = whole(Rect {
         x: 0.4,

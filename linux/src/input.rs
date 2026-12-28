@@ -357,6 +357,8 @@ impl Wm {
                 self.bar = Some(root);
             } else if self.gives_keys_back(&root) {
                 self.bar = None;
+                #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
+                self.desk.use_screen_at(at.x as i32, at.y as i32);
             }
         }
         self.dirty = true;

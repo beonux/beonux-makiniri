@@ -298,6 +298,12 @@ impl Layout {
         display.take_along(to);
     }
 
+    /// Which display has the focus, also when nothing is open there.
+    #[must_use]
+    pub fn display_in_use(&self) -> usize {
+        self.focus
+    }
+
     /// Focus the display left or right of this one.
     pub fn focus_display(&mut self, left: bool) {
         self.focus = self.beside(left).unwrap_or(self.focus);

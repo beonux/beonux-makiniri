@@ -198,6 +198,21 @@ impl Desk {
         self.screens.iter().position(holds).unwrap_or(0)
     }
 
+    /// The screen in use, where the next window opens.
+    #[must_use]
+    pub fn screen_in_use(&self) -> usize {
+        self.layout.display_in_use()
+    }
+
+    /// A person clicked a bar or the wallpaper at this point: its screen is
+    /// the one in use.
+    pub fn use_screen_at(&mut self, x: i32, y: i32) {
+        let at = self.screens.get(self.screen_at(x, y));
+        let key = at.and_then(|s| self.screen_key(&s.name));
+        // Every screen has a display, so this finds one.
+        let _ = key.map(|key| self.layout.go_to_display(key));
+    }
+
     /// A window opened on screen `at`: its number.
     ///
     /// # Errors

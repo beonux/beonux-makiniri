@@ -37,6 +37,10 @@ All notable changes are recorded here, in the form of
   is turned, and one that rests on the top edge of a window shows its pill.
 - Another gap between windows, a tap that clicks and natural scrolling are used
   as soon as the config file changes, not at the next sign-in.
+- A new window opens on the screen in use, not on the one of the pointer, so
+  it has the keyboard. A click on a bar or the wallpaper chooses the screen.
+- A screen that lent its place to windows of another one shows a window of its
+  own when they go home, not an empty workspace.
 - Keys on Linux come from a config file in niri's format, the one Beonux
   has already: they start programs, move the focus, close a window and end
   the session. A locked screen takes only the keys that the file allows

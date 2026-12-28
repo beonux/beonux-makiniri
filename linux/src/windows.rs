@@ -107,9 +107,7 @@ impl Wm {
             return;
         };
         let told = self.told(&top);
-        let (x, y) = self.pointer();
-        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-        let screen = self.desk.screen_at(x as i32, y as i32);
+        let screen = self.desk.screen_in_use();
         let mut sizeless = false;
         let opened = match shape(&top) {
             (None, None) => match self.desk.window_from(told.pid, &parents(told.pid)) {
