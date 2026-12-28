@@ -177,6 +177,23 @@ def glass():
             for event in ((EV_ABS, FINGER, -1), (EV_KEY, TOUCH, 0), (EV_SYN, 0, 0)):
                 send(*event)
 
+        def hand(fingers, right=0, down=0, steps=30):
+            """Fingers side by side, from the middle, over shares of the screen."""
+            for step in range(steps + 2):
+                part = min(step, steps) / steps
+                for at in range(fingers):
+                    send(EV_ABS, SLOT, at)
+                    if step in (0, steps + 1):
+                        send(EV_ABS, FINGER, 20 + at if not step else -1)
+                    if step <= steps:
+                        send(EV_ABS, ACROSS, round((0.4 + at * 0.06 + right * part) * FAR))
+                        send(EV_ABS, DOWN, round((0.5 + down * part) * FAR))
+                send(EV_KEY, TOUCH, int(step <= steps))
+                send(EV_SYN, 0, 0)
+                time.sleep(0.01)
+            time.sleep(0.4)
+
+        tap.hand = hand
         yield tap
 
 

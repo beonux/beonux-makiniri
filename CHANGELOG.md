@@ -27,6 +27,9 @@ All notable changes are recorded here, in the form of
   or the desktop: then the picture of the windows parts in four along the arms
   of the X, and a small piece stays in each corner. The overview opens and
   closes with the same movement, where it used to jump.
+- On Linux, a touch screen does what a touchpad does: three fingers go along
+  the strip and to the workspaces, four show all windows. One finger moves and
+  sizes a window by the bar and the edges that its program draws.
 - The shell hears which shortcut was used, with Super or with Control and Alt,
   so that it can show it for a moment. It never hears of what is typed.
 - `minimize-window` puts the window in use into the dock, and

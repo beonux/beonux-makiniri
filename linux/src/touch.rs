@@ -3,7 +3,7 @@
 
 //! Fingers on the screen itself. A finger uses a window as a click does,
 //! and the program under it hears of every finger. One that rests at the
-//! top edge of a window shows its pill.
+//! top edge of a window shows its pill. Three or four are the desk's.
 
 use crate::{plain, windows::close_menus, wm::Wm};
 use smithay::{
@@ -26,6 +26,7 @@ impl Wm {
                 }
             }
             InputEvent::TouchCancel { .. } => {
+                self.finger_lets_go();
                 if let Some(touch) = self.seat.get_touch() {
                     touch.cancel(self);
                 }
@@ -50,6 +51,12 @@ impl Wm {
         let (Some(touch), Some(location)) = (self.seat.get_touch(), self.place::<B>(event)) else {
             return;
         };
+        if self.third_finger(i32::from(event.slot()), location) {
+            touch.cancel(self);
+        }
+        if self.hands.glass.is_ours() || self.hands.drags.is_some() {
+            return;
+        }
         self.clocks.finger = location.into();
         let mut under = self.under(location);
         let mut root = under.as_ref().map(|(surface, _)| surface.clone());
@@ -78,10 +85,37 @@ impl Wm {
         self.dirty = true;
     }
 
+    /// Count a finger that came down. Whether the hand is the desk's from now
+    /// on: the window in use is then again the one from before its first finger.
+    fn third_finger(&mut self, slot: i32, at: Point<f64, Logical>) -> bool {
+        let taken = self.hands.glass.down(slot, at.into(), self.desk.focused());
+        if taken {
+            self.lifted();
+            self.finger_lets_go();
+            if let Some(window) = self.hands.glass.before() {
+                self.desk.focus(window);
+                self.give_focus();
+            }
+            self.dirty = true;
+        }
+        taken
+    }
+
     fn finger_moves<B: InputBackend>(&mut self, event: &B::TouchMotionEvent) {
         let (Some(touch), Some(location)) = (self.seat.get_touch(), self.place::<B>(event)) else {
             return;
         };
+        let wish = self.hands.glass.moved(i32::from(event.slot()), location.into());
+        self.asked_by_hand(wish);
+        if self.hands.glass.is_ours() {
+            return;
+        }
+        if let Some(slot) = self.hands.drags {
+            if slot == event.slot() {
+                self.drag_to(location);
+            }
+            return;
+        }
         self.clocks.finger = location.into();
         let under = self.under(location);
         self.near_edge(location, under.as_ref().map(|(surface, _)| surface), true);
@@ -96,6 +130,15 @@ impl Wm {
 
     fn finger_up<B: InputBackend>(&mut self, event: &B::TouchUpEvent) {
         let Some(touch) = self.seat.get_touch() else { return };
+        if self.hands.glass.up(i32::from(event.slot())) {
+            return;
+        }
+        if let Some(slot) = self.hands.drags {
+            if slot == event.slot() {
+                self.finger_lets_go();
+            }
+            return;
+        }
         self.lifted();
         self.note_pill(self.clocks.finger.into());
         let up = UpEvent {

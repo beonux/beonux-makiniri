@@ -17,7 +17,7 @@ use crate::{
     watch::Watch,
 };
 use makiniri_desk::{
-    Desk, Drag, Swipe,
+    Desk, Drag,
     setup::{Keyboard, Setup},
 };
 use makiniri_ipc::Shape;
@@ -139,8 +139,8 @@ pub struct Wm {
     pub held: Option<RegistrationToken>,
     /// The window that a person drags.
     pub drag: Option<Drag>,
-    /// Fingers that move over the touchpad together.
-    pub swipe: Option<Swipe>,
+    /// Fingers that move together.
+    pub hands: crate::gestures::Hands,
     /// What may show the pill of a window.
     pub clocks: Clocks,
     /// Pictures that programs wait for.
@@ -223,7 +223,7 @@ impl Wm {
             shell,
             rings: Rings::default(),
             drag: None,
-            swipe: None,
+            hands: crate::gestures::Hands::default(),
             clocks: Clocks::default(),
             shots: Vec::new(),
             setup,

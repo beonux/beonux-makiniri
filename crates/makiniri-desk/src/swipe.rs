@@ -38,6 +38,11 @@ impl Swipe {
         })
     }
 
+    /// Whether it did nothing yet and has no direction.
+    pub(crate) fn is_fresh(self) -> bool {
+        self.along.is_none()
+    }
+
     /// The fingers went on by this much. What it does now, if anything.
     pub fn moved(&mut self, (x, y): (f64, f64)) -> Option<Action> {
         self.way = (self.way.0 + x, self.way.1 + y);

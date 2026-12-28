@@ -4,7 +4,7 @@
 //! Windows that a person drags with the mouse: with Super held, anywhere on
 //! the window, or by the bar and the edges that a program draws itself. Left
 //! moves, right sizes by the nearest corner. While it lasts, no program has
-//! the pointer.
+//! the pointer. A finger drags by the bar and the edges too.
 
 use crate::wm::Wm;
 use makiniri_desk::Drag;
@@ -62,11 +62,14 @@ impl Wm {
     }
 
     /// A program says that a person drags its window. Only for the button
-    /// that is down on it now.
+    /// that is down on it now, or for the finger.
     pub fn grip_for(&mut self, surface: &WlSurface, serial: Serial, edges: (i32, i32)) {
         let (Some(pointer), Some(id)) = (self.seat.get_pointer(), self.window_of(surface)) else {
             return;
         };
+        if self.seat.get_touch().is_some_and(|t| t.has_grab(serial)) {
+            return self.finger_grips(surface, id, edges);
+        }
         let Some(start) = pointer.grab_start_data() else { return };
         let on = start.focus.map(|(s, _)| crate::windows::root(&s));
         if !pointer.has_grab(serial) || on.as_ref() != Some(surface) {
@@ -82,25 +85,72 @@ impl Wm {
         self.dragged(now, time);
     }
 
+    /// The finger that is down on this window takes hold of it. Its program
+    /// hears no more of the fingers.
+    fn finger_grips(&mut self, surface: &WlSurface, id: u32, edges: (i32, i32)) {
+        let Some(touch) = self.seat.get_touch() else { return };
+        let Some(start) = touch.grab_start_data() else { return };
+        let on = start.focus.map(|(s, _)| crate::windows::root(&s));
+        if on.as_ref() != Some(surface) {
+            return;
+        }
+        touch.cancel(self);
+        self.lifted();
+        let from = start.location;
+        let drag = self.desk.hold_by_bar(id, (from.x, from.y), edges);
+        if self.takes_hold(drag) {
+            self.hands.drags = Some(start.slot);
+            // The program needed a moment to answer, and the finger went on.
+            self.drag_to(self.clocks.finger.into());
+        }
+    }
+
     fn hold_window(&mut self, drag: Option<Drag>, at: Point<f64, Logical>, time: InputTime) {
-        self.drag = drag;
-        if self.drag.is_some() {
-            self.bar = None;
-            self.desk.near_pill(None);
+        if self.takes_hold(drag) {
             self.leave_all(at, time);
         }
     }
 
+    fn takes_hold(&mut self, drag: Option<Drag>) -> bool {
+        self.drag = drag;
+        if self.drag.is_some() {
+            self.bar = None;
+            self.desk.near_pill(None);
+        }
+        self.drag.is_some()
+    }
+
     /// The pointer is here, and on no window. Whether a window is dragged.
     pub fn dragged(&mut self, at: Point<f64, Logical>, time: InputTime) -> bool {
+        // While a finger drags, the mouse moves only itself.
+        let held = self.hands.drags.is_none() && self.drag_to(at);
+        if held {
+            self.leave_all(at, time);
+        }
+        held
+    }
+
+    /// The window that is dragged goes here. Whether there is one.
+    pub fn drag_to(&mut self, at: Point<f64, Logical>) -> bool {
         self.drag = self.drag.take().filter(|_| !self.locked.state.hides());
         let Some(drag) = self.drag else {
             self.desk.let_go();
             return false;
         };
         self.desk.drag(&drag, (at.x, at.y));
-        self.leave_all(at, time);
+        self.dirty = true;
         true
+    }
+
+    /// The finger that drags a window lets go of it. Whether one did.
+    pub fn finger_lets_go(&mut self) -> bool {
+        let did = self.hands.drags.take().is_some();
+        if did && self.drag.take().is_some() {
+            self.desk.let_go();
+            self.give_focus();
+            self.dirty = true;
+        }
+        did
     }
 
     fn leave_all(&mut self, location: Point<f64, Logical>, time: InputTime) {

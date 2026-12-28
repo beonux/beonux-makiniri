@@ -57,6 +57,23 @@ class TouchTests(Trial):
         self.assertAlmostEqual(int(move[1]) - int(down[1]), 0.05 * self.size()[0], delta=2)
         self.assertEqual(move[2], down[2])
 
+    def test_three_fingers_go_along_the_strip(self):
+        """From the window that was in use, not from the one under the first finger."""
+        self.act("FocusColumnRight")
+        self.assertEqual(self.used(), 2)
+        self.tap.hand(3, right=0.1)
+        self.assertEqual(self.used(), 1)
+        self.tap.hand(3, right=-0.1)
+        self.assertEqual(self.used(), 2)
+        self.tap.hand(2, right=-0.1)
+        self.assertEqual(self.used(), 1, "two fingers are the program's, and use the window under them")
+
+    def test_four_fingers_show_all_windows(self):
+        """Up opens the overview, down leaves it."""
+        for way, wanted in ((-0.2, True), (0.2, False)):
+            self.tap.hand(4, down=way)
+            self.assertEqual(self.ask("OverviewState")["Ok"]["OverviewState"]["is_open"], wanted)
+
     def test_the_glass_does_not_turn_with_the_picture(self):
         """On a screen on its side, each corner of the glass is another one."""
         (name,) = self.ask("Outputs")["Ok"]["Outputs"]

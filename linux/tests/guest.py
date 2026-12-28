@@ -342,9 +342,10 @@ EDGES = {"top": 1, "bottom": 2, "left": 4, "right": 8, "top-left": 5, "bottom-le
 
 def asks(way):
     """A window that asks for what its input says. "drag" and an edge wait
-    for the next press of a button. Say each new state."""
-    pointer, wish = way.new(), []
-    way.send(way.seat, 0, pointer)
+    for the next press of a button, or for a finger when that is the second
+    argument. Say each new state."""
+    pointer, wish, finger = way.new(), [], sys.argv[2:] == ["finger"]
+    way.send(way.seat, 2 if finger else 0, pointer)
     way.open()
     (top,) = way.sizes
 
@@ -363,7 +364,8 @@ def asks(way):
         if (sender, code) == (top, 0):
             states = struct.unpack(f"<{(len(body) - 12) // 4}I", body[12:])
             print("states", *(n for n in states if n in (1, 2)), flush=True)
-        if (sender, code) == (pointer, 3) and struct.unpack("<4I", body)[3] == 1 and wish:
+        pressed = code == 0 if finger else code == 3 and struct.unpack("<4I", body)[3] == 1
+        if sender == pointer and pressed and wish:
             serial, word = struct.unpack_from("<I", body)[0], wish.pop()
             way.send(top, *((5, way.seat, serial) if word == "drag" else (6, way.seat, serial, EDGES[word])))
 
