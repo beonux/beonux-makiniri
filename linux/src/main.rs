@@ -19,6 +19,7 @@ mod gestures;
 mod hold;
 mod idle;
 mod input;
+mod lights;
 mod lock;
 mod night;
 mod pill;
