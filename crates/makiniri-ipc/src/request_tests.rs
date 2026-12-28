@@ -143,6 +143,7 @@ fn a_wrong_word_never_passes_for_the_window_or_workspace_in_use() {
         "{\"FocusWorkspace\":{}}",
         "{\"FocusWorkspace\":{\"reference\":{\"Id\":-1}}}",
         "{\"FocusMonitor\":{}}",
+        "{\"Fly\":{\"id\":1}}",
         "{\"MoveWorkspaceToIndex\":{\"index\":1,\"reference\":7}}",
         "{\"MoveWorkspaceToIndex\":{}}",
         "{\"SetWorkspaceName\":{}}",
@@ -169,13 +170,25 @@ fn a_screen_is_changed_only_as_far_as_makes_sense() {
     for (action, why) in [
         (r#"{"Mode":{"mode":{"Specific":{"width":0,"height":600}}}}"#, "no width"),
         (r#"{"Mode":{"mode":{"Specific":{"width":800}}}}"#, "no height"),
+        (
+            r#"{"Mode":{"mode":{"Specific":{"width":"800","height":600}}}}"#,
+            "width is text",
+        ),
         (r#"{"Mode":{"mode":"Wide"}}"#, "no such mode"),
+        (r#"{"Scale":{"scale":"Large"}}"#, "no such scale"),
         (r#"{"Scale":{"scale":{"Specific":99}}}"#, "too large"),
         (r#"{"Scale":{"scale":{"Specific":"big"}}}"#, "no number"),
         (r#"{"Off":{}}"#, "not here yet"),
     ] {
         let line = format!(r#"{{"Output":{{"output":"DP-1","action":{action}}}}}"#);
         assert!(super::Request::parse(&line).is_err(), "{why}");
+    }
+    for line in [
+        r#"{"Output":{}}"#,
+        r#"{"Output":{"output":7}}"#,
+        r#"{"Output":{"output":"DP-1"}}"#,
+    ] {
+        assert!(super::Request::parse(line).is_err(), "{line}");
     }
     let line = r#"{"Output":{"output":"DP-1","action":{"Scale":{"scale":{"Specific":2}}}}}"#;
     let scale = super::Action::ShapeScreen("DP-1".into(), super::Shape::Scale(Some(2.0)));

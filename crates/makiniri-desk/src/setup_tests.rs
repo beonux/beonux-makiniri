@@ -179,7 +179,7 @@ fn every_seed_reads_one_way() {
 fn a_screen_has_its_size_and_scale() {
     let setup = alone(
         r#"output "DP-1" { mode "2560x1440@59.9"; scale 1.5; }
-        output "BOE X 1" { mode "800x600"; mode "wide"; mode "1x1@fast"; scale 99; off; }
+        output "BOE X 1" { mode "800x600"; mode "wide"; mode "1x1@fast"; mode "ax1"; mode "1xa"; scale 99; off; }
         output { off; }"#,
     );
     let shapes = [
@@ -188,6 +188,6 @@ fn a_screen_has_its_size_and_scale() {
         ("BOE X 1".to_owned(), Shape::Mode(Some((800, 600, None)))),
     ];
     assert_eq!(setup.screens, shapes);
-    assert_eq!(setup.left.len(), 4);
-    assert_eq!(setup.left[3], "line 2: output off: not on Linux yet");
+    assert_eq!(setup.left.len(), 6);
+    assert_eq!(setup.left[5], "line 2: output off: not on Linux yet");
 }

@@ -146,7 +146,14 @@ mod tests {
         assert!(line(&["--json"]).unwrap_err().starts_with("msg takes"));
         assert!(line(&["action"]).unwrap_err().starts_with("action takes"));
         assert_eq!(line(&["windows", "now"]).unwrap_err(), "one word too many: now");
-        for wrong in ["mode wide", "mode 1x", "mode 1x1@fast", "scale big", "colour auto"] {
+        for wrong in [
+            "mode wide",
+            "mode 1x",
+            "mode ax1",
+            "mode 1x1@fast",
+            "scale big",
+            "colour auto",
+        ] {
             let words: Vec<&str> = ["output", "DP-1"].into_iter().chain(wrong.split(' ')).collect();
             assert!(line(&words).unwrap_err().starts_with("an output takes"), "{wrong}");
         }
