@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Mark, Output, Pill, State, Window, Workspace, chosen, failed};
+use super::{Mark, Output, Pill, State, Window, Workspace, chosen, failed, used};
 use crate::json::{Value, parse};
 use crate::{Action, Request};
 
@@ -84,6 +84,10 @@ fn the_shell_hears_how_the_work_in_a_window_stands() {
     assert_eq!(list(Value::Null), [Value::Null]);
     let line = r#"{"WindowActionChosen":{"id":8,"action":"approve"}}"#;
     assert_eq!(chosen(8, "approve"), line);
+    let line = r#"{"BeonuxShortcutUsed":{"keys":"Super+C","title":null}}"#;
+    assert_eq!(used("Super+C", None), line);
+    let line = r#"{"BeonuxShortcutUsed":{"keys":"Super+Q","title":"Close"}}"#;
+    assert_eq!(used("Super+Q", Some("Close")), line);
 }
 
 #[test]

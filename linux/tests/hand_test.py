@@ -6,8 +6,10 @@
 Run it as `session_test.py` is run. It takes about five seconds.
 """
 
+import json
 import os
 import pathlib
+import socket
 import struct
 import time
 import unittest
@@ -91,6 +93,30 @@ class HandTests(Trial):
         """Super and T is ours here."""
         said, _ = self.heard("super+t")
         self.assertEqual(said, [])
+
+
+class SignTests(HandTests):
+    """What the shell hears, to show it for a moment."""
+
+    binds = (
+        'binds { Mod+T hotkey-overlay-title="A test" { spawn "true"; }; Mod+Alt+Right { focus-column-right; }; Ctrl+Y { spawn "true"; }; }'
+    )
+    test_a_letter_comes_with_control = test_shift_stays = None
+    test_a_terminal_and_another_computer_are_different = test_our_own_keys_reach_no_app = None
+
+    def test_it_hears_of_shortcuts_and_not_of_typing(self):
+        """Not of letters alone, nor of Control, which belongs to the app."""
+        with socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(self.env["NIRI_SOCKET"])
+            shell.sendall(b'"EventStream"\n')
+            self.heard("a", "shift+a", "super+a", "ctrl+a", "ctrl+y", "super+t", "super+alt+right")
+            shell.setblocking(False)
+            lines = shell.recv(1 << 20).decode().splitlines()
+        told = [json.loads(line).get("BeonuxShortcutUsed") for line in lines]
+        self.assertEqual(
+            [(t["keys"], t["title"]) for t in told if t],
+            [("Super+A", None), ("Super+T", "A test"), ("Super+Alt+Right", None)],
+        )
 
 
 class EveryKeyTests(HandTests):

@@ -153,6 +153,14 @@ pub fn shot(path: &str) -> String {
     map([("ScreenshotCaptured", map([("path", path.into())]))]).to_string()
 }
 
+/// The event that says which shortcut a person pressed, and what it does when
+/// the config file has words for it. Never a key that only types.
+#[must_use]
+pub fn used(keys: &str, title: Option<&str>) -> String {
+    let words = map([("keys", keys.into()), ("title", title.into())]);
+    map([("BeonuxShortcutUsed", words)]).to_string()
+}
+
 /// The answer to a request that cannot be met.
 #[must_use]
 pub fn failed(why: &str) -> String {

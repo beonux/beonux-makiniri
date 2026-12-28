@@ -22,4 +22,4 @@ mod state;
 
 pub use pipes::{Full, Inbox, MAX_LINE, MAX_WAITING, Outbox};
 pub use request::{Action, Request, Shape, TURNS, Which};
-pub use state::{Mark, Output, Pill, State, Window, Workspace, chosen, failed, handled, loaded, shaped, shot};
+pub use state::{Mark, Output, Pill, State, Window, Workspace, chosen, failed, handled, loaded, shaped, shot, used};

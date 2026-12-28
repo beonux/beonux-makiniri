@@ -313,3 +313,21 @@ fn the_card_of_the_overview_has_the_colour_of_the_last_file() {
         assert_eq!(card(&text), Some([0x0D, 0x0D, 0x18]), "{odd}");
     }
 }
+
+#[test]
+fn a_key_says_what_it_does_in_the_words_of_the_file() {
+    let setup = alone(
+        r#"binds { Mod+Q hotkey-overlay-title="Close the window" { close-window; }
+        Mod+W hotkey-overlay-title=null { close-window; }; Mod+E { close-window; }; }"#,
+    );
+    let logo = Held {
+        logo: true,
+        ..Held::default()
+    };
+    let title = |key| setup.title(logo, key);
+    assert_eq!(
+        [title("q"), title("w"), title("e"), title("r")],
+        [Some("Close the window"), None, None, None]
+    );
+    assert_eq!(setup.title(Held::default(), "q"), None);
+}

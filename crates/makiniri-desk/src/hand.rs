@@ -68,9 +68,60 @@ pub fn for_app(held: Held, key: char, app: &str) -> Option<Held> {
     })
 }
 
+/// `Mod+Shift+H`: the keys held, and the key.
+pub(crate) fn chord(name: &str) -> Result<(Held, String), &'static str> {
+    let mut held = Held::default();
+    let (before, key) = name.rsplit_once('+').unwrap_or(("", name));
+    for part in before.split('+').filter(|p| !p.is_empty()) {
+        match part.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => held.ctrl = true,
+            "alt" => held.alt = true,
+            "shift" => held.shift = true,
+            "mod" | "super" | "win" => held.logo = true,
+            _ => return Err("takes Mod, Ctrl, Alt, Shift or Super before the key"),
+        }
+    }
+    if key.is_empty() {
+        return Err("names no key");
+    }
+    Ok((held, key.to_ascii_lowercase()))
+}
+
+/// The other way round: these keys as the config file names them. A letter
+/// is a capital one, as on the key.
+#[must_use]
+pub fn name_of(held: Held, key: &str) -> String {
+    let parts = [
+        (held.ctrl, "Ctrl"),
+        (held.logo, "Super"),
+        (held.alt, "Alt"),
+        (held.shift, "Shift"),
+    ];
+    let mut all: Vec<_> = parts.iter().filter(|(on, _)| *on).map(|(_, name)| *name).collect();
+    let capital = key.to_uppercase();
+    all.push(if key.chars().count() == 1 { &capital } else { key });
+    all.join("+")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_is_read_back_as_the_same_keys() {
+        for n in 0..16 {
+            let held = Held {
+                ctrl: n & 1 > 0,
+                alt: n & 2 > 0,
+                shift: n & 4 > 0,
+                logo: n & 8 > 0,
+            };
+            for key in ["c", "Page_Up", "1", "eacute"] {
+                assert_eq!(chord(&name_of(held, key)), Ok((held, key.to_lowercase())), "{key}");
+            }
+        }
+        assert_eq!(name_of(SUPER, "c"), "Super+C");
+    }
 
     const SUPER: Held = Held {
         ctrl: false,

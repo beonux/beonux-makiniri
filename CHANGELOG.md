@@ -23,6 +23,12 @@ All notable changes are recorded here, in the form of
 - On Linux, `super-for-apps` in the `input` section hands a letter pressed
   with Super to apps as one with Control: Super and C copies. Terminals get
   Control and Shift, and apps that show another computer get the key as it is.
+- On Linux, a corner of the screen shows all windows, those of the app in use,
+  or the desktop: then the picture of the windows parts in four along the arms
+  of the X, and a small piece stays in each corner. The overview opens and
+  closes with the same movement, where it used to jump.
+- The shell hears which shortcut was used, with Super or with Control and Alt,
+  so that it can show it for a moment. It never hears of what is typed.
 - `minimize-window` puts the window in use into the dock, and
   `set-column-width "+10%"` makes it wider or narrower. Numbers and brackets
   are known by their place, so they work on French and German keyboards.

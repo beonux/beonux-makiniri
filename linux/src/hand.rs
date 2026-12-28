@@ -9,7 +9,7 @@ use makiniri_desk::{
     Way, hand,
     setup::{Does, Held},
 };
-use makiniri_ipc::Action;
+use makiniri_ipc::{Action, used};
 use smithay::{
     backend::input::{InputTime, KeyState},
     input::keyboard::{FilterResult, KeyboardTarget, Keycode, Keysym, KeysymHandle, ModifiersState, keysyms, xkb},
@@ -128,13 +128,27 @@ impl Wm {
         let name = self.name_at(held, key.raw_code().raw(), name);
         match self.setup.does(held, &name, self.locked.state.hides()) {
             Some(does) => {
-                let goes_on = self.setup.repeats(held, &name);
-                FilterResult::Intercept(Pressed::Does(does.clone(), goes_on))
+                let does = Pressed::Does(does.clone(), self.setup.repeats(held, &name));
+                self.tell_keys(held, &name);
+                FilterResult::Intercept(does)
             }
             None => match self.lent_as(held, letter) {
-                Some(held) => FilterResult::Intercept(Pressed::Hand(held)),
+                Some(instead) => {
+                    self.tell_keys(held, &name);
+                    FilterResult::Intercept(Pressed::Hand(instead))
+                }
                 None => FilterResult::Forward,
             },
+        }
+    }
+
+    /// The shell shows for a moment which shortcut was used. It hears of
+    /// those with Super, or with Control and Alt, and of nothing that is
+    /// typed; and of none on a locked screen.
+    fn tell_keys(&mut self, held: Held, name: &str) {
+        if (held.logo || held.ctrl && held.alt) && !self.locked.state.hides() {
+            let line = used(&hand::name_of(held, name), self.setup.title(held, name));
+            self.tell_all(&line);
         }
     }
 

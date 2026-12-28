@@ -9,7 +9,7 @@
 //! over an earlier one, so a file that is included last has the last word.
 //! What the desk cannot do is named in `left`, never dropped in silence.
 
-use crate::{Corners, Look, cursor::is_name};
+use crate::{Corners, Look, cursor::is_name, hand::chord};
 use makiniri_ipc::{Shape, TURNS};
 use makiniri_layout::{
     actions, config,
@@ -69,6 +69,8 @@ pub struct Bind {
     /// It goes on while the key is held.
     repeats: bool,
     does: Does,
+    /// What it does, in a person's words.
+    title: Option<String>,
 }
 
 /// The keyboard: how letters lie on it, and how a held key repeats.
@@ -250,6 +252,7 @@ impl Setup {
                     locked,
                     repeats,
                     does,
+                    title: node.props.iter().find_map(titled),
                 });
             }
             Err(why) => self.left.push(format!("line {}: {}: {why}", node.line, node.name)),
@@ -366,10 +369,24 @@ impl Setup {
         self.bound(held, key).is_some_and(|b| b.repeats)
     }
 
+    /// What this key does, in the words of the file.
+    #[must_use]
+    pub fn title(&self, held: Held, key: &str) -> Option<&str> {
+        self.bound(held, key)?.title.as_deref()
+    }
+
     fn bound(&self, held: Held, key: &str) -> Option<&Bind> {
         self.binds
             .iter()
             .rfind(|b| b.held == held && b.key.eq_ignore_ascii_case(key))
+    }
+}
+
+/// The words of `hotkey-overlay-title`.
+fn titled((name, value): &(String, Value)) -> Option<String> {
+    match value {
+        Value::Str(title) if name == "hotkey-overlay-title" => Some(title.clone()),
+        _ => None,
     }
 }
 
@@ -403,25 +420,6 @@ pub fn check(data: &[u8]) -> Result<(), String> {
     let text = String::from_utf8_lossy(data).into_owned();
     let read = || Setup::read(&text, &|_| Some(String::new()));
     (read() == read()).then_some(()).ok_or("read two ways".into())
-}
-
-/// `Mod+Shift+H`: the keys held, and the key.
-fn chord(name: &str) -> Result<(Held, String), &'static str> {
-    let mut held = Held::default();
-    let (before, key) = name.rsplit_once('+').unwrap_or(("", name));
-    for part in before.split('+').filter(|p| !p.is_empty()) {
-        match part.to_ascii_lowercase().as_str() {
-            "ctrl" | "control" => held.ctrl = true,
-            "alt" => held.alt = true,
-            "shift" => held.shift = true,
-            "mod" | "super" | "win" => held.logo = true,
-            _ => return Err("takes Mod, Ctrl, Alt, Shift or Super before the key"),
-        }
-    }
-    if key.is_empty() {
-        return Err("names no key");
-    }
-    Ok((held, key.to_ascii_lowercase()))
 }
 
 fn does(node: &Node) -> Result<Does, &'static str> {
