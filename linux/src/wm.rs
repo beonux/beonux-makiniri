@@ -68,6 +68,7 @@ use smithay::{
         shm::{ShmHandler, ShmState},
         single_pixel_buffer::SinglePixelBufferState,
         socket::ListeningSocketSource,
+        text_input::TextInputManagerState,
         viewporter::ViewporterState,
         xdg_activation::XdgActivationState,
     },
@@ -306,6 +307,7 @@ impl Wm {
         PointerConstraintsState::new::<Self>(d);
         RelativePointerManagerState::new::<Self>(d);
         PointerGesturesState::new::<Self>(d);
+        TextInputManagerState::new::<Self>(d);
         crate::dock::offer(d);
         crate::night::offer(d);
         crate::copy::offer(d);
@@ -439,6 +441,7 @@ impl SeatHandler for Wm {
         let client = focused.and_then(|s| self.display.get_client(s.id()).ok());
         set_data_device_focus(&self.display, seat, client.clone());
         set_primary_focus(&self.display, seat, client);
+        self.with_text(false);
     }
 }
 

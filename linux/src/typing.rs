@@ -8,12 +8,16 @@
 
 use crate::{plain, windows::root, wm::Wm};
 use makiniri_desk::hand;
-use makiniri_ipc::{keys, touched};
+use makiniri_ipc::{keys, text_wanted, touched};
 use smithay::{
     backend::input::{InputTime, KeyState},
     input::keyboard::{Keycode, ModifiersState, xkb},
-    reexports::wayland_server::Resource,
+    reexports::{
+        wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3::{ContentHint, ContentPurpose},
+        wayland_server::Resource,
+    },
     utils::{Logical, Point, SERIAL_COUNTER},
+    wayland::text_input::{TextInputActivation, TextInputSeat},
 };
 use std::time::{Duration, Instant};
 
@@ -33,6 +37,8 @@ pub struct Typing {
     left: Option<Instant>,
     /// A finger was used last, and no key and no mouse.
     touch: bool,
+    /// That person is in a field for text.
+    text: bool,
     /// The layout in use, to read what a key says.
     map: Option<xkb::Keymap>,
 }
@@ -45,7 +51,12 @@ impl Typing {
 
     /// Whether a person touches the keyboard that this process drew.
     fn by(&self, asker: Option<i32>) -> bool {
-        self.owner.is_some() && self.owner == asker && self.left.is_none_or(|left| left.elapsed() < LEFT)
+        self.owner.is_some() && self.owner == asker && self.is_near()
+    }
+
+    /// Whether the finger is on the screen, or just was.
+    fn is_near(&self) -> bool {
+        self.left.is_none_or(|left| left.elapsed() < LEFT)
     }
 }
 
@@ -84,6 +95,23 @@ impl Wm {
     pub fn with_finger(&mut self, on: bool) {
         if std::mem::replace(&mut self.hands.typing.touch, on) != on {
             self.tell_all(&self.touch_used());
+            // Apps say that they want text only to somebody who writes it. For a
+            // person with real keys nobody does, and all stays as it is.
+            let seat = self.seat.clone();
+            seat.text_input().set_compositor_input_method(on);
+            self.with_text(false);
+        }
+    }
+
+    /// The app in use has a field for text in use now, or no more. One that
+    /// was not touched, such as the search of a window that opens, does not
+    /// count; one that is touched again does, as its keyboard may be closed.
+    pub fn with_text(&mut self, on: bool) {
+        let typing = &mut self.hands.typing;
+        let on = on && typing.touch && typing.is_near();
+        if on || typing.text {
+            typing.text = on;
+            self.tell_all(&text_wanted(on));
         }
     }
 
@@ -157,5 +185,15 @@ impl Wm {
         if let Some(keyboard) = self.seat.get_keyboard() {
             keyboard.with_xkb_state(self, |mut context| context.cycle_next_layout());
         }
+    }
+}
+
+impl TextInputActivation for Wm {
+    fn activated(&mut self, _: Option<(ContentHint, ContentPurpose)>) {
+        self.with_text(true);
+    }
+
+    fn deactivated(&mut self) {
+        self.with_text(false);
     }
 }

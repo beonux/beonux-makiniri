@@ -168,6 +168,13 @@ pub fn touched(output: Option<&str>) -> String {
     map([("BeonuxTouchUsed", map([("output", output.into())]))]).to_string()
 }
 
+/// The event that says whether a person who uses a finger is in a field for
+/// text now, so the keyboard on the screen can open by itself.
+#[must_use]
+pub fn text_wanted(wanted: bool) -> String {
+    map([("BeonuxTextWanted", map([("wanted", wanted.into())]))]).to_string()
+}
+
 /// What the keys say in the layout in use: the place of each, and its signs
 /// alone, with Shift, with `AltGr` and with both. An empty one says nothing,
 /// and one that waits is an accent for the next letter.

@@ -144,6 +144,51 @@ class TypingTests(Trial):
         (name,) = self.ask("Outputs")["Ok"]["Outputs"]
         self.assertEqual(said, [None, name, None])
 
+    def test_a_field_for_text_opens_the_keyboard(self):
+        """When a finger is in it. Nothing is asked of apps before, nor after a real key."""
+        manager = self.app.bind("zwp_text_input_manager_v3")
+        field = self.app.new()
+        self.app.send(manager, 1, field, self.app.seat)
+
+        def use(on):
+            self.app.send(field, 1 if on else 2)
+            self.app.send(field, 7)
+            self.app.look(0.2)
+
+        def told():
+            shell.settimeout(0.3)
+            try:
+                lines = [json.loads(line) for line in shell.recv(1 << 20).decode().splitlines()]
+            except TimeoutError:
+                return []
+            return [line["BeonuxTextWanted"]["wanted"] for line in lines if "BeonuxTextWanted" in line]
+
+        with keyboard() as press, socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(self.env["NIRI_SOCKET"])
+            shell.sendall(b'"EventStream"\n')
+            time.sleep(0.2)
+            self.app.heard.clear()
+            use(True)
+            self.assertIsNone(self.app.last_of(field, 0), "no finger yet")
+            self.assertEqual(told(), [])
+            self.tap(0.5, 0.6)
+            self.app.look(0.2)
+            self.assertIsNotNone(self.app.last_of(field, 0), "the app hears that somebody writes")
+            use(True)
+            self.tap(0.5, 0.6)
+            use(True)
+            use(False)
+            self.assertEqual(told(), [True, True, False])
+            time.sleep(1.1)
+            use(True)
+            self.assertEqual(told(), [], "nobody touched it")
+            self.tap(0.5, 0.6)
+            use(True)
+            press("a")
+            self.app.look(0.2)
+            self.assertIsNotNone(self.app.last_of(field, 1), "a real key: all is as before")
+            self.assertEqual(told(), [True, False])
+
 
 if __name__ == "__main__":
     unittest.main()
