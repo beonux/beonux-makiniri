@@ -21,7 +21,7 @@ use smithay::{
     },
     input::pointer::{CursorIcon, CursorImageStatus},
     reexports::calloop::timer::{TimeoutAction, Timer},
-    utils::{Logical, Physical, Point, Scale, Transform},
+    utils::{Logical, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 use std::{collections::BTreeMap, path::PathBuf, time::Duration};
 
@@ -173,10 +173,12 @@ impl Pointers {
         #[allow(clippy::cast_possible_truncation)] // at most 512
         let units = |n: i32| (f64::from(n) / scale.x).round() as i32;
         let size = (units(picture.size.0), units(picture.size.1)).into();
+        // All of the picture: else it is cut to `size` on a large scale.
+        let all = Rectangle::from_size(Size::from(picture.size).to_f64());
         let corner = at.to_physical(scale) - picture.spot;
         let kind = Kind::Cursor;
-        MemoryRenderBufferRenderElement::from_buffer(renderer, corner, &picture.buffer, None, None, Some(size), kind)
-            .ok()
+        let buffer = &picture.buffer;
+        MemoryRenderBufferRenderElement::from_buffer(renderer, corner, buffer, None, Some(all), Some(size), kind).ok()
     }
 }
 

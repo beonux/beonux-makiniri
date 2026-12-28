@@ -25,6 +25,7 @@ crates/makiniri-layout         the layout model; makiniri-strip, its line protoc
 crates/makiniri-rules          rules in whole numbers, written to be proven
 fuzz/                      fuzz targets, seeds and dictionaries
 linux/                     the window manager for Linux, its own workspace (ADR 0003)
+  tests/every.py          every test below, and the share of lines that ran
   tests/lock_test.py       the lock on a virtual screen: load `vkms`, run as root
   session/                 the service that runs it, and the entry of the login screen
   tests/session_test.py    keys, start programs and the end of a session, run the same way

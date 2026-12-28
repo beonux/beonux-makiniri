@@ -78,7 +78,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
         with:
           toolchain: stable
-          components: clippy, rustfmt
+          components: clippy, rustfmt, llvm-tools
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: linux
@@ -98,32 +98,16 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
       - run: cargo deny check
-      - run: cargo build --locked
-      - name: The lock, keys, the rings, the night light and two screens, on virtual ones
+      - name: Every test on virtual screens, and the share of lines that ran
         run: |
           # Older kernels keep it in a package of its own.
           sudo modprobe vkms || {
             sudo apt-get install -y "linux-modules-extra-$(uname -r)"
             sudo modprobe vkms
           }
-          sudo python3 tests/lock_test.py target/debug/makiniri
           sudo modprobe uinput
-          sudo python3 tests/session_test.py target/debug/makiniri
-          sudo python3 tests/ring_test.py target/debug/makiniri
-          sudo python3 tests/night_test.py target/debug/makiniri
-          sudo python3 tests/screens_test.py target/debug/makiniri
-          sudo python3 tests/look_test.py target/debug/makiniri
-          sudo python3 tests/copy_test.py target/debug/makiniri
-          sudo python3 tests/overview_test.py target/debug/makiniri
-          sudo python3 tests/pill_test.py target/debug/makiniri
-          sudo python3 tests/drag_test.py target/debug/makiniri
-          sudo python3 tests/fingers_test.py target/debug/makiniri
-          sudo python3 tests/glide_test.py target/debug/makiniri
-          sudo python3 tests/pointer_test.py target/debug/makiniri
-          sudo python3 tests/dock_test.py target/debug/makiniri
-          sudo python3 tests/touch_test.py target/debug/makiniri
-          sudo python3 tests/asks_test.py target/debug/makiniri
-          sudo python3 tests/guest_test.py target/debug/makiniri
+          # The share may only rise.
+          python3 tests/every.py 94
 
   standards:
     name: Standards are the latest release

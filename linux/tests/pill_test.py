@@ -171,19 +171,45 @@ class AgentTests(Trial):
         config.write_text("spawn-agent " + " ".join(map(json.dumps, program)) + "\n")
         return [PROGRAM, "-c", str(config)]
 
-    def test_an_agent_starts_beside_the_window(self):
-        """It joins the group of the window and is an agent there."""
-        (window,) = self.ask("Windows")["Ok"]["Windows"]
-        self.act("SetStatus", id=window["id"], status="idle", role="editor")
-        self.act("WindowAction", id=window["id"], action="spawn_agent")
+    def spawn(self):
+        """An agent for the first window, and what the desktop knows then."""
+        self.act("SetStatus", id=1, status="idle", role="editor")
+        self.act("WindowAction", id=1, action="spawn_agent")
+        return self.windows(2)
+
+    def windows(self, many):
+        """All windows, once there are so many."""
         for _ in range(30):
             time.sleep(0.1)
             windows = self.ask("Windows")["Ok"]["Windows"]
-            if len(windows) == 2:
+            if len(windows) == many:
                 break
-        told = {w["id"]: (w["beonux"]["role"], w["beonux"]["cluster"]) for w in windows}
+        return windows
+
+    def test_an_agent_starts_beside_the_window(self):
+        """It joins the group of the window and is an agent there."""
+        told = {w["id"]: (w["beonux"]["role"], w["beonux"]["cluster"]) for w in self.spawn()}
         self.assertEqual(told, {1: ("editor", 1), 2: ("agent", 1)})
         self.act("WindowAction", id=2, action="terminate")
+        self.assertEqual([w["id"] for w in self.windows(1)], [1])
+
+    def test_a_person_takes_the_work_and_the_agents_go(self):
+        """The first window is told, keeps the focus and stays."""
+        self.spawn()
+        shown = self.start([sys.executable, str(HERE / "guest.py"), "pill"])
+        shown.stdout.readline()
+        with pointer() as go, socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(self.env["NIRI_SOCKET"])
+            shell.settimeout(3)
+            shell.sendall(b'"EventStream"\n')
+            go(0.25, 0.03)
+            time.sleep(0.2)
+            commit = {"Action": {"ClusterAction": {"id": 2, "action": "commit"}}}
+            print(json.dumps(commit), file=shown.stdin, flush=True)
+            self.assertIn("Ok", shown.stdout.readline())
+            chosen = next(line for line in shell.makefile() if "Chosen" in line)
+        self.assertEqual(json.loads(chosen), {"WindowActionChosen": {"id": 1, "action": "commit"}})
+        self.assertEqual([(w["id"], w["is_focused"]) for w in self.windows(1)], [(1, True)])
 
 
 if __name__ == "__main__":

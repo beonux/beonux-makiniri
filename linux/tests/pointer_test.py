@@ -15,16 +15,21 @@ import unittest
 from keyboard import pointer
 from trial import HERE, PROGRAM, Trial
 
-ARROW, LARGE, TEXT, SECOND = 0x112233, 0x445566, 0x778899, 0xAABBCC
+ARROW, LARGE, TEXT, SECOND, END = 0x112233, 0x445566, 0x778899, 0xAABBCC, 0xDDEEFF
 
 
 def theme(*pictures):
-    """A cursor file: for each picture its size, its colour and its time."""
+    """A cursor file: for each picture its size, its colour and its time.
+
+    The last quarter of each has a colour of its own, to see that it is there.
+    """
     head, parts, at = [0x72756358, 16, 0x10000, len(pictures)], [], 16 + 12 * len(pictures)
     for size, colour, length in pictures:
         head += [0xFFFD0002, size, at + 4 * len(parts)]
         parts += [36, 0xFFFD0002, size, 1, size, size, 0, 0, length]
-        parts += [0xFF000000 | colour] * size * size
+        rows = size // 4
+        parts += [0xFF000000 | colour] * size * (size - rows)
+        parts += [0xFF000000 | END] * size * rows
     return struct.pack(f"<{len(head) + len(parts)}I", *head, *parts)
 
 
@@ -55,12 +60,12 @@ class PointerTests(Trial):
         return {colour for colour in wanted if f"{colour:06x}" in shot}
 
     def test_the_arrow_is_the_theme_s(self):
-        """And the large one on a screen with a scale of two."""
-        self.assertEqual(self.seen(ARROW, LARGE), {ARROW})
+        """And the large one, all of it, on a screen with a scale of two."""
+        self.assertEqual(self.seen(ARROW, LARGE, END), {ARROW, END})
         (name,) = self.ask("Outputs")["Ok"]["Outputs"]
         self.ask({"Output": {"output": name, "action": {"Scale": {"scale": {"Specific": 2.0}}}}})
         time.sleep(0.5)
-        self.assertEqual(self.seen(ARROW, LARGE), {LARGE})
+        self.assertEqual(self.seen(ARROW, LARGE, END), {LARGE, END})
 
     def test_a_program_chooses_the_shape(self):
         """It comes from the other theme, and moves unless a person minds."""

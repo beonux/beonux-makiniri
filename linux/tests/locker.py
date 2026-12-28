@@ -27,7 +27,7 @@ class Wayland:
         self.socket.connect(path)
         self.last = 1
         self.bytes = b""
-        self.globals = {}
+        self.globals, self.files = {}, []
 
     def new(self):
         """The next free object number."""
@@ -47,7 +47,7 @@ class Wayland:
         if fd is None:
             self.socket.sendall(packet)
         else:
-            socket.send_fds(self.socket, [packet], [fd])
+            socket.send_fds(self.socket, [packet], fd if isinstance(fd, tuple) else [fd])
 
     def next(self):
         """The next event: from what, which, and its body."""
@@ -55,7 +55,8 @@ class Wayland:
             len(self.bytes) < 8
             or len(self.bytes) < struct.unpack_from("<I", self.bytes, 4)[0] >> 16
         ):
-            more = self.socket.recv(4096)
+            more, files, _, _ = socket.recv_fds(self.socket, 4096, 4)
+            self.files += files
             if not more:
                 sys.exit("the window manager is gone")
             self.bytes += more
