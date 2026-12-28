@@ -5,6 +5,7 @@
 //! of the answer. The words are those that scripts for niri use, such as
 //! `msg --json windows` and `msg action focus-workspace 2`.
 
+use crate::TURNS;
 use crate::json::{Value, map, parse};
 
 /// The words after `msg` as the line to send.
@@ -26,6 +27,11 @@ pub fn line(words: &[&str]) -> Result<String, String> {
             let action = Value::Map(vec![(camel(name), Value::Map(words))]);
             Ok(map([("Action", action)]).to_string())
         }
+        ["output", name, "position", "set", x, y] => {
+            let far = |word: &str| word.parse::<i32>().map_err(|_| format!("{word} is no whole number"));
+            let at = map([("x", f64::from(far(x)?).into()), ("y", f64::from(far(y)?).into())]);
+            Ok(shaped(name, "position", map([("Specific", at)])))
+        }
         ["output", name, what, to] => shape(name, what, to),
         ["output", name, on @ ("on" | "off")] => {
             let words = map([("output", (*name).into()), ("action", camel(on).as_str().into())]);
@@ -36,17 +42,29 @@ pub fn line(words: &[&str]) -> Result<String, String> {
     }
 }
 
-/// `output DP-1 mode 1920x1080@60`, or `scale 1.5`; `auto` leaves it to us.
+/// `output DP-1 mode 1920x1080@60`, `scale 1.5` or `transform 90`; `auto`
+/// leaves it to us.
 fn shape(name: &str, what: &str, to: &str) -> Result<String, String> {
     let value = match (what, to) {
-        ("mode" | "scale", "auto") => Some("Automatic".into()),
+        ("mode" | "scale" | "position", "auto") => Some("Automatic".into()),
         ("mode", size) => mode(size).map(|m| map([("Specific", m)])),
         ("scale", factor) => factor.parse::<f64>().ok().map(|f| map([("Specific", f.into())])),
+        ("transform", turn) => {
+            let same = |t: &&str| t.eq_ignore_ascii_case(&turn.replace('-', ""));
+            TURNS.into_iter().find(same).map(Value::from)
+        }
         _ => None,
     };
-    let value = value.ok_or("an output takes mode WIDTHxHEIGHT[@RATE] or scale NUMBER, or auto for either")?;
+    let value = value.ok_or(
+        "an output takes mode WIDTHxHEIGHT[@RATE], scale NUMBER, transform normal|90|flipped-90 or position set X Y",
+    )?;
+    Ok(shaped(name, what, value))
+}
+
+/// The line that makes one thing about a screen this.
+fn shaped(name: &str, what: &str, value: Value) -> String {
     let action = Value::Map(vec![(camel(what), map([(what, value)]))]);
-    Ok(map([("Output", map([("output", name.into()), ("action", action)]))]).to_string())
+    map([("Output", map([("output", name.into()), ("action", action)]))]).to_string()
 }
 
 fn mode(size: &str) -> Option<Value> {
@@ -143,6 +161,12 @@ mod tests {
         assert_eq!(read("output DP-1 scale auto"), shape(Shape::Scale(None)));
         assert_eq!(read("output DP-1 on"), shape(Shape::On(true)));
         assert_eq!(read("output DP-1 off"), shape(Shape::On(false)));
+        let place = Shape::Place(Some((-5000, 0)));
+        assert_eq!(read("output DP-1 position set -5000 0"), shape(place));
+        assert_eq!(read("output DP-1 position auto"), shape(Shape::Place(None)));
+        assert_eq!(read("output DP-1 transform normal"), shape(Shape::Turn(0)));
+        assert_eq!(read("output DP-1 transform 270"), shape(Shape::Turn(3)));
+        assert_eq!(read("output DP-1 transform flipped-90"), shape(Shape::Turn(5)));
         let screen = Action::FocusMonitor("DP-1".into());
         assert_eq!(read("action focus-monitor DP-1"), Request::Act(screen));
     }
@@ -159,9 +183,15 @@ mod tests {
             "mode 1x1@fast",
             "scale big",
             "colour auto",
+            "transform 45",
+            "position left",
         ] {
             let words: Vec<&str> = ["output", "DP-1"].into_iter().chain(wrong.split(' ')).collect();
             assert!(line(&words).unwrap_err().starts_with("an output takes"), "{wrong}");
+        }
+        for (x, y, word) in [("left", "0", "left"), ("0", "1.5", "1.5")] {
+            let told = line(&["output", "DP-1", "position", "set", x, y]).unwrap_err();
+            assert_eq!(told, format!("{word} is no whole number"));
         }
         assert_eq!(line(&["action", "quit", "now"]).unwrap_err(), "quit takes no now");
     }
