@@ -84,10 +84,10 @@ impl Strip {
     /// Let `window`'s column fill the viewport, or have its own width. One
     /// that has it already, floats or is unknown changes nothing.
     pub fn set_full_width(&mut self, window: WindowId, full: bool) {
-        if let Some((at, _)) = self.locate(window)
-            && (self.columns[at].extent == Extent::Own) == full
-        {
-            self.columns[at].extent = if full { Extent::Full } else { Extent::Own };
+        let Some((at, _)) = self.locate(window) else { return };
+        let extent = &mut self.columns[at].extent;
+        if (*extent == Extent::Own) == full {
+            *extent = if full { Extent::Full } else { Extent::Own };
             self.reveal_focus();
         }
     }
