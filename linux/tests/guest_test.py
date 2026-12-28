@@ -54,6 +54,19 @@ class GuestTests(Trial):
         """Whatever it wants: 2 says that the desktop does it."""
         self.assertEqual(self.says(self.guest("frame")), "frame 2")
 
+    def test_a_program_hears_its_scale_before_its_size(self):
+        """At the start, and when the screen changes."""
+        guest = self.guest("scale")
+        first = self.lines(guest)
+        self.assertEqual(first[0], "scale 1.0")
+        name = next(iter(self.ask("Outputs")["Ok"]["Outputs"]))
+        for wish, scale in (({"Specific": 1.5}, 1.5), ("Automatic", 1.0)):
+            self.ask({"Output": {"output": name, "action": {"Scale": {"scale": wish}}}})
+            said = self.lines(guest)
+            self.assertEqual(said[0], f"scale {scale}")
+            self.assertEqual(said[1].split()[0], "size")
+            self.assertEqual(sum(line.startswith("scale") for line in said), 1)
+
     def test_only_a_person_brings_a_window_forward(self):
         """An old key press does nothing; the last one does."""
         guest = self.guest("front")

@@ -24,7 +24,7 @@ CONFIG = """
 spawn-at-startup "sh" "-c" "env > started"
 spawn-at-startup "/no/such/program"
 environment { BEONUX_WORD "hello"; HOME null; }
-layout { gaps 8; }
+layout { gaps 8; default-column-width { proportion 0.61803; }; }
 input { keyboard { xkb { layout "us"; }; }; }
 binds {
     Mod+Return { spawn "sh" "-c" "env > opened"; }
@@ -164,6 +164,13 @@ class SessionTests(Trial):
             self.assertEqual(self.appears(seen), "a\n")
             os.remove(seen)
 
+    def test_a_window_takes_the_golden_share(self):
+        """Of the screen, less the gap on each side."""
+        _, screen = next(iter(self.ask("Outputs")["Ok"]["Outputs"].items()))
+        size = self.ask("Windows")["Ok"]["Windows"][0]["layout"]["window_size"]
+        wide = screen["logical"]["width"]
+        self.assertAlmostEqual(size[0], 0.61803 * (wide - 8) - 8, delta=1)
+
     def test_a_window_fills_the_screen(self):
         """No bar, no ring and no gap around it; and back."""
         for _ in range(2):
@@ -209,6 +216,7 @@ class BrokenConfigTests(SessionTests):
     test_the_config_file_is_read_again = None
     test_a_screen_takes_another_size_and_scale = None
     test_a_window_fills_the_screen = None
+    test_a_window_takes_the_golden_share = None
 
     def test_it_answers_and_ends(self):
         """The window of the test is there, and requests are answered."""

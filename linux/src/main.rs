@@ -22,6 +22,7 @@ mod plain;
 mod png;
 mod rings;
 mod round;
+mod scale;
 mod session;
 mod shell;
 mod windows;

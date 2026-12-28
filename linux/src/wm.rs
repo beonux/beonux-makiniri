@@ -40,7 +40,7 @@ use smithay::{
         compositor::{CompositorClientState, CompositorState},
         cursor_shape::CursorShapeManagerState,
         dmabuf::DmabufState,
-        fractional_scale::{FractionalScaleHandler, FractionalScaleManagerState},
+        fractional_scale::FractionalScaleManagerState,
         output::{OutputHandler, OutputManagerState},
         pointer_constraints::PointerConstraintsState,
         relative_pointer::RelativePointerManagerState,
@@ -204,6 +204,7 @@ impl Wm {
 
     fn set_layout(&mut self) {
         self.desk.set_look(self.setup.look);
+        self.desk.set_share(self.setup.share);
         for line in &self.setup.layout {
             let words: Vec<&str> = line.iter().map(String::as_str).collect();
             if let Err(why) = self.desk.command(&words) {
@@ -303,6 +304,7 @@ impl Wm {
         self.check_lock();
         self.check_idle();
         if self.dirty {
+            self.tell_scales();
             self.place_windows();
             self.give_focus();
             self.tell_shell();
@@ -428,7 +430,6 @@ impl DataControlHandler for Wm {
 }
 impl smithay::input::dnd::DndGrabHandler for Wm {}
 impl WaylandDndGrabHandler for Wm {}
-impl FractionalScaleHandler for Wm {}
 impl OutputHandler for Wm {}
 
 smithay::delegate_dispatch2!(Wm);

@@ -4,7 +4,7 @@
 //! Screens and windows, and where each window goes.
 
 use crate::{Look, cluster::Kept};
-use makiniri_layout::{Layout, Rect, Strip, WindowId, actions};
+use makiniri_layout::{Layout, Rect, Strip, Width, WindowId, actions};
 use std::collections::BTreeMap;
 
 /// One screen, in the units windows are placed in.
@@ -54,6 +54,7 @@ pub struct Desk {
     last: u32,
     gap: f64,
     pub(crate) look: Look,
+    share: Option<f64>,
 }
 
 fn rect(area: [i32; 4]) -> Rect {
@@ -91,12 +92,18 @@ impl Desk {
             last: 0,
             gap,
             look: Look::default(),
+            share: None,
         }
     }
 
     /// Windows look like this from now on.
     pub fn set_look(&mut self, look: Look) {
         self.look = look;
+    }
+
+    /// A new window takes this share of the screen from now on.
+    pub fn set_share(&mut self, share: Option<f64>) {
+        self.share = share;
     }
 
     /// The radius of a window's corners.
@@ -152,6 +159,9 @@ impl Desk {
     pub fn open(&mut self, told: Told, at: usize) -> Result<u32, String> {
         let id = self.last + 1;
         self.layout.open(WindowId(id), at)?;
+        if let (Some(share), Some(strip)) = (self.share, self.layout.strip_of(WindowId(id))) {
+            strip.set_width(WindowId(id), Width::Proportion(share));
+        }
         Ok(self.added(told))
     }
 

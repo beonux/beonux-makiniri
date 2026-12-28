@@ -170,3 +170,14 @@ fn a_key_runs_a_command_by_its_name() {
         assert!(desk.command(wrong).is_err(), "{wrong:?}");
     }
 }
+
+#[test]
+fn a_new_window_takes_the_share_asked_for() {
+    let mut desk = Desk::new(10.0);
+    desk.set_screens(vec![screen("A", 0, 1010)]).unwrap();
+    let half = desk.open(Told::default(), 0).unwrap();
+    desk.set_share(Some(0.8));
+    let wide = desk.open(Told::default(), 0).unwrap();
+    let width = |id| desk.shown().iter().find(|(w, _)| *w == id).map(|(_, a)| a[2]);
+    assert_eq!((width(half), width(wide)), (Some(490), Some(790)));
+}

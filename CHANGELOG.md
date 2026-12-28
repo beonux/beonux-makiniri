@@ -48,6 +48,8 @@ All notable changes are recorded here, in the form of
   once; going back fills the screen again.
 - Windows have round corners, as the config file asks, and their rings go
   round them. A window can cast a shadow, which falls behind every window.
+- Each program hears how large its screen draws things, before its new size.
+- A new window takes the share of the screen that the config file gives.
 - A key that does something for the desktop goes on while it is held, as for
   the volume. `repeat=false` stops that.
 - The shell hears when nobody has used the keyboard or the mouse for a

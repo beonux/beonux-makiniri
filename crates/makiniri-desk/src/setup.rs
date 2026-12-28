@@ -99,6 +99,8 @@ pub struct Setup {
     pub layout: Vec<Vec<String>>,
     /// The space between windows.
     pub gap: Option<f64>,
+    /// The share of the screen that a new window takes.
+    pub share: Option<f64>,
     /// The keyboard.
     pub keyboard: Keyboard,
     /// A tap on the touchpad is a click.
@@ -150,6 +152,8 @@ impl Setup {
             let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
             if words[0] == "gaps" {
                 self.gap = words[1].parse().ok();
+            } else if words[0] == "default-width" {
+                self.share = words[1].parse().ok();
             } else if known(&words) {
                 self.layout.push(words);
             }

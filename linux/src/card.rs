@@ -285,6 +285,7 @@ impl Wm {
             }
             head.arrow = crate::draw::arrow(head.output.current_scale().fractional_scale());
             head.stale = true;
+            crate::scale::tell_bars(&head.output);
             layer_map_for_output(&head.output).arrange();
         }
         self.card = Some(card);

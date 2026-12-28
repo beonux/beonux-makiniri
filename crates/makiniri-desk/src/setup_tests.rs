@@ -153,7 +153,7 @@ fn the_session_the_layout_and_the_devices_are_read() {
     assert_eq!(setup.start, [list(&["bar", "-c"]), list(&["sh", "-c", "a; b"])]);
     let env = [("TERMINAL".into(), Some("kitty".into())), ("DISPLAY".into(), None)];
     assert_eq!(setup.env, env);
-    assert_eq!(setup.gap, Some(8.0));
+    assert_eq!((setup.gap, setup.share), (Some(8.0), Some(0.61803)));
     assert_eq!((setup.tap, setup.natural), (true, false));
     let keyboard = Keyboard {
         layout: "gb,fr".into(),

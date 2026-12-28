@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A program that asks for one thing, for `guest_test.py`.
 
-Its first argument says what: "frame", "front", "idle", "film", "still" or
-"inside". It prints what it is told. "front" waits for a line on its input
+Its first argument says what: "frame", "front", "scale", "idle", "film",
+"still" or "inside". It prints what it is told. "front" waits for a line on its input
 between two tries.
 """
 
@@ -32,14 +32,19 @@ class Guest(Wayland):
         self.seat = self.bind("wl_seat")
         self.windows, self.sizes = {}, {}
 
-    def open(self, frame=False):
-        """A window; it is drawn when its size comes. Its surface."""
+    def open(self, frame=False, scales=None):
+        """A window; it is drawn when its size comes. Its surface.
+
+        With the manager of `scales`, the next object tells its scale.
+        """
         manager = self.bind("zxdg_decoration_manager_v1") if frame else None
         surface, window, top = self.new(), self.new(), self.new()
         self.send(self.compositor, 0, surface)
         self.send(self.shell, 2, window, surface)
         self.send(window, 1, top)
         self.windows[window], self.sizes[top] = (surface, top), (0, 0)
+        if scales:
+            self.send(scales, 1, self.new(), surface)
         if frame:
             asked = self.new()
             self.send(manager, 1, asked, top)
@@ -111,6 +116,20 @@ def idle(way, film):
         way.draw(sender, code, body)
 
 
+def scale(way):
+    """Say the scale and the size, in the order they come."""
+    manager = way.bind("wp_fractional_scale_manager_v1")
+    way.open(scales=manager)
+    asked = way.last
+    while True:
+        sender, code, body = way.next()
+        if sender == asked:
+            print("scale", struct.unpack("<I", body)[0] / 120, flush=True)
+        if sender in way.sizes and code == 0:
+            print("size", struct.unpack_from("<i", body)[0], flush=True)
+        way.draw(sender, code, body)
+
+
 def hold(way, how):
     """Hold the mouse, and say how it was pushed and where it is."""
     relative = way.bind("zwp_relative_pointer_manager_v1")
@@ -144,6 +163,8 @@ def main():
         front(way)
     elif what in ("idle", "film"):
         idle(way, what == "film")
+    elif what == "scale":
+        scale(way)
     else:
         hold(way, what)
 
