@@ -4,7 +4,7 @@
 # Developer tasks. `make check` is the single gate: it runs
 # `cargo xtask ci`, which is every check CI runs.
 
-.PHONY: help check shared coverage bench source swift standards bundle baseline install uninstall sbom soak clean
+.PHONY: help check shared coverage bench anneal source swift standards bundle baseline install uninstall sbom soak clean
 
 help: ## List the tasks
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -20,6 +20,10 @@ coverage: ## Rust tests; every line of the shared crates must run
 
 bench: ## Time the layout; fails above the budget
 	cargo xtask bench
+
+anneal: ## What is proved about the Rust code itself (needs cargo-anneal 0.2.0-alpha.19)
+	set -e; for unit in crates/makiniri-rules/proofs/anneal/*.json; do \
+	  echo "$$unit"; cargo anneal verify --request "$$unit"; done
 
 source: ## Source checks only: SPDX, em dash, observation-only, dependency baseline
 	cargo xtask source

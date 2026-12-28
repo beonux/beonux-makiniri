@@ -137,6 +137,22 @@ jobs:
           # The share may only rise.
           python3 tests/every.py 93.5
 
+  anneal:
+    # It brings a compiler and Lean of its own, both of a fixed version.
+    name: Proofs about the Rust code (Anneal)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: stable
+      - run: cargo install cargo-anneal --version =0.2.0-alpha.19 --locked
+      - run: cargo anneal setup
+      - run: make anneal
+
   standards:
     name: Standards are the latest release
     runs-on: ubuntu-latest
