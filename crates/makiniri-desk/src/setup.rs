@@ -92,6 +92,26 @@ impl Default for Keyboard {
     }
 }
 
+impl Keyboard {
+    /// Take the layout of the system, from the text of `vconsole.conf`,
+    /// when the config file names none.
+    pub fn or_system(&mut self, text: &str) {
+        if !self.layout.is_empty() {
+            return;
+        }
+        for line in text.lines() {
+            let (name, value) = line.split_once('=').unwrap_or_default();
+            let value = value.trim_matches('"').to_owned();
+            match name {
+                "XKBLAYOUT" => self.layout = value,
+                "XKBVARIANT" => self.variant = value,
+                "XKBOPTIONS" => self.options = Some(value),
+                _ => {}
+            }
+        }
+    }
+}
+
 /// Everything read from the config file.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Setup {

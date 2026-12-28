@@ -268,3 +268,17 @@ fn a_person_chooses_the_pointer() {
         (None, None)
     );
 }
+
+#[test]
+fn the_system_names_the_keyboard_when_the_file_does_not() {
+    let system = "KEYMAP=x\nXKBLAYOUT=\"us,ru\"\nXKBVARIANT=,phonetic\nXKBOPTIONS=grp:alt_shift_toggle\nnothing\n";
+    let keyboard = |text: &str| {
+        let mut keyboard = alone(text).keyboard;
+        keyboard.or_system(system);
+        (keyboard.layout, keyboard.variant, keyboard.options)
+    };
+    let theirs = ("us,ru".into(), ",phonetic".into(), Some("grp:alt_shift_toggle".into()));
+    assert_eq!(keyboard("input { keyboard { repeat-rate 40; }; }"), theirs);
+    let own = ("de".into(), String::new(), None);
+    assert_eq!(keyboard("input { keyboard { xkb { layout \"de\"; }; }; }"), own);
+}

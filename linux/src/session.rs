@@ -38,6 +38,8 @@ pub const HELP: &str = "usage: makiniri [-c FILE] [--session]
 /// Where the config file is, under a folder of the person, and ours.
 const OWN: &str = "niri/config.kdl";
 const OURS: &str = "/usr/share/beonux/niri/config.kdl";
+/// Where the system keeps the keyboard layout that a person chose.
+const SYSTEM: &str = "/etc/vconsole.conf";
 /// What the session's other programs need to know of a login.
 const LOGIN: [&str; 4] = ["XDG_SESSION_ID", "XDG_SEAT", "XDG_VTNR", "XDG_SESSION_CLASS"];
 
@@ -138,6 +140,12 @@ pub fn read(path: &Path) -> (Result<Setup, String>, Files) {
     let folder = path.parent().unwrap_or(Path::new("/"));
     let text = open(path.to_owned()).map_err(|e| e.to_string());
     let setup = text.and_then(|text| Setup::read(&text, &|other| open(folder.join(other)).ok()));
+    let setup = setup.map(|mut setup| {
+        setup
+            .keyboard
+            .or_system(&std::fs::read_to_string(SYSTEM).unwrap_or_default());
+        setup
+    });
     (setup, files.into_inner())
 }
 
