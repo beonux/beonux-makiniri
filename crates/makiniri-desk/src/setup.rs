@@ -9,7 +9,7 @@
 //! over an earlier one, so a file that is included last has the last word.
 //! What the desk cannot do is named in `left`, never dropped in silence.
 
-use crate::{Look, cursor::is_name};
+use crate::{Corners, Look, cursor::is_name};
 use makiniri_ipc::{Shape, TURNS};
 use makiniri_layout::{
     actions, config,
@@ -36,6 +36,10 @@ pub enum Does {
     Float,
     /// Show all windows, or the desk again.
     Overview,
+    /// Show the windows of the app in use, or the desk again.
+    App,
+    /// Move the windows aside, or back.
+    Aside,
     /// End the session.
     Quit,
 }
@@ -145,6 +149,8 @@ pub struct Setup {
     pub pointer: (Option<String>, Option<u32>),
     /// Nothing moves on its own.
     pub calm: bool,
+    /// What the corners of a screen do.
+    pub corners: Corners,
     /// How windows look.
     pub look: Look,
     /// Lines that the desk cannot do, and why.
@@ -190,10 +196,11 @@ impl Setup {
             }
             "cursor" => node.children.iter().for_each(|c| self.pointer(c)),
             "animations" => self.calm = node.children.iter().any(|c| c.name == "off"),
+            "gestures" => self.corners.read(node),
             "output" => self.screen(node),
             "layout" => self.shadow(node),
             "overview" => self.card(node),
-            "window-rule" => self.corners(node),
+            "window-rule" => self.radius(node),
             "input" => node.children.iter().for_each(|d| self.device(d)),
             _ => {}
         }
@@ -234,7 +241,7 @@ impl Setup {
                 let locked = says("allow-when-locked", true);
                 let once = matches!(
                     does,
-                    Does::Close | Does::Full | Does::Float | Does::Overview | Does::Quit
+                    Does::Close | Does::Full | Does::Float | Does::Overview | Does::App | Does::Aside | Does::Quit
                 );
                 let repeats = !once && !says("repeat", false);
                 self.binds.push(Bind {
@@ -274,7 +281,7 @@ impl Setup {
     /// Every window has the same corners; a rule for some windows is not
     /// for this.
     #[allow(clippy::cast_possible_truncation)] // the range is checked first
-    fn corners(&mut self, node: &Node) {
+    fn radius(&mut self, node: &Node) {
         let some = |name: &str| node.children.iter().any(|c| c.name == name);
         let radius = node.children.iter().find(|c| c.name == "geometry-corner-radius");
         let Some([Value::Num(n)]) = radius.map(|c| c.args.as_slice()) else {
@@ -430,6 +437,8 @@ fn does(node: &Node) -> Result<Does, &'static str> {
         "fullscreen-window" => Ok(Does::Full),
         "toggle-window-floating" => Ok(Does::Float),
         "toggle-overview" => Ok(Does::Overview),
+        "show-app-windows" => Ok(Does::App),
+        "show-desktop" => Ok(Does::Aside),
         "quit" => Ok(Does::Quit),
         _ => {
             let words: Vec<String> = config::command(action)?.split(' ').map(str::to_owned).collect();

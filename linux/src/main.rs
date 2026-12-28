@@ -23,6 +23,7 @@ mod input;
 mod lights;
 mod lock;
 mod night;
+mod parts;
 mod pill;
 mod plain;
 mod png;

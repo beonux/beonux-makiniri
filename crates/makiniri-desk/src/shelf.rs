@@ -53,6 +53,12 @@ impl Desk {
     /// A key in the overview. Right of the last window are those that were
     /// put away; the keys go through them, and Go brings one back.
     pub fn steer(&mut self, way: Way) {
+        if self.is_aside() {
+            return self.set_aside(false);
+        }
+        if self.only.is_some() {
+            return self.steer_app(way);
+        }
         let waiting: Vec<u32> = self.away().into_iter().filter(|id| self.last_size(*id).1 > 0).collect();
         let marked = self.marked.take();
         let at = marked.and_then(|id| waiting.iter().position(|each| *each == id));
@@ -149,6 +155,12 @@ mod tests {
         // Screen 1 is in use, so that is where it would come back.
         assert_eq!(desk.drawn_on(0), []);
         let (_, area) = desk.drawn_on(1).into_iter().find(|(id, _)| *id == 1).unwrap();
+        // It came in from the right edge.
+        assert!(desk.glide(1000, false));
+        let at_first = desk.seen_on(1).into_iter().find(|(id, _)| *id == 1).unwrap().1;
+        assert_eq!(at_first, [3840, area[1], area[2], area[3]]);
+        assert!(!desk.glide(1420, false));
+        assert!(desk.seen_on(1).contains(&(1, area)));
         let card = desk.cards_on(1)[0].1;
         let [left, _, wide, high] = desk.screens()[1].area;
         assert!(area[0] > card[0] + card[2], "right of the workspaces");

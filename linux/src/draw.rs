@@ -5,9 +5,11 @@
 
 use crate::{
     card::{Head, Now},
+    parts::{Cut, cut},
     round::{Drawn, Rounded, Shaders},
     wm::Wm,
 };
+use makiniri_desk::{ARMS, EDGES};
 use smithay::{
     backend::{
         drm::compositor::{FrameFlags, PrimaryPlaneElement},
@@ -46,6 +48,8 @@ smithay::backend::renderer::element::render_elements! {
     Form=Drawn,
     /// A window without its corners.
     Rounded=Rounded,
+    /// A part of any of them.
+    Cut=Cut,
 }
 
 impl Wm {
@@ -167,10 +171,39 @@ impl Wm {
             pieces.extend(bars(renderer, output, Layer::Top, scale));
         }
         let corner = output.current_location();
+        pieces.extend(self.rings.pieces(shaders, EDGES, corner, scale));
+        match self.parts_on(output) {
+            None => pieces.extend(self.window_pieces(renderer, shaders, output, corner)),
+            Some(parts) => {
+                for (n, part) in parts.into_iter().enumerate() {
+                    let whole = self.window_pieces(renderer, shaders, output, corner - Point::from(part.by));
+                    pieces.extend(cut(whole, (n, part), corner, scale));
+                }
+            }
+        }
+        pieces.extend(self.rings.pieces(shaders, ARMS, corner, scale));
+        for layer in [Layer::Bottom, Layer::Background] {
+            pieces.extend(bars(renderer, output, layer, scale));
+        }
+        pieces
+    }
+
+    /// The windows of this screen with their menus, rings and shadows, the
+    /// front first, as seen from `corner`.
+    fn window_pieces(
+        &self,
+        renderer: &mut GlesRenderer,
+        shaders: &Shaders,
+        output: &Output,
+        corner: Point<i32, Logical>,
+    ) -> Vec<Piece> {
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        let mut pieces = Vec::new();
+        let small = self.desk.is_small();
         let radius = if self.is_full(output) { 0 } else { self.desk.radius() };
         // An open menu lies over every window, also over the one beside.
         for (id, [x, y, w, h]) in self.drawn_on(output).into_iter().rev() {
-            if let Some(window) = self.windows.get(&id).filter(|_| !self.desk.in_overview()) {
+            if let Some(window) = self.windows.get(&id).filter(|_| !small) {
                 let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
                 pieces.extend(menu_pieces(renderer, window, area, scale));
             }
@@ -178,7 +211,7 @@ impl Wm {
         for (id, [x, y, w, h]) in self.drawn_on(output).into_iter().rev() {
             if let Some(window) = self.windows.get(&id) {
                 let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
-                pieces.extend(if self.desk.in_overview() {
+                pieces.extend(if small {
                     small_pieces(renderer, shaders, window, (area, radius), scale)
                 } else {
                     body_pieces(renderer, shaders, window, (area, radius), scale)
@@ -187,9 +220,6 @@ impl Wm {
             pieces.extend(self.rings.pieces(shaders, id, corner, scale));
         }
         pieces.extend(self.rings.pieces(shaders, 0, corner, scale)); // the shadows
-        for layer in [Layer::Bottom, Layer::Background] {
-            pieces.extend(bars(renderer, output, layer, scale));
-        }
         pieces
     }
 

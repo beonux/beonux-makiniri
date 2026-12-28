@@ -43,6 +43,8 @@ pub struct Clocks {
     used: Option<(Instant, i32)>,
     /// Where a finger last was on the screen.
     pub finger: (f64, f64),
+    /// The corner that the pointer rests in.
+    pub resting: crate::parts::Resting,
     /// What is under the pointer, as its program was told.
     pub below: Option<Under>,
 }

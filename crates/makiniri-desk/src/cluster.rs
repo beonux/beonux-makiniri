@@ -281,7 +281,8 @@ impl Desk {
             (*id, ring(*area, radius, status, focused == Some(*id), step))
         });
         let mut all: Vec<_> = rings.collect();
-        if self.overview {
+        all.extend(self.part_lines());
+        if self.is_small() {
             all.push((0, self.cards()));
         } else if self.look.shadow {
             all.push((0, areas.iter().map(|(_, area)| shadow(*area, radius)).collect()));

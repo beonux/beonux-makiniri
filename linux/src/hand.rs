@@ -188,6 +188,8 @@ impl Wm {
             Does::Full => Action::Full(None),
             Does::Float => Action::Float(None),
             Does::Overview => Action::Overview(None),
+            Does::App => return self.desk.show_app(),
+            Does::Aside => return self.desk.set_aside(!self.desk.is_aside()),
             Does::Quit => Action::Quit,
         };
         if let Ok(Some(effect)) = self.desk.act(&action) {

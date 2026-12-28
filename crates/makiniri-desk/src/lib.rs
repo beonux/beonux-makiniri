@@ -17,6 +17,7 @@
 //! [`Layout`]: makiniri_layout::Layout
 
 mod cluster;
+mod corners;
 pub mod cursor;
 mod desk;
 mod dock;
@@ -25,18 +26,23 @@ mod float;
 mod full;
 mod glide;
 pub mod hand;
+mod one_app;
 mod overview;
+mod part;
 mod pill;
 mod ring;
 pub mod setup;
 mod shelf;
 mod shell;
+mod spring;
 mod status;
 mod swipe;
 
+pub use corners::Corners;
 pub use desk::{Desk, Screen, Told};
 pub use dock::Listed;
 pub use float::Drag;
+pub use part::{ARMS, EDGES, Part};
 pub use ring::{Form, Line, Look, ring, shadow, step_ms};
 pub use shelf::Way;
 pub use shell::Effect;

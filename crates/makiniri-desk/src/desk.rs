@@ -3,7 +3,7 @@
 
 //! Screens and windows, and where each window goes.
 
-use crate::{Look, cluster::Kept, glide::Glide, pill::Asked};
+use crate::{Look, cluster::Kept, glide::Glide, part::Aside, pill::Asked, spring::Spring};
 use makiniri_layout::{Layout, Rect, Strip, Width, WindowId, actions};
 use std::collections::BTreeMap;
 
@@ -65,6 +65,12 @@ pub struct Desk {
     pub(crate) dark: Vec<Screen>,
     /// All windows are shown, small.
     pub(crate) overview: bool,
+    /// Only the windows of this app are shown then.
+    pub(crate) only: Option<String>,
+    /// The way to the overview and back, and the time.
+    pub(crate) zoom: (Spring, u64),
+    /// The windows are aside, and the desktop is seen.
+    pub(crate) aside: Aside,
     /// The window put away that the keys are on, in the overview.
     pub(crate) marked: Option<u32>,
     /// What a person does that shows a pill.
@@ -117,6 +123,9 @@ impl Desk {
             look: Look::default(),
             dark: Vec::new(),
             overview: false,
+            only: None,
+            zoom: Default::default(),
+            aside: Aside::default(),
             marked: None,
             asked: Asked::default(),
             share: None,
@@ -253,6 +262,7 @@ impl Desk {
 
     fn added(&mut self, told: Told) -> u32 {
         self.overview = false;
+        self.aside.wanted = false;
         self.last += 1;
         self.windows.insert(self.last, told);
         self.keep(self.last);
@@ -276,6 +286,7 @@ impl Desk {
     /// A window was clicked, or a dock asks for it: it has the focus. One
     /// put away comes back.
     pub fn focus(&mut self, id: u32) {
+        self.aside.wanted = false;
         self.layout.focus(WindowId(id));
     }
 
@@ -304,6 +315,7 @@ impl Desk {
     ///
     /// No such command, or wrong words for it.
     pub fn command(&mut self, words: &[&str]) -> Result<(), String> {
+        self.aside.wanted = false;
         actions::command(&mut self.layout, words)
     }
 

@@ -47,7 +47,7 @@ impl Wm {
 
     /// Whether one window fills this screen, over the bars.
     pub fn is_full(&self, output: &Output) -> bool {
-        if self.desk.in_overview() {
+        if self.desk.in_overview() || self.desk.is_aside() {
             return false;
         }
         let name = output.name();

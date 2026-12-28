@@ -39,6 +39,7 @@ impl Shaders {
             name("radius", UniformType::_1f),
             name("wide", UniformType::_1f),
             name("soft", UniformType::_1f),
+            name("lean", UniformType::_2f),
             name("colour", UniformType::_4f),
         ];
         let window = [
@@ -280,6 +281,7 @@ impl RenderElement<GlesRenderer> for Drawn {
         let [left, top, ..] = self.line.area;
         let [x, y, w, h] = self.form.frame;
         let pixels = |n: i32| f64::from(n) * self.scale;
+        let lean = self.form.lean.unwrap_or((1000, 0));
         let [red, green, blue, cover] = self.line.colour.map(|c| f32::from(c) / 255.0);
         let uniforms = [
             Uniform::new(
@@ -291,9 +293,11 @@ impl RenderElement<GlesRenderer> for Drawn {
             // Wider than any screen: filled.
             Uniform::new("wide", single(self.form.wide.map_or(1e6, pixels))),
             Uniform::new("soft", single(pixels(self.form.soft).max(0.5))),
+            Uniform::new("lean", pair(f64::from(lean.0) / 1000.0, f64::from(lean.1) / 1000.0)),
             Uniform::new("colour", (red * cover, green * cover, blue * cover, cover)),
         ];
-        let size = (dst.size.w, dst.size.h).into();
+        // The whole form, also when only a part of it is drawn.
+        let size = (self.area.size.w, self.area.size.h).into();
         frame.render_pixel_shader_to(&self.program, src, dst, size, Some(damage), 1.0, &uniforms)
     }
 }

@@ -60,8 +60,11 @@ impl Desk {
             }
             Action::Full(id) => self.fill(*id)?,
             Action::Float(id) => self.pop_out(self.meant(*id)?),
-            Action::Overview(open) => self.overview = open.unwrap_or(!self.overview),
-            Action::StepWorkspace { up } => self.layout.switch_workspace(*up),
+            Action::Overview(open) => self.set_overview(open.unwrap_or(!self.overview)),
+            Action::StepWorkspace { up } => {
+                self.aside.wanted = false;
+                self.layout.switch_workspace(*up);
+            }
             Action::FocusColumn { left } => self.layout.focus_column(*left),
             Action::FocusWorkspace(which) => {
                 self.workspace(Some(which)).and_then(|n| self.layout.go_to(n))?;

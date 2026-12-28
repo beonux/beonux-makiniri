@@ -69,8 +69,9 @@ impl Desk {
     pub fn glide(&mut self, now: u64, at_once: bool) -> bool {
         let still = self.is_still();
         let old = std::mem::take(&mut self.gliding);
-        // Between the sizes of the overview and the desk there is no way.
-        let jump = at_once || still || self.lifted.is_some() || old.small != self.overview;
+        // The way between the desk and the overview is the overview's own.
+        let zooms = self.glide_views(now, at_once || still);
+        let jump = at_once || still || self.lifted.is_some() || old.small != self.overview || zooms.0;
         let on = |(at, home): (usize, u64)| self.drawn_on(at).into_iter().map(move |(id, area)| (id, area, home));
         let all = self.layout.keys().enumerate().flat_map(on);
         let way = |(id, [x, y, _, _], home): (u32, [i32; 4], u64)| {
@@ -103,7 +104,18 @@ impl Desk {
             calm: old.calm,
         };
         let ways = self.gliding.ways.values();
-        ways.into_iter().any(|way| way.off(now) != (0, 0))
+        ways.into_iter().any(|way| way.off(now) != (0, 0)) || zooms.0 || zooms.1
+    }
+
+    /// The same for the overview, and for the windows that go aside.
+    fn glide_views(&mut self, now: u64, at_once: bool) -> (bool, bool) {
+        self.zoom.0.turn(self.overview, now, at_once);
+        self.zoom.1 = now;
+        let zooms = self.zoom.0.moves(now);
+        if !zooms && !self.overview {
+            self.only = None;
+        }
+        (zooms, self.aside.glide(now, at_once))
     }
 
     /// Everything to draw on screen `at` now: its own windows, and in front
@@ -127,6 +139,9 @@ impl Desk {
     /// The windows of screen `at` where they are drawn now: on their way to
     /// the places of [`Desk::drawn_on`].
     pub(crate) fn gliding_on(&self, at: usize) -> Vec<(u32, [i32; 4])> {
+        if let Some(all) = self.zoomed_on(at) {
+            return all;
+        }
         let mut all = self.drawn_on(at);
         for (id, [x, y, _, _]) in &mut all {
             if let Some(way) = self.gliding.ways.get(id) {
@@ -254,17 +269,13 @@ mod tests {
 
     #[test]
     fn nothing_moves_for_who_wants_that() {
-        let ways: [fn(&mut Desk) -> bool; 4] = [
+        let ways: [fn(&mut Desk) -> bool; 3] = [
             |desk| {
                 desk.still = true;
                 false
             },
             |desk| {
                 desk.set_calm(true);
-                false
-            },
-            |desk| {
-                desk.set_overview(true);
                 false
             },
             |_| true,
@@ -275,6 +286,40 @@ mod tests {
             let at_once = way(&mut desk);
             assert!(!desk.glide(1000, at_once));
             assert_eq!(desk.seen_on(0), desk.drawn_on(0));
+            // Neither does the overview.
+            desk.set_overview(true);
+            assert!(!desk.glide(1001, at_once));
+            assert_eq!(desk.seen_on(0), desk.drawn_on(0));
         }
+    }
+
+    #[test]
+    fn the_overview_opens_and_closes_like_a_camera() {
+        let mut desk = three();
+        desk.focus(1);
+        assert!(!desk.glide(1000, true));
+        let (near, wide) = (desk.shown_on(0), |all: &[(u32, [i32; 4])]| {
+            all.iter().map(|w| w.1[2]).max()
+        });
+        desk.set_overview(true);
+        assert!(desk.glide(2000, false));
+        // One lies just beyond the edge, where nobody sees it.
+        for (id, area) in near.iter().filter(|w| w.1[0] < 1920) {
+            assert!(desk.seen_on(0).contains(&(*id, *area)), "it begins where it was");
+        }
+        let mut before = wide(&desk.seen_on(0));
+        for now in (2020..2420).step_by(20) {
+            assert!(desk.glide(now, false));
+            let next = wide(&desk.seen_on(0));
+            assert!(next <= before, "only smaller");
+            before = next;
+        }
+        assert!(!desk.glide(2420, false));
+        assert_eq!(desk.seen_on(0), desk.drawn_on(0));
+        desk.set_overview(false);
+        assert!(desk.glide(3000, false));
+        assert_eq!(wide(&desk.seen_on(0)), before);
+        assert!(!desk.glide(3420, false));
+        assert_eq!(desk.seen_on(0), near);
     }
 }

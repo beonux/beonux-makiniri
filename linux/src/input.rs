@@ -204,6 +204,7 @@ impl Wm {
         if self.dragged(location, time) {
             return;
         }
+        self.near_corner(location);
         let under = self.under(location);
         self.near_edge(location, under.as_ref().map(|(surface, _)| surface), false);
         let held = pointer.is_grabbed();
@@ -264,11 +265,13 @@ impl Wm {
     /// What a key without others does in the overview, unless a program
     /// that lies over it, such as a search, reads the keys.
     pub fn in_overview(&self, held: Held, key: &str) -> Option<Way> {
-        if held != Held::default() || !self.desk.in_overview() || self.locked.state.hides() {
+        let sees = self.desk.in_overview() || self.desk.is_aside();
+        if held != Held::default() || !sees || self.locked.state.hides() {
             return None;
         }
         let way = match key {
             "Escape" => Way::Leave,
+            _ if self.desk.is_aside() => return None,
             "Return" | "KP_Enter" => Way::Go,
             "Left" => Way::Left,
             "Right" => Way::Right,
@@ -285,9 +288,15 @@ impl Wm {
             return;
         }
         let under = self.under(at);
+        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
+        let (x, y) = (at.x as i32, at.y as i32);
+        if self.desk.is_piece(x, y) {
+            self.desk.set_aside(false);
+            self.dirty = true;
+            return self.give_focus();
+        }
         if under.is_none() && self.desk.in_overview() {
-            #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-            self.desk.pick(at.x as i32, at.y as i32);
+            self.desk.pick(x, y);
             self.dirty = true;
             return self.give_focus();
         }
@@ -307,8 +316,7 @@ impl Wm {
                 self.bar = Some(root);
             } else if self.gives_keys_back(&root) {
                 self.bar = None;
-                #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-                self.desk.use_screen_at(at.x as i32, at.y as i32);
+                self.desk.use_screen_at(x, y);
             }
         }
         self.dirty = true;
@@ -376,6 +384,9 @@ impl Wm {
         if self.desk.in_overview() {
             return front;
         }
+        if self.desk.is_aside() {
+            return front.or_else(|| bar(Layer::Bottom)).or_else(|| bar(Layer::Background));
+        }
         front
             .or_else(|| window(WindowSurfaceType::POPUP | WindowSurfaceType::SUBSURFACE))
             .or_else(|| window(WindowSurfaceType::ALL))
@@ -398,7 +409,7 @@ impl Wm {
                 .map(|s| s.wl_surface().clone())
         } else {
             self.bar_with_keys().or_else(|| {
-                if self.desk.in_overview() {
+                if self.desk.in_overview() || self.desk.is_aside() {
                     return None;
                 }
                 let window = self.windows.get(&self.desk.focused()?)?;

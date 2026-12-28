@@ -28,7 +28,7 @@ EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
 FAR = 32767
 CODES = {
     "ctrl": 29, "alt": 56, "shift": 42, "super": 125, "return": 28,
-    "h": 35, "l": 38, "q": 16, "e": 18, "t": 20, "a": 30, "mute": 113,
+    "d": 32, "h": 35, "l": 38, "q": 16, "e": 18, "t": 20, "a": 30, "mute": 113,
     "caps": 58, "num": 69, "tab": 15, "esc": 1, "up": 103, "y": 21, "left": 105, "right": 106, "down": 108, "f3": 61, "1": 2,
     "semicolon": 39,
 }  # fmt: skip

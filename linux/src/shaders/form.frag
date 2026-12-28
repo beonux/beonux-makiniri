@@ -16,6 +16,8 @@ uniform vec2 reach;
 uniform float radius;
 uniform float wide;
 uniform float soft;
+// The cosine and the sine of the angle that it leans by.
+uniform vec2 lean;
 uniform vec4 colour;
 
 varying vec2 v_coords;
@@ -29,7 +31,9 @@ float edge(vec2 at, vec2 reach, float radius) {
 }
 
 void main() {
-    float away = edge(v_coords * size - middle, reach, radius);
+    vec2 at = v_coords * size - middle;
+    at = vec2(dot(at, lean), dot(at, vec2(-lean.y, lean.x)));
+    float away = edge(at, reach, radius);
     float within = 1.0 - smoothstep(-soft, soft, away);
     float hole = 1.0 - smoothstep(-soft, soft, away + wide);
     gl_FragColor = colour * (within - hole) * alpha;

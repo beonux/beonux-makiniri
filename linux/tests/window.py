@@ -3,11 +3,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A window for tests, filled with one colour (RRGGBB, the first argument).
 
-With a second colour, it starts another window of that colour.
+With a second colour, it starts another window of that colour. `APP` in its
+environment is the name of its app.
 
 It prints its size each time it draws, and stays until it is asked to close.
 """
 
+import os
 import struct
 import subprocess
 import sys
@@ -28,6 +30,8 @@ def main():
     way.send(compositor, 0, surface)
     way.send(shell, 2, window, surface)
     way.send(window, 1, top)
+    if os.environ.get("APP"):
+        way.send(top, 3, os.environ["APP"])
     way.send(surface, 6)
     size, child = (0, 0), None
     while True:
