@@ -128,6 +128,21 @@ impl Desk {
         self.look = look;
     }
 
+    /// The space between windows from now on, also between those that are
+    /// there.
+    ///
+    /// # Errors
+    ///
+    /// A space that leaves no room for windows; nothing changes then.
+    pub fn set_gap(&mut self, gap: f64) -> Result<(), String> {
+        let before = std::mem::replace(&mut self.gap, gap);
+        let done = self.set_screens(self.screens.clone());
+        if done.is_err() {
+            self.gap = before;
+        }
+        done
+    }
+
     /// A new window takes this share of the screen from now on.
     pub fn set_share(&mut self, share: Option<f64>) {
         self.share = share;

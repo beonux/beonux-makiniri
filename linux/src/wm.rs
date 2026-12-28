@@ -32,6 +32,7 @@ use smithay::{
     },
     reexports::{
         calloop::{Interest, LoopHandle, Mode as Wakes, PostAction, RegistrationToken, generic::Generic},
+        input::Device,
         wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode,
         wayland_server::{
             Client, Display, DisplayHandle, Resource,
@@ -153,10 +154,8 @@ pub struct Wm {
     pub sizeless: Vec<u32>,
     /// When a person last clicked or typed in the shell.
     pub shell_used: Option<Instant>,
-    /// When a person last clicked the pill of a window.
-    pub pill_used: Option<Instant>,
-    /// Where a finger last was on the screen.
-    pub finger: (f64, f64),
+    /// The touchpads that are plugged in.
+    pub pads: Vec<Device>,
 }
 
 /// What we know of a program.
@@ -235,8 +234,7 @@ impl Wm {
             docks: Docks::default(),
             sizeless: Vec::new(),
             shell_used: None,
-            pill_used: None,
-            finger: (0.0, 0.0),
+            pads: Vec::new(),
         };
         wm.set_layout();
         wm.open_card()?;
@@ -258,8 +256,7 @@ impl Wm {
         }
     }
 
-    /// Read the config file again. One with a mistake changes nothing. The
-    /// space between windows and the touchpad follow at the next sign-in.
+    /// Read the config file again. One with a mistake changes nothing.
     pub fn reload(&mut self) {
         let read = self.read_again();
         self.tell_all(&makiniri_ipc::loaded(read.is_err()));
@@ -270,6 +267,10 @@ impl Wm {
                 }
                 self.setup = setup;
                 self.set_layout();
+                self.set_pads();
+                if let Err(why) = self.desk.set_gap(self.setup.gap.unwrap_or(GAP)) {
+                    eprintln!("makiniri: the space between windows stays: {why}");
+                }
                 self.shape_screens();
                 if let Some(keyboard) = self.seat.get_keyboard() {
                     let keys = self.setup.keyboard.clone();

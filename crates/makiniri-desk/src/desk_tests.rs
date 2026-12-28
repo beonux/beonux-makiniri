@@ -183,3 +183,19 @@ fn a_new_window_takes_the_share_asked_for() {
     let width = |id| desk.shown().iter().find(|(w, _)| *w == id).map(|(_, a)| a[2]);
     assert_eq!((width(half), width(wide)), (Some(490), Some(790)));
 }
+
+#[test]
+fn a_new_gap_moves_the_windows_that_are_there() {
+    let mut desk = Desk::new(10.0);
+    desk.set_gap(10.0).unwrap();
+    desk.set_screens(vec![screen("A", 0, 1010)]).unwrap();
+    let id = desk.open(Told::default(), 0).unwrap();
+    let place = |desk: &Desk| desk.shown().iter().find(|(w, _)| *w == id).unwrap().1;
+    let [left, top, wide, high] = place(&desk);
+    desk.set_gap(30.0).unwrap();
+    assert_eq!(place(&desk), [left + 20, top + 20, wide - 30, high - 40]);
+    let before = place(&desk);
+    assert!(desk.set_gap(5000.0).is_err());
+    assert_eq!(place(&desk), before);
+    assert_eq!(desk.set_gap(30.0), Ok(()));
+}

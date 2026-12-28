@@ -6,11 +6,14 @@
 Run it as `session_test.py` is run. It takes about ten seconds.
 """
 
+import os
+import pathlib
 import sys
+import time
 import unittest
 
-from keyboard import touchpad
-from trial import HERE, Trial
+from keyboard import pointer, touchpad
+from trial import HERE, PROGRAM, Trial
 
 
 class FingersTests(Trial):
@@ -62,6 +65,39 @@ class FingersTests(Trial):
         self.assertFalse(opened())
         self.swipe(2, down=15)
         self.assertEqual((opened(), self.used()), (False, 3), "two fingers scroll")
+
+
+class SetupTests(Trial):
+    """A touchpad that is plugged in while the config file changes."""
+
+    def call(self):
+        """With a config file that says nothing of touchpads."""
+        self.config = pathlib.Path(self.folder.name) / "config.kdl"
+        self.config.write_text("", encoding="utf-8")
+        return [PROGRAM, "-c", str(self.config)]
+
+    def said(self, guest):
+        """What it printed since the last time, perhaps nothing."""
+        os.set_blocking(guest.stdout.fileno(), False)
+        try:
+            return os.read(guest.stdout.fileno(), 9999)
+        except BlockingIOError:
+            return b""
+
+    def test_a_tap_is_a_click_as_soon_as_it_is_asked_for(self):
+        """The guest says each click. Nobody signs in again."""
+        guest = self.start([sys.executable, str(HERE / "guest.py"), "menu"])
+        with pointer() as go, touchpad() as move:
+            go(0.75, 0.5, press=False)
+            tap = lambda: move(((2000, 1600), (2000, 1600)), steps=1, rest=0.02)
+            time.sleep(0.5)
+            tap()
+            self.config.write_text("input { touchpad { tap; }; }\n", encoding="utf-8")
+            self.act("LoadConfigFile")
+            time.sleep(0.5)
+            self.assertNotIn(b"open", self.said(guest))
+            tap()
+            self.assertIn(b"open", self.said(guest))
 
 
 if __name__ == "__main__":

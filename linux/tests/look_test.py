@@ -70,6 +70,15 @@ class LookTests(Trial):
         time.sleep(0.4)
         self.assertEqual(trial.colours(self.card), {bytes(WINDOW)})
 
+    def test_a_new_gap_is_used_at_once(self):
+        """Also between windows that are there; a wrong line is left out, as at sign-in."""
+        _, (left, top, _, _) = self.picture()
+        for gap, more in ((24, 24 - 13), (9000, 0)):
+            self.config.write_text(CORNERS + f"layout {{ gaps {gap}; }}\n", encoding="utf-8")
+            self.act("LoadConfigFile")
+            _, seen = self.picture()
+            self.assertEqual(seen[:2], (left + more, top + more), gap)
+
     def test_a_shadow_falls(self):
         """Below the window more than above, and only when it is asked for."""
         at, (left, top, right, low) = self.picture()

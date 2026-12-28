@@ -25,7 +25,7 @@ use smithay::{
             LoopHandle,
             timer::{TimeoutAction, Timer},
         },
-        input::{DeviceCapability, Libinput},
+        input::{Device, DeviceCapability, Libinput},
         wayland_server::protocol::wl_surface::WlSurface,
     },
     utils::{Logical, Point, SERIAL_COUNTER},
@@ -60,19 +60,14 @@ pub fn start(events: &LoopHandle<'static, Wm>) -> Result<LibSeatSession, Box<dyn
     devices
         .udev_assign_seat(&session.seat())
         .map_err(|()| "no input devices on this seat")?;
-    events.insert_source(LibinputInputBackend::new(devices.clone()), |event, (), wm| {
-        if let InputEvent::DeviceAdded { mut device } = event {
-            if device.has_capability(DeviceCapability::Touch) && wm.seat.get_touch().is_none() {
-                wm.seat.add_touch();
-            }
-            if device.config_tap_finger_count() > 0 {
-                let _ = device.config_tap_set_enabled(wm.setup.tap);
-                let _ = device.config_scroll_set_natural_scroll_enabled(wm.setup.natural);
-            }
-        } else {
-            wm.input(event);
-        }
-    })?;
+    events.insert_source(
+        LibinputInputBackend::new(devices.clone()),
+        |event, (), wm| match event {
+            InputEvent::DeviceAdded { device } => wm.plugged_in(device),
+            InputEvent::DeviceRemoved { device } => wm.pads.retain(|pad| *pad != device),
+            event => wm.input(event),
+        },
+    )?;
     events.insert_source(notifier, move |event, (), wm| match event {
         SessionEvent::PauseSession => {
             devices.suspend();
@@ -92,6 +87,24 @@ impl Wm {
         self.seat
             .get_pointer()
             .map_or((0.0, 0.0), |p| p.current_location().into())
+    }
+
+    fn plugged_in(&mut self, device: Device) {
+        if device.has_capability(DeviceCapability::Touch) && self.seat.get_touch().is_none() {
+            self.seat.add_touch();
+        }
+        if device.config_tap_finger_count() > 0 {
+            self.pads.push(device);
+            self.set_pads();
+        }
+    }
+
+    /// Every touchpad does what the config file says.
+    pub fn set_pads(&mut self) {
+        for pad in &mut self.pads {
+            let _ = pad.config_tap_set_enabled(self.setup.tap);
+            let _ = pad.config_scroll_set_natural_scroll_enabled(self.setup.natural);
+        }
     }
 
     fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {

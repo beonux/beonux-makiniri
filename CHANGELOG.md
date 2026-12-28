@@ -35,6 +35,8 @@ All notable changes are recorded here, in the form of
   with a click on it. Another program that sends the approval is refused.
 - Touch screens: a finger uses a window as a click does, also on a screen that
   is turned, and one that rests on the top edge of a window shows its pill.
+- Another gap between windows, a tap that clicks and natural scrolling are used
+  as soon as the config file changes, not at the next sign-in.
 - Keys on Linux come from a config file in niri's format, the one Beonux
   has already: they start programs, move the focus, close a window and end
   the session. A locked screen takes only the keys that the file allows

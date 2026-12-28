@@ -169,15 +169,15 @@ def touchpad():
                 here = [round(a + (b - a) * share) for a, b in zip(start, end)]
                 yield from ((EV_ABS, SLOT, at), (EV_ABS, ACROSS, here[0]), (EV_ABS, DOWN, here[1]))
 
-        def move(*ways, steps=30):
+        def move(*ways, steps=30, rest=0.1):
             """Each finger goes from one place to another, in tenths of a millimetre times four."""
             for at in range(len(ways)):
                 send((EV_ABS, SLOT, at), (EV_ABS, FINGER, 100 + at), *list(places(ways[: at + 1], 0))[-2:],
                      (EV_KEY, TOUCH, 1), *((EV_KEY, tool, int(n == at + 1)) for n, tool in TOOLS.items()))  # fmt: skip
-            time.sleep(0.1)
+            time.sleep(rest)
             for step in range(1, steps + 1):
                 send(*places(ways, step / steps))
-            time.sleep(0.1)
+            time.sleep(rest)
             up = [event for at in range(len(ways)) for event in ((EV_ABS, SLOT, at), (EV_ABS, FINGER, -1))]
             send(*up, (EV_KEY, TOUCH, 0), *((EV_KEY, tool, 0) for tool in TOOLS.values()))
             time.sleep(0.4)

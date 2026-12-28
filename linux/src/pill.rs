@@ -39,6 +39,10 @@ pub struct Clocks {
     /// The edge that the pointer is at.
     edge: Option<u32>,
     rest: Option<RegistrationToken>,
+    /// When a person last clicked the pill.
+    used: Option<Instant>,
+    /// Where a finger last was on the screen.
+    pub finger: (f64, f64),
 }
 
 impl Wm {
@@ -104,14 +108,14 @@ impl Wm {
     pub fn note_pill(&mut self, at: Point<f64, Logical>) {
         let under = self.under(at).map(|(surface, _)| surface);
         if under.and_then(|s| self.bar_name(&s)).as_deref() == Some(NAME) {
-            self.pill_used = Some(Instant::now());
+            self.clocks.used = Some(Instant::now());
         }
     }
 
     /// Whether a person just clicked the pill. One click is good for one
     /// choice.
     pub fn pill_clicked(&mut self) -> bool {
-        self.pill_used.take().is_some_and(|t| t.elapsed() < CLICK)
+        self.clocks.used.take().is_some_and(|t| t.elapsed() < CLICK)
     }
 
     /// The name that the shell gave this surface; a window has none, and

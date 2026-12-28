@@ -50,7 +50,7 @@ impl Wm {
         let (Some(touch), Some(location)) = (self.seat.get_touch(), self.place::<B>(event)) else {
             return;
         };
-        self.finger = location.into();
+        self.clocks.finger = location.into();
         let mut under = self.under(location);
         let mut root = under.as_ref().map(|(surface, _)| surface.clone());
         while let Some(parent) = root.as_ref().and_then(get_parent) {
@@ -82,7 +82,7 @@ impl Wm {
         let (Some(touch), Some(location)) = (self.seat.get_touch(), self.place::<B>(event)) else {
             return;
         };
-        self.finger = location.into();
+        self.clocks.finger = location.into();
         let under = self.under(location);
         self.near_edge(location, under.as_ref().map(|(surface, _)| surface), true);
         let motion = MotionEvent {
@@ -97,7 +97,7 @@ impl Wm {
     fn finger_up<B: InputBackend>(&mut self, event: &B::TouchUpEvent) {
         let Some(touch) = self.seat.get_touch() else { return };
         self.lifted();
-        self.note_pill(self.finger.into());
+        self.note_pill(self.clocks.finger.into());
         let up = UpEvent {
             slot: event.slot(),
             serial: SERIAL_COUNTER.next_serial(),
