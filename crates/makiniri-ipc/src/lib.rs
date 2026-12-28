@@ -21,5 +21,7 @@ mod request;
 mod state;
 
 pub use pipes::{Full, Inbox, MAX_LINE, MAX_WAITING, Outbox};
-pub use request::{Action, Request, Shape, TURNS, Which};
-pub use state::{Mark, Output, Pill, State, Window, Workspace, chosen, failed, handled, loaded, shaped, shot, used};
+pub use request::{Action, Key, Request, Shape, TURNS, Which};
+pub use state::{
+    Mark, Output, Pill, State, Window, Workspace, chosen, failed, handled, keys, loaded, shaped, shot, touched, used,
+};

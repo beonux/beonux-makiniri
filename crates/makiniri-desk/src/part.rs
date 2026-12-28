@@ -23,7 +23,7 @@ pub const EDGES: u32 = u32::MAX;
 pub const ARMS: u32 = u32::MAX - 1;
 /// How long the arms are seen, in milliseconds.
 const SEEN: u64 = 610;
-/// One arm in 987ths of the X's width: how far its middle is from the middle
+/// One arm in parts of 987 of the X's width: how far its middle is from the middle
 /// of the X, across and down; half its length; half its thickness.
 const ARM: [i32; 4] = [250, 272, 318, 85];
 /// Where an arm points: the cosine and the sine of its angle, in thousandths.

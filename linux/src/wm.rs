@@ -282,6 +282,7 @@ impl Wm {
                     if let Err(why) = keyboard.set_xkb_config(self, xkb(&keys)) {
                         eprintln!("makiniri: the keyboard layout {:?} cannot be used: {why}", keys.layout);
                     }
+                    self.hands.typing.forget();
                 }
             }
             Err(why) => eprintln!("makiniri: the config file stays as it was: {why}"),

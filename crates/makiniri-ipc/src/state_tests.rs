@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Mark, Output, Pill, State, Window, Workspace, chosen, failed, used};
+use super::{Mark, Output, Pill, State, Window, Workspace, chosen, failed, keys, touched, used};
 use crate::json::{Value, parse};
 use crate::{Action, Request};
 
@@ -88,6 +88,15 @@ fn the_shell_hears_how_the_work_in_a_window_stands() {
     assert_eq!(used("Super+C", None), line);
     let line = r#"{"BeonuxShortcutUsed":{"keys":"Super+Q","title":"Close"}}"#;
     assert_eq!(used("Super+Q", Some("Close")), line);
+    assert_eq!(touched(Some("eDP-1")), r#"{"BeonuxTouchUsed":{"output":"eDP-1"}}"#);
+    assert_eq!(touched(None), r#"{"BeonuxTouchUsed":{"output":null}}"#);
+    let line = r#"{"Ok":{"BeonuxKeys":{"layout":"German","layouts":2,"keys":[{"code":16,"says":["q","Q","@",""]}]}}}"#;
+    assert_eq!(
+        keys("German", 2, &[(16, ["q", "Q", "@", ""].map(String::from).into())]),
+        line
+    );
+    let asked = Request::parse(r#""BeonuxKeys""#).unwrap();
+    assert_eq!(state().answer(&asked, ""), failed("no keyboard"));
 }
 
 #[test]

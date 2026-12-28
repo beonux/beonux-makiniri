@@ -240,7 +240,7 @@ impl Wm {
         }
     }
 
-    fn tell_held(&mut self, state: ModifiersState) {
+    pub fn tell_held(&mut self, state: ModifiersState) {
         let focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
         if let Some(surface) = focus {
             let seat = self.seat.clone();

@@ -29,6 +29,8 @@ pub struct Hands {
     pub glass: Glass,
     /// The finger that drags a window.
     pub drags: Option<TouchSlot>,
+    /// At the keyboard on the screen.
+    pub typing: crate::typing::Typing,
 }
 
 impl Wm {

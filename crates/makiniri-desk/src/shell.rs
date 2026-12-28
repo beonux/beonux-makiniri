@@ -4,7 +4,7 @@
 //! What the shell is told, and what it asks for.
 
 use crate::Desk;
-use makiniri_ipc::{Action, Output, Shape, State, Which, Window, Workspace};
+use makiniri_ipc::{Action, Key, Output, Shape, State, Which, Window, Workspace};
 use std::collections::BTreeMap;
 
 /// What only the host can do.
@@ -22,6 +22,8 @@ pub enum Effect {
     Shoot(u32, String, bool),
     /// Ask these windows to close. Each may ask the person first.
     Close(Vec<u32>),
+    /// Something of the keyboard: a key, or the next layout.
+    Keyboard(Key),
     /// Start an agent beside this window.
     Agent(u32),
     /// Tell the program of this window what a person chose.
@@ -48,6 +50,7 @@ impl Desk {
             Action::Reload => return Ok(Some(Effect::Reload)),
             Action::ShapeScreen(name, shape) => return Ok(Some(Effect::ShapeScreen(name.clone(), *shape))),
             Action::Screens(on) => return Ok(Some(Effect::Screens(*on))),
+            Action::Keyboard(key) => return Ok(Some(Effect::Keyboard(*key))),
             Action::CloseWindow(id) => return self.meant(*id).map(|id| Some(Effect::Close(vec![id]))),
             Action::ShootWindow { id, path, pointer } => {
                 return self

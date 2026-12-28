@@ -5,7 +5,7 @@
 
 use crate::wm::Wm;
 use makiniri_desk::{Desk, Effect};
-use makiniri_ipc::{Inbox, Outbox, Request, State, chosen, failed, handled, shaped, shot};
+use makiniri_ipc::{Inbox, Key, Outbox, Request, State, chosen, failed, handled, shaped, shot};
 use smithay::reexports::{
     calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic},
     rustix::net::sockopt::socket_peercred,
@@ -155,6 +155,9 @@ impl Wm {
             Ok(request) => request,
             Err(why) => return vec![failed(&why)],
         };
+        if request == Request::Keys {
+            return vec![self.tell_signs()];
+        }
         let Request::Act(action) = &request else {
             let state = self.desk.state();
             let mut lines = vec![state.answer(&request, env!("CARGO_PKG_VERSION"))];
@@ -164,6 +167,7 @@ impl Wm {
                 // everyone's next news starts from the same one.
                 self.tell_shell();
                 lines.extend(state.events(None));
+                lines.push(self.touch_used());
             }
             return lines;
         };
@@ -173,6 +177,11 @@ impl Wm {
         }
         if Desk::needs_a_person(action) && !self.pill_clicked(asker.pid) {
             return vec![failed("only a person can choose this, on the pill or with its keys")];
+        }
+        if matches!(action, makiniri_ipc::Action::Keyboard(Key::Type { .. })) && !self.may_type(asker.pid) {
+            return vec![failed(
+                "only the keyboard on the screen types, while a person touches it",
+            )];
         }
         self.dirty = true;
         vec![match self.desk.act(action) {
@@ -221,6 +230,8 @@ impl Wm {
             }
             Effect::Screens(on) => self.light_screens(*on),
             Effect::Close(ids) => self.ask_to_close(ids),
+            Effect::Keyboard(Key::Type { code, level, ctrl }) => self.type_key(*code, *level, *ctrl),
+            Effect::Keyboard(Key::NextLayout) => self.next_layout(),
             Effect::Agent(id) => {
                 let words = self.setup.agent.clone().unwrap_or_default();
                 if let Some(pid) = self.programs.start(&words) {

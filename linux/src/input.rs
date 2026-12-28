@@ -101,8 +101,12 @@ impl Wm {
     fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {
         self.touched();
         match event {
-            InputEvent::Keyboard { event } => self.key::<B>(&event),
+            InputEvent::Keyboard { event } => {
+                self.with_finger(false);
+                self.key::<B>(&event);
+            }
             InputEvent::PointerMotion { event } => {
+                self.with_finger(false);
                 self.pushed(event.delta(), event.delta_unaccel(), event.time());
             }
             InputEvent::PointerMotionAbsolute { event } => {
@@ -244,6 +248,11 @@ impl Wm {
             self.grip(event.button_code(), pointer.current_location(), event.time());
         }
         self.note_pill(pointer.current_location());
+        if event.state() == ButtonState::Pressed {
+            self.note_typing(pointer.current_location());
+        } else {
+            self.end_typing();
+        }
         let (serial, time) = (SERIAL_COUNTER.next_serial(), event.time());
         pointer.button(
             self,

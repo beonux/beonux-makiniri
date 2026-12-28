@@ -46,6 +46,34 @@ pub fn place(code: u32) -> Option<&'static str> {
     }
 }
 
+/// The places of the keys that say something, as Linux numbers them: the
+/// row of numbers, the three rows of letters, and the space bar.
+pub fn signs() -> impl Iterator<Item = u32> {
+    let rows = [41..=41, 2..=13, 16..=27, 30..=40, 43..=43, 86..=86, 44..=53, 57..=57];
+    rows.into_iter().flatten()
+}
+
+/// The accent that a key waits with for the next letter, by the key's name.
+#[must_use]
+pub fn accent(name: &str) -> Option<&'static str> {
+    Some(match name.strip_prefix("dead_")? {
+        "grave" => "`",
+        "acute" => "´",
+        "circumflex" => "^",
+        "tilde" => "~",
+        "macron" => "¯",
+        "breve" => "˘",
+        "abovedot" => "˙",
+        "diaeresis" => "¨",
+        "abovering" => "˚",
+        "doubleacute" => "˝",
+        "caron" => "ˇ",
+        "cedilla" => "¸",
+        "ogonek" => "˛",
+        _ => return None,
+    })
+}
+
 /// Whether the key at this place is a number whatever the layout says.
 #[must_use]
 pub fn is_number(code: u32) -> bool {
@@ -140,6 +168,24 @@ mod tests {
             assert_eq!(chord(&format!("Mod+{old}")), chord(&format!("Mod+{new}")));
         }
         assert_eq!(common("Right"), "Right");
+    }
+
+    #[test]
+    fn every_key_that_says_something_is_there_once() {
+        let all: Vec<_> = signs().collect();
+        let once: std::collections::BTreeSet<_> = all.iter().collect();
+        assert_eq!((all.len(), once.len()), (49, 49));
+        // Not Escape, Backspace, Tab, Return, Control or a Shift.
+        assert!([1, 14, 15, 28, 29, 42, 54].iter().all(|code| !once.contains(code)));
+    }
+
+    #[test]
+    fn an_accent_that_waits_is_shown() {
+        let marks =
+            "grave acute circumflex tilde macron breve abovedot diaeresis abovering doubleacute caron cedilla ogonek";
+        let shown: String = marks.split(' ').filter_map(|m| accent(&format!("dead_{m}"))).collect();
+        assert_eq!(shown, "`´^~¯˘˙¨˚˝ˇ¸˛");
+        assert_eq!((accent("dead_other"), accent("acute")), (None, None));
     }
 
     const SUPER: Held = Held {

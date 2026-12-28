@@ -40,6 +40,17 @@ fn some_things_only_the_host_can_do() {
         asks(r#"{"Action":{"PowerOffMonitors":{}}}"#),
         Ok(Some(Effect::Screens(false)))
     );
+    let key = asks(r#"{"Action":{"TypeKey":{"code":16,"level":2,"ctrl":true}}}"#);
+    assert_eq!(
+        key,
+        Ok(Some(Effect::Keyboard(Key::Type {
+            code: 16,
+            level: 2,
+            ctrl: true
+        })))
+    );
+    let next = asks(r#"{"Action":{"SwitchLayout":{"layout":"Next"}}}"#);
+    assert_eq!(next, Ok(Some(Effect::Keyboard(Key::NextLayout))));
     assert_eq!(
         asks(r#"{"Action":{"CloseWindow":{"id":1}}}"#),
         Ok(Some(Effect::Close(vec![1])))

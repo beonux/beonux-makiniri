@@ -237,6 +237,12 @@ def pill(way):
     bar(way, "beonux:pill", -1)
 
 
+def keys(way):
+    """The keyboard on the screen, at the top. It asks as the pill does."""
+    threading.Thread(target=pass_on, daemon=True).start()
+    bar(way, "beonux:keyboard")
+
+
 def touch(way):
     """A window that says what each finger does on it."""
     fingers = way.new()
@@ -381,7 +387,7 @@ def main():
     elif what in ("idle", "film"):
         idle(way, what == "film")
     elif what not in ("still", "inside"):
-        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "touch": touch,
+        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "keys": keys, "touch": touch,
                   "asks": asks, "fixed": fixed, "choice": choice}
         others[what](way)
     else:

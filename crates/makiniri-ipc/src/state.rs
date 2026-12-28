@@ -161,6 +161,29 @@ pub fn used(keys: &str, title: Option<&str>) -> String {
     map([("BeonuxShortcutUsed", words)]).to_string()
 }
 
+/// The event that says which screen a person uses with a finger now, or that
+/// it is none: a key or a mouse was used after it.
+#[must_use]
+pub fn touched(output: Option<&str>) -> String {
+    map([("BeonuxTouchUsed", map([("output", output.into())]))]).to_string()
+}
+
+/// What the keys say in the layout in use: the place of each, and its signs
+/// alone, with Shift, with `AltGr` and with both. An empty one says nothing.
+#[must_use]
+pub fn keys(layout: &str, layouts: u32, keys: &[(u32, Vec<String>)]) -> String {
+    let key = |(code, says): &(u32, Vec<String>)| {
+        let says = says.iter().map(|s| s.as_str().into()).collect();
+        map([("code", u64::from(*code).into()), ("says", Value::List(says))])
+    };
+    let told = map([
+        ("layout", layout.into()),
+        ("layouts", u64::from(layouts).into()),
+        ("keys", Value::List(keys.iter().map(key).collect())),
+    ]);
+    ok(map([("BeonuxKeys", told)]))
+}
+
 /// The answer to a request that cannot be met.
 #[must_use]
 pub fn failed(why: &str) -> String {
@@ -178,6 +201,8 @@ impl State {
     pub fn answer(&self, request: &Request, version: &str) -> String {
         let (name, value) = match request {
             Request::Act(_) | Request::EventStream => return handled(),
+            // Only a host with a keyboard knows them.
+            Request::Keys => return failed("no keyboard"),
             Request::Version => ("Version", version.into()),
             Request::Outputs => ("Outputs", self.outputs()),
             Request::Workspaces => ("Workspaces", self.workspaces()),

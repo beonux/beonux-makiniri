@@ -36,6 +36,7 @@ mod session;
 mod share;
 mod shell;
 mod touch;
+mod typing;
 mod watch;
 mod windows;
 mod wm;

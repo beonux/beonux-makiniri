@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The keyboard on the screen types into the app in use, in the person's layout.
+
+Run it as `session_test.py` is run. It takes about eight seconds.
+"""
+
+import json
+import os
+import pathlib
+import socket
+import struct
+import sys
+import threading
+import time
+import unittest
+from unittest import mock
+
+import trial
+from keyboard import glass, keyboard
+from programs_test import Program
+from trial import HERE, Trial
+
+SHIFT, CONTROL, THIRD = 1, 4, 128
+LETTER_Q, NUMBER_7, NUMBER_1 = 16, 8, 2
+
+
+class TypingTests(Trial):
+    """A glass, a keyboard that is drawn at the top, and an app."""
+
+    def call(self):
+        """With a German layout, and a Russian one beside it."""
+        config = pathlib.Path(self.folder.name) / "config.kdl"
+        layouts = 'input { keyboard { xkb { layout "de,ru"; options "grp:alt_shift_toggle"; }; }; }\n'
+        config.write_text(layouts, encoding="utf-8")
+        return [trial.PROGRAM, "-c", str(config)]
+
+    def setUp(self):
+        """The app is open and has the focus."""
+        super().setUp()
+        plug = glass()
+        self.tap = plug.__enter__()
+        self.addCleanup(plug.__exit__, None, None, None)
+        self.drawn = self.start([sys.executable, str(HERE / "guest.py"), "keys"])
+        self.drawn.stdout.readline()
+        with mock.patch.dict(os.environ, self.env):
+            self.app = Program()
+        self.addCleanup(self.app.socket.close)
+        self.keys = self.app.new()
+        self.app.send(self.app.seat, 1, self.keys)
+        self.app.open()
+        self.app.look(0.5)
+
+    def says(self, request):
+        """The program that drew the keyboard asks."""
+        print(json.dumps(request), file=self.drawn.stdin, flush=True)
+        return json.loads(self.drawn.stdout.readline())
+
+    def types(self, code, level=0, ctrl=False):
+        """It asks for a key."""
+        return self.says({"Action": {"TypeKey": {"code": code, "level": level, "ctrl": ctrl}}})
+
+    def heard(self):
+        """Each key that the app got, and what was held with it."""
+        self.app.heard.clear()
+        self.app.look(0.3)
+        held, got = 0, []
+        for sender, code, body in self.app.heard:
+            if (sender, code) == (self.keys, 4):
+                held = struct.unpack("<5I", body)[1]
+            elif (sender, code) == (self.keys, 3):
+                _, _, key, down = struct.unpack("<4I", body)
+                got.append((key, held, bool(down)))
+        return got, held
+
+    def test_a_touched_key_types_its_sign(self):
+        """Alone, with Shift, with AltGr and with Control; afterwards nothing is held."""
+        for code, level, ctrl, held in (
+            (LETTER_Q, 0, False, 0),
+            (LETTER_Q, 1, False, SHIFT),
+            (LETTER_Q, 2, False, THIRD),
+            (NUMBER_7, 2, False, THIRD),
+            (LETTER_Q, 0, True, CONTROL),
+        ):
+            self.tap(0.5, 0.02)
+            self.assertEqual(self.types(code, level, ctrl), {"Ok": "Handled"})
+            both = [(code, held, True), (code, held, False)]
+            self.assertEqual(self.heard(), (both, 0), (code, level, ctrl))
+
+    def test_nobody_types_without_a_finger(self):
+        """Not the keyboard on its own, not another program, and not after a touch elsewhere."""
+        self.assertIn("Err", self.types(LETTER_Q))
+        holds = threading.Thread(target=self.tap, args=(0.5, 0.02), kwargs={"seconds": 1.6})
+        holds.start()
+        time.sleep(1.2)
+        self.assertIn("Ok", self.types(LETTER_Q), "it goes on while the finger rests")
+        self.assertIn("Err", self.ask({"Action": {"TypeKey": {"code": LETTER_Q}}}), "another program")
+        holds.join()
+        time.sleep(1.1)
+        self.assertIn("Err", self.types(LETTER_Q), "long after the finger left")
+        self.tap(0.5, 0.02)
+        self.tap(0.5, 0.6)
+        self.assertIn("Err", self.types(LETTER_Q), "the finger is in the window now")
+
+    def test_the_keys_say_what_the_layout_has(self):
+        """And the next layout is there after it is asked for."""
+        told = self.says("BeonuxKeys")["Ok"]["BeonuxKeys"]
+        signs = {key["code"]: key["says"] for key in told["keys"]}
+        self.assertEqual((told["layout"], told["layouts"]), ("German", 2))
+        self.assertEqual(signs[LETTER_Q][:3], ["q", "Q", "@"])
+        self.assertEqual(signs[NUMBER_1][:2], ["1", "!"])
+        self.assertEqual(signs[41][0], "^", "an accent that waits")
+        self.says({"Action": {"SwitchLayout": {"layout": "Next"}}})
+        told = self.says("BeonuxKeys")["Ok"]["BeonuxKeys"]
+        self.assertEqual((told["layout"], told["keys"][13]["says"][:2]), ("Russian", ["й", "Й"]))
+
+    def test_the_shell_hears_when_a_person_uses_the_glass(self):
+        """Then it offers the keyboard, and takes it back at the first key."""
+        with keyboard() as press, socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(self.env["NIRI_SOCKET"])
+            shell.sendall(b'"EventStream"\n')
+            time.sleep(0.2)
+            self.tap(0.5, 0.6)
+            press("a")
+            time.sleep(0.3)
+            shell.setblocking(False)
+            lines = [json.loads(line) for line in shell.recv(1 << 20).decode().splitlines()]
+        said = [line["BeonuxTouchUsed"]["output"] for line in lines if "BeonuxTouchUsed" in line]
+        (name,) = self.ask("Outputs")["Ok"]["Outputs"]
+        self.assertEqual(said, [None, name, None])
+
+
+if __name__ == "__main__":
+    unittest.main()

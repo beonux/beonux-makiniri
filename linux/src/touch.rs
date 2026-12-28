@@ -48,6 +48,7 @@ impl Wm {
     }
 
     fn finger_down<B: InputBackend>(&mut self, event: &B::TouchDownEvent) {
+        self.with_finger(true);
         let (Some(touch), Some(location)) = (self.seat.get_touch(), self.place::<B>(event)) else {
             return;
         };
@@ -75,6 +76,7 @@ impl Wm {
         }
         self.near_edge(location, under.as_ref().map(|(surface, _)| surface), true);
         self.note_pill(location);
+        self.note_typing(location);
         let down = DownEvent {
             slot: event.slot(),
             location,
@@ -140,6 +142,7 @@ impl Wm {
             return;
         }
         self.lifted();
+        self.end_typing();
         self.note_pill(self.clocks.finger.into());
         let up = UpEvent {
             slot: event.slot(),

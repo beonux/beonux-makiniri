@@ -30,6 +30,9 @@ All notable changes are recorded here, in the form of
 - On Linux, a touch screen does what a touchpad does: three fingers go along
   the strip and to the workspaces, four show all windows. One finger moves and
   sizes a window by the bar and the edges that its program draws.
+- On Linux, the shell can draw a keyboard on the screen: the window manager
+  tells what each key says in the layout in use, and types for it while a
+  finger is on it. It also says which screen is used with a finger.
 - The shell hears which shortcut was used, with Super or with Control and Alt,
   so that it can show it for a moment. It never hears of what is typed.
 - `minimize-window` puts the window in use into the dock, and
