@@ -41,7 +41,8 @@ pub fn place(code: u32) -> Option<&'static str> {
         34 => Some("bracketleft"),
         35 => Some("bracketright"),
         51 => Some("backslash"),
-        _ => NUMBERS.get(usize::try_from(code.checked_sub(10)?).ok()?).copied(),
+        10..=21 => Some(NUMBERS[(code - 10) as usize]),
+        _ => None,
     }
 }
 

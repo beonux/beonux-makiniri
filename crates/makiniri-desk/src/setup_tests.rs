@@ -331,3 +331,16 @@ fn a_key_says_what_it_does_in_the_words_of_the_file() {
     );
     assert_eq!(setup.title(Held::default(), "q"), None);
 }
+
+#[test]
+fn the_keys_do_what_the_corners_do() {
+    let setup = alone("binds { Mod+A { show-app-windows; }; Mod+D { show-desktop; }; }");
+    let logo = Held {
+        logo: true,
+        ..Held::default()
+    };
+    for (key, does) in [("a", Does::App), ("d", Does::Aside)] {
+        assert_eq!(setup.does(logo, key, false), Some(&does));
+        assert!(!setup.repeats(logo, key));
+    }
+}

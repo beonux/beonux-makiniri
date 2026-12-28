@@ -192,3 +192,19 @@ const PLAIN: &[(&str, &str)] = &[
     ("show-hotkey-overlay", "show-hotkey-overlay"),
     ("quit", "quit"),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kdl;
+
+    #[test]
+    fn a_width_changes_by_a_share_of_the_screen() {
+        let said = |text: &str| command(&kdl::parse(text).unwrap()[0]);
+        assert_eq!(said("set-column-width \"+10%\""), Ok("width-by 0.1".into()));
+        assert_eq!(said("set-column-width \"-100%\""), Ok("width-by -1".into()));
+        for wrong in ["", "\"10%\"", "\"+10\"", "\"+101%\"", "\"+x%\"", "10"] {
+            assert!(said(&format!("set-column-width {wrong}")).is_err(), "{wrong}");
+        }
+    }
+}

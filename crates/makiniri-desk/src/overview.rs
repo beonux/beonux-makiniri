@@ -223,6 +223,7 @@ mod tests {
         assert!(desk.in_overview());
         assert_eq!(desk.shown(), before, "their places stay");
         // 1920 x 1080 becomes 733 x 413, in the middle of the screen.
+        assert_eq!(desk.cards_on(9), [], "no such screen");
         let cards: Vec<_> = desk.cards_on(0).into_iter().map(|(_, area)| area).collect();
         assert_eq!(cards, [[593, 334, 734, 412], [593, 844, 734, 412]]);
         let small = desk.drawn_on(0);

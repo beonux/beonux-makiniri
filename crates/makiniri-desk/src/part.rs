@@ -68,7 +68,7 @@ fn glow(gone: u64) -> Option<(u8, i32)> {
     } else {
         (all - gone) * 191 / (all - rises)
     };
-    Some((u8::try_from(part).ok()?, 321 + 679 * gone / all))
+    Some((u8::try_from(part).unwrap_or(u8::MAX), 321 + 679 * gone / all))
 }
 
 fn accent(cover: u8) -> [u8; 4] {
@@ -236,8 +236,8 @@ mod tests {
         assert!(begins * 0.7 > thick, "{begins}");
         let all = arms(SCREEN, 1000, 9);
         assert_eq!(all.len(), 4);
-        let leans: Vec<_> = all.iter().filter_map(|l| l.form?.lean).collect();
-        assert_eq!(leans, [(678, 735), (678, -735), (678, -735), (678, 735)]);
+        let leans: Vec<_> = all.iter().filter_map(|l| l.form).map(|form| form.lean).collect();
+        assert_eq!(leans, [(678, 735), (678, -735), (678, -735), (678, 735)].map(Some));
     }
 
     #[test]

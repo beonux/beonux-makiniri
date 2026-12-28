@@ -52,7 +52,10 @@ fn tile([left, top, wide, high]: [f64; 4], (n, count): (usize, usize), (w, h): (
 impl Desk {
     /// Show the windows of the app in use and no others, or the desk again.
     pub fn show_app(&mut self) {
-        let app = self.focused().and_then(|id| Some(self.windows.get(&id)?.app.clone()));
+        let app = self
+            .focused()
+            .and_then(|id| self.windows.get(&id))
+            .map(|w| w.app.clone());
         let open = self.overview && self.only.is_some();
         self.set_overview(!open && app.is_some());
         if self.overview {
@@ -183,6 +186,13 @@ mod tests {
         }
         empty.show_app();
         assert!(!empty.in_overview());
+        // The last one of the app went away while they were shown.
+        desk.focus(2);
+        desk.show_app();
+        desk.close(2);
+        let left = desk.focused();
+        desk.steer(Way::Right);
+        assert_eq!((desk.tiles_on(0), desk.focused()), (vec![], left));
     }
 
     #[test]
