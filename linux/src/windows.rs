@@ -149,6 +149,7 @@ impl Wm {
             .filter_map(|at| self.desk.full_on(at))
             .collect();
         for (id, [_, _, w, h]) in &shown {
+            let wide = self.desk.is_wide(*id);
             let bounds = self.desk.place_of(*id).map(|(s, _)| (s.free[2], s.free[3]).into());
             let Some(top) = self.windows.get(id).and_then(Window::toplevel) else {
                 continue;
@@ -159,15 +160,16 @@ impl Wm {
                 for tiled in [State::TiledLeft, State::TiledRight, State::TiledTop, State::TiledBottom] {
                     state.states.set(tiled);
                 }
-                if full.contains(id) {
-                    state.states.set(State::Fullscreen);
-                } else {
-                    state.states.unset(State::Fullscreen);
-                }
-                if focused == Some(*id) {
-                    state.states.set(State::Activated);
-                } else {
-                    state.states.unset(State::Activated);
+                for (what, is) in [
+                    (State::Fullscreen, full.contains(id)),
+                    (State::Maximized, wide),
+                    (State::Activated, focused == Some(*id)),
+                ] {
+                    if is {
+                        state.states.set(what);
+                    } else {
+                        state.states.unset(what);
+                    }
                 }
             });
             if top.is_initial_configure_sent() {
@@ -176,13 +178,11 @@ impl Wm {
         }
     }
 
-    /// Run a command of the layout on one window.
-    fn on_window(&mut self, top: &ToplevelSurface, words: &[&str]) {
+    /// A program wants its window as wide as the screen, or no longer.
+    fn widen(&mut self, top: &ToplevelSurface, wide: bool) {
         if let Some(id) = self.window_of(top.wl_surface()) {
-            self.desk.focus(id);
-            if let Err(why) = self.desk.command(words) {
-                eprintln!("makiniri: {why}");
-            }
+            self.desk.set_wide(id, wide);
+            self.place_windows();
             self.dirty = true;
         }
         top.send_configure();
@@ -296,11 +296,11 @@ impl XdgShellHandler for Wm {
     }
 
     fn maximize_request(&mut self, top: ToplevelSurface) {
-        self.on_window(&top, &["toggle-full-width"]);
+        self.widen(&top, true);
     }
 
     fn unmaximize_request(&mut self, top: ToplevelSurface) {
-        self.on_window(&top, &["toggle-full-width"]);
+        self.widen(&top, false);
     }
 
     fn fullscreen_request(&mut self, top: ToplevelSurface, _: Option<WlOutput>) {

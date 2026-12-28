@@ -65,13 +65,17 @@ impl Wm {
         let (Some(pointer), Some(id)) = (self.seat.get_pointer(), self.window_of(surface)) else {
             return;
         };
-        let on = pointer.grab_start_data().and_then(|start| start.focus);
-        if !pointer.has_grab(serial) || on.is_none_or(|(s, _)| crate::windows::root(&s) != *surface) {
+        let Some(start) = pointer.grab_start_data() else { return };
+        let on = start.focus.map(|(s, _)| crate::windows::root(&s));
+        if !pointer.has_grab(serial) || on.as_ref() != Some(surface) {
             return;
         }
         let time = InputTime::from_millis(0);
         pointer.unset_grab(self, serial, time);
-        self.hold_window(id, pointer.current_location(), edges, time);
+        // The program needed a moment to answer, and the pointer went on.
+        let now = pointer.current_location();
+        self.hold_window(id, start.location, edges, time);
+        self.dragged(now, time);
     }
 
     fn hold_window(&mut self, id: u32, at: Point<f64, Logical>, edges: (i32, i32), time: InputTime) {

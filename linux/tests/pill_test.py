@@ -140,6 +140,27 @@ class ApprovalTests(Trial):
             self.assertFalse(chosen(), "too late")
 
 
+    def test_the_keys_of_the_pill_choose_too(self):
+        """Super, Alt and a letter are a person. On a locked screen they are nothing."""
+        away = lambda: self.ask("Windows")["Ok"]["Windows"][0]["workspace_id"] is None
+        with keyboard() as press, socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(self.env["NIRI_SOCKET"])
+            shell.settimeout(3)
+            shell.sendall(b'"EventStream"\n')
+            press("super+alt+a")
+            chosen = next(line for line in shell.makefile() if "Chosen" in line)
+            self.assertEqual(json.loads(chosen), {"WindowActionChosen": {"id": 1, "action": "approve"}})
+            locker = self.start([sys.executable, str(HERE / "locker.py"), "5a2d82"])
+            self.assertEqual(locker.stdout.readline(), "locked\n")
+            press("super+alt+y")
+            print("unlock", file=locker.stdin, flush=True)
+            locker.wait(5)
+            self.assertFalse(away())
+            press("super+alt+y")
+            time.sleep(0.5)
+            self.assertTrue(away())
+
+
 class AgentTests(Trial):
     """A setup that names a program for an agent."""
 

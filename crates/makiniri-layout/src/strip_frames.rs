@@ -81,6 +81,24 @@ impl Strip {
         (self.viewport.h - self.gap * (rows + 1.0)) / rows
     }
 
+    /// Let `window`'s column fill the viewport, or have its own width. One
+    /// that has it already, floats or is unknown changes nothing.
+    pub fn set_full_width(&mut self, window: WindowId, full: bool) {
+        if let Some((at, _)) = self.locate(window)
+            && (self.columns[at].extent == Extent::Own) == full
+        {
+            self.columns[at].extent = if full { Extent::Full } else { Extent::Own };
+            self.reveal_focus();
+        }
+    }
+
+    /// Whether `window`'s column fills the viewport.
+    #[must_use]
+    pub fn is_full_width(&self, window: WindowId) -> bool {
+        let column = self.locate(window).map(|(at, _)| &self.columns[at]);
+        column.is_some_and(|c| c.extent != Extent::Own)
+    }
+
     /// Give `window` this height in its stack, clamped so every row stays
     /// at least a point tall; the other rows share what is left, keeping
     /// their sizes in proportion above that point. A window alone in its

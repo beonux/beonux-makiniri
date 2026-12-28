@@ -9,6 +9,7 @@
 //! again.
 
 use crate::Desk;
+use makiniri_layout::WindowId;
 
 impl Desk {
     /// A window wants the whole screen, or no longer.
@@ -21,6 +22,19 @@ impl Desk {
         if let Some(id) = self.focused() {
             self.kept.entry(id).and_modify(|k| k.full = !k.full);
         }
+    }
+
+    /// A window wants to be as wide as the screen, or no longer.
+    pub fn set_wide(&mut self, id: u32, wide: bool) {
+        if let Some(strip) = self.layout.strip_of(WindowId(id)) {
+            strip.set_full_width(WindowId(id), wide);
+        }
+    }
+
+    /// Whether this window is as wide as the screen.
+    pub fn is_wide(&mut self, id: u32) -> bool {
+        let strip = self.layout.strip_of(WindowId(id));
+        strip.is_some_and(|s| s.is_full_width(WindowId(id)))
     }
 
     /// Whether this window fills its screen whenever it is used.
@@ -75,6 +89,31 @@ mod tests {
         desk.focus(1);
         desk.toggle_full();
         assert_eq!(desk.shown(), before);
+    }
+
+    #[test]
+    fn a_window_is_as_wide_as_it_asked() {
+        let mut desk = desk(1);
+        desk.open(told("new"), 0).unwrap();
+        let own = desk.shown()[0].1[2];
+        for wide in [true, true, false, false] {
+            desk.set_wide(1, wide);
+            desk.set_wide(99, wide);
+            assert_eq!(
+                (desk.is_wide(1), desk.is_wide(2), desk.is_wide(99)),
+                (wide, false, false)
+            );
+            let width = desk.place_of(1).unwrap().1[2];
+            assert_eq!((width > 1800, width - own < 2), (wide, !wide), "{width}");
+            assert_eq!(desk.focused(), Some(2), "a program does not take the focus");
+        }
+        desk.focus(1);
+        desk.command(&["toggle-full-width"]).unwrap();
+        assert!(desk.is_wide(1), "also by key");
+        desk.set_wide(1, false);
+        desk.pop_out(1);
+        desk.set_wide(1, true);
+        assert!(!desk.is_wide(1), "one that floats has its own size");
     }
 
     #[test]

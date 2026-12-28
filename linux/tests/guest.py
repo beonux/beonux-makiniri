@@ -4,7 +4,7 @@
 """A program that asks for one thing, for `guest_test.py`.
 
 Its first argument says what: "frame", "front", "scale", "idle", "film",
-"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill" or "touch". It prints what it is told. "front" waits for a line on its input
+"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "touch" or "asks". It prints what it is told. "front" waits for a line on its input
 between two tries.
 """
 
@@ -282,6 +282,40 @@ def menu(way):
         print("open", flush=True)
 
 
+# What a window can ask for, by its number in xdg_toplevel.
+ASKS = {"title": 2, "app": 3, "wide": 9, "own": 10, "full": 11, "window": 12, "away": 13}
+EDGES = {"top": 1, "bottom": 2, "left": 4, "right": 8, "top-left": 5, "bottom-left": 6, "top-right": 9,
+         "bottom-right": 10}  # fmt: skip
+
+
+def asks(way):
+    """A window that asks for what its input says. "drag" and an edge wait
+    for the next press of a button. Say each new state."""
+    pointer, wish = way.new(), []
+    way.send(way.seat, 0, pointer)
+    way.open()
+    (top,) = way.sizes
+
+    def read():
+        for line in sys.stdin:
+            word, _, more = line.strip().partition(" ")
+            if word in ASKS:
+                way.send(top, ASKS[word], *([more] if more else [0] if word == "full" else []))
+            else:
+                wish.append(word)
+
+    threading.Thread(target=read, daemon=True).start()
+    while True:
+        sender, code, body = way.next()
+        way.draw(sender, code, body)
+        if (sender, code) == (top, 0):
+            states = struct.unpack(f"<{(len(body) - 12) // 4}I", body[12:])
+            print("states", *(n for n in states if n in (1, 2)), flush=True)
+        if (sender, code) == (pointer, 3) and struct.unpack("<4I", body)[3] == 1 and wish:
+            serial, word = struct.unpack_from("<I", body)[0], wish.pop()
+            way.send(top, *((5, way.seat, serial) if word == "drag" else (6, way.seat, serial, EDGES[word])))
+
+
 def main():
     """Do what the first argument says."""
     way, what = Guest(), sys.argv[1]
@@ -293,7 +327,8 @@ def main():
     elif what in ("idle", "film"):
         idle(way, what == "film")
     elif what not in ("still", "inside"):
-        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "touch": touch}
+        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "touch": touch,
+                  "asks": asks}
         others[what](way)
     else:
         hold(way, what)
