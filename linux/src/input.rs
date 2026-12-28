@@ -16,14 +16,21 @@ use smithay::{
     },
     desktop::{WindowSurfaceType, layer_map_for_output},
     input::{
-        keyboard::{FilterResult, Keysym, keysyms, xkb},
+        keyboard::{FilterResult, Keysym, KeysymHandle, ModifiersState, keysyms, xkb},
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
     },
-    reexports::{calloop::LoopHandle, input::Libinput, wayland_server::protocol::wl_surface::WlSurface},
+    reexports::{
+        calloop::{
+            LoopHandle,
+            timer::{TimeoutAction, Timer},
+        },
+        input::Libinput,
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
     utils::{Logical, Point, SERIAL_COUNTER},
     wayland::shell::wlr_layer::Layer,
 };
-use std::error::Error;
+use std::{error::Error, time::Duration};
 
 /// Keys that are ours and not the program's.
 enum Pressed {
@@ -31,8 +38,8 @@ enum Pressed {
     Console(u32),
     /// What the pill of a window offers.
     Offer(u32, &'static str),
-    /// What the config file says of it.
-    Does(Does),
+    /// What the config file says of it, and whether it goes on.
+    Does(Does, bool),
     /// Nothing more: it was let go.
     LetGo,
 }
@@ -101,6 +108,7 @@ impl Wm {
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
         };
+        self.held.take().into_iter().for_each(|t| self.events.remove(t));
         let (serial, down) = (SERIAL_COUNTER.next_serial(), event.state() == KeyState::Pressed);
         let pressed = keyboard.input(
             self,
@@ -108,41 +116,7 @@ impl Wm {
             event.state(),
             serial,
             event.time(),
-            |wm, held, key| {
-                if let Some(at) = wm.ours.iter().position(|k| *k == key.raw_code()) {
-                    if !down {
-                        wm.ours.swap_remove(at);
-                    }
-                    return FilterResult::Intercept(Pressed::LetGo);
-                }
-                if !down {
-                    return FilterResult::Forward;
-                }
-                let letter = key.raw_latin_sym_or_raw_current_sym().and_then(Keysym::key_char);
-                if held.logo
-                    && held.alt
-                    && !wm.locked.state.hides()
-                    && let Some((id, name)) = letter.and_then(|l| wm.desk.offer_for(l))
-                {
-                    return FilterResult::Intercept(Pressed::Offer(id, name));
-                }
-                // Ctrl, Alt and a function key: another session, even when locked.
-                let first = keysyms::KEY_XF86Switch_VT_1;
-                if let Some(n @ ..12) = key.modified_sym().raw().checked_sub(first) {
-                    return FilterResult::Intercept(Pressed::Console(n + 1));
-                }
-                let held = Held {
-                    ctrl: held.ctrl,
-                    alt: held.alt,
-                    shift: held.shift,
-                    logo: held.logo,
-                };
-                let name = xkb::keysym_get_name(key.raw_latin_sym_or_raw_current_sym().unwrap_or(key.modified_sym()));
-                match wm.setup.does(held, &name, wm.locked.state.hides()) {
-                    Some(does) => FilterResult::Intercept(Pressed::Does(does.clone())),
-                    None => FilterResult::Forward,
-                }
-            },
+            |wm, held, key| wm.meant(*held, &key, down),
         );
         if down && pressed.is_some() {
             self.ours.push(event.key_code());
@@ -154,9 +128,74 @@ impl Wm {
                 }
             }
             Some(Pressed::Offer(id, name)) => self.choose(id, name),
-            Some(Pressed::Does(does)) => self.carry(&does),
+            Some(Pressed::Does(does, goes_on)) => {
+                self.carry(&does);
+                if goes_on {
+                    self.hold_key(does);
+                }
+            }
             Some(Pressed::LetGo) | None => {}
         }
+    }
+
+    /// Whether this key is for us, and what it does.
+    fn meant(&mut self, held: ModifiersState, key: &KeysymHandle<'_>, down: bool) -> FilterResult<Pressed> {
+        if let Some(at) = self.ours.iter().position(|k| *k == key.raw_code()) {
+            if !down {
+                self.ours.swap_remove(at);
+            }
+            return FilterResult::Intercept(Pressed::LetGo);
+        }
+        if !down {
+            return FilterResult::Forward;
+        }
+        let letter = key.raw_latin_sym_or_raw_current_sym().and_then(Keysym::key_char);
+        if held.logo
+            && held.alt
+            && !self.locked.state.hides()
+            && let Some((id, name)) = letter.and_then(|l| self.desk.offer_for(l))
+        {
+            return FilterResult::Intercept(Pressed::Offer(id, name));
+        }
+        // Ctrl, Alt and a function key: another session, even when locked.
+        let first = keysyms::KEY_XF86Switch_VT_1;
+        if let Some(n @ ..12) = key.modified_sym().raw().checked_sub(first) {
+            return FilterResult::Intercept(Pressed::Console(n + 1));
+        }
+        let held = Held {
+            ctrl: held.ctrl,
+            alt: held.alt,
+            shift: held.shift,
+            logo: held.logo,
+        };
+        let name = xkb::keysym_get_name(key.raw_latin_sym_or_raw_current_sym().unwrap_or(key.modified_sym()));
+        match self.setup.does(held, &name, self.locked.state.hides()) {
+            Some(does) => {
+                let goes_on = self.setup.repeats(held, &name);
+                FilterResult::Intercept(Pressed::Does(does.clone(), goes_on))
+            }
+            None => FilterResult::Forward,
+        }
+    }
+
+    /// Do it again and again until the next key, up or down. The lock ends
+    /// it, and so does another session.
+    fn hold_key(&mut self, does: Does) {
+        let keys = &self.setup.keyboard;
+        let (Ok(delay), Ok(rate @ 1..)) = (u64::try_from(keys.delay), u64::try_from(keys.rate)) else {
+            return;
+        };
+        let locked = self.locked.state.hides();
+        let first = Timer::from_duration(Duration::from_millis(delay));
+        let added = self.events.insert_source(first, move |_, (), wm| {
+            if wm.locked.state.hides() != locked || wm.card.as_ref().is_none_or(|c| !c.active) {
+                wm.held = None;
+                return TimeoutAction::Drop;
+            }
+            wm.carry(&does);
+            TimeoutAction::ToDuration(Duration::from_millis(1000 / rate))
+        });
+        self.held = added.ok();
     }
 
     /// Do what the pill of a window offers, chosen by its keys.

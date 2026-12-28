@@ -52,14 +52,15 @@ def keyboard():
     """Give the function that presses a chord."""
     with plugged(b"Beonux test keyboard", range(1, 128)) as send:
 
-        def press(chord):
-            """Press `super+shift+e`, and let go in the other order."""
+        def press(chord, seconds=0):
+            """Press `super+shift+e`, hold it, let go in the other order."""
             codes = [CODES[key] for key in chord.split("+")]
             for value, order in ((1, codes), (0, codes[::-1])):
                 for code in order:
                     send(EV_KEY, code, value)
                     send(EV_SYN, 0, 0)
                     time.sleep(0.01)
+                time.sleep(seconds * value)
 
         yield press
 

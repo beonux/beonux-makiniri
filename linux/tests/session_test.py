@@ -33,6 +33,8 @@ binds {
     Mod+H { focus-column-left; }
     Mod+L { focus-column-right; }
     Mod+T { spawn "touch" "open-only"; }
+    Mod+A { spawn "sh" "-c" "echo a >> many"; }
+    Mod+Alt+T repeat=false { spawn "sh" "-c" "echo a >> one"; }
     XF86AudioMute allow-when-locked=true { spawn "sh" "-c" "echo yes > muted"; }
 }
 """
@@ -124,6 +126,16 @@ class SessionTests(Trial):
             time.sleep(0.05)
         self.assertNotIn(ids[1], left)
 
+    def test_a_held_key_goes_on(self):
+        """After a moment, until it is let go; but not every key."""
+        self.press("super+a", 1.0)
+        many = self.appears("many").count("a")
+        self.assertIn(many, range(5, 30))
+        time.sleep(0.5)
+        self.assertLessEqual(self.appears("many").count("a"), many + 1)
+        self.press("super+alt+t", 1.0)
+        self.assertEqual(self.appears("one"), "a\n")
+
     def test_a_locked_screen_opens_nothing(self):
         """Only the keys that the config file allows there."""
         locker = self.start([sys.executable, str(HERE / "locker.py"), "5a2d82"])
@@ -193,6 +205,7 @@ class BrokenConfigTests(SessionTests):
     test_programs_find_the_session = None
     test_keys_move_the_focus_and_close = None
     test_a_locked_screen_opens_nothing = None
+    test_a_held_key_goes_on = None
     test_the_config_file_is_read_again = None
     test_a_screen_takes_another_size_and_scale = None
     test_a_window_fills_the_screen = None

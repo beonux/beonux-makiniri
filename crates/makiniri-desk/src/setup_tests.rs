@@ -69,6 +69,19 @@ fn a_locked_screen_takes_only_the_keys_allowed_there() {
 }
 
 #[test]
+fn a_held_key_goes_on_unless_it_must_not() {
+    let setup = alone(
+        r#"binds {
+            Mod+H { focus-column-left; }
+            Mod+T repeat=false { spawn "kitty"; }
+            Mod+Q { close-window; }
+        }"#,
+    );
+    let goes_on = ["h", "t", "q", "x"].map(|key| setup.repeats(LOGO, key));
+    assert_eq!(goes_on, [true, false, false, false]);
+}
+
+#[test]
 fn a_later_file_has_the_last_word() {
     let files = |path: &str| match path {
         "own.kdl" => Some(r#"binds { Mod+T { spawn "two"; }; }"#.to_owned()),

@@ -27,7 +27,7 @@ use smithay::{
         tablet::TabletSeatHandler,
     },
     reexports::{
-        calloop::{Interest, LoopHandle, Mode as Wakes, PostAction, generic::Generic},
+        calloop::{Interest, LoopHandle, Mode as Wakes, PostAction, RegistrationToken, generic::Generic},
         wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode,
         wayland_server::{
             Client, Display, DisplayHandle, Resource,
@@ -124,6 +124,8 @@ pub struct Wm {
     pub programs: Programs,
     /// Keys that did something for us and are still down.
     pub ours: Vec<Keycode>,
+    /// The clock of the one that is held and goes on.
+    pub held: Option<RegistrationToken>,
     /// Pictures that programs wait for.
     pub shots: Vec<Shot>,
     /// Whether something changed since the last picture.
@@ -192,6 +194,7 @@ impl Wm {
             config,
             programs,
             ours: Vec::new(),
+            held: None,
             dirty: true,
         };
         wm.set_layout();

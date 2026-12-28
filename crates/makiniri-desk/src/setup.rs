@@ -56,6 +56,8 @@ pub struct Bind {
     key: String,
     /// It works on a locked screen too.
     locked: bool,
+    /// It goes on while the key is held.
+    repeats: bool,
     does: Does,
 }
 
@@ -171,14 +173,15 @@ impl Setup {
     fn bind(&mut self, node: &Node) {
         match chord(&node.name).and_then(|(held, key)| Ok((held, key, does(node)?))) {
             Ok((held, key, does)) => {
-                let locked = node
-                    .props
-                    .iter()
-                    .any(|p| p == &("allow-when-locked".into(), Value::Bool(true)));
+                let says = |name: &str, what| node.props.iter().any(|p| p == &(name.into(), Value::Bool(what)));
+                let locked = says("allow-when-locked", true);
+                let once = matches!(does, Does::Close | Does::Full | Does::Quit);
+                let repeats = !once && !says("repeat", false);
                 self.binds.push(Bind {
                     held,
                     key,
                     locked,
+                    repeats,
                     does,
                 });
             }
@@ -265,11 +268,21 @@ impl Setup {
     /// what the file allows there.
     #[must_use]
     pub fn does(&self, held: Held, key: &str, locked: bool) -> Option<&Does> {
-        let found = self
-            .binds
-            .iter()
-            .rfind(|b| b.held == held && b.key.eq_ignore_ascii_case(key))?;
+        let found = self.bound(held, key)?;
         (found.locked || !locked).then_some(&found.does)
+    }
+
+    /// Whether this key goes on doing it while it is held. A window is
+    /// closed once.
+    #[must_use]
+    pub fn repeats(&self, held: Held, key: &str) -> bool {
+        self.bound(held, key).is_some_and(|b| b.repeats)
+    }
+
+    fn bound(&self, held: Held, key: &str) -> Option<&Bind> {
+        self.binds
+            .iter()
+            .rfind(|b| b.held == held && b.key.eq_ignore_ascii_case(key))
     }
 }
 
