@@ -187,7 +187,7 @@ class SessionTests(Trial):
             more.parent.mkdir(exist_ok=True)
             time.sleep(0.5 if word == "one" else 0)
             fresh = pathlib.Path("more/new")
-            keys = 'binds { Mod+T { spawn "sh" "-c" "echo a > %s-more"; }; }' % word
+            keys = 'binds { Mod+T { spawn "sh" "-c" "echo a > ' + word + '-more"; }; }'
             fresh.write_text(keys, encoding="utf-8")
             fresh.rename(more)  # as editors save
             time.sleep(0.5)
