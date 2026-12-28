@@ -145,6 +145,32 @@ class ScreensTests(Trial):
             self.waits(lambda: len(self.places()) == 2)
             self.assertEqual(self.places(), before)
 
+    def test_windows_return_after_the_cable_was_out(self):
+        """Each goes to the screen that is left, can be used there, and comes back to its own screen."""
+        names = [name for _, name in self.places()]
+        for name in names:
+            self.act("FocusMonitor", output=name)
+            window = self.start([sys.executable, str(HERE / "window.py"), "1e6b52"])
+            window.stdout.readline()
+        before = self.homes()
+        self.assertEqual(set(before.values()), set(names))
+        for n in PAIRS:
+            write(f"connectors/{n}/status", "2")
+            self.waits(lambda: len(self.places()) == 1)
+            ((_, left),) = self.places()
+            self.assertEqual(set(self.homes().values()), {left})
+            for window in before:
+                self.act("FocusWindow", id=window)
+                self.waits(lambda: self.ask("FocusedWindow")["Ok"]["FocusedWindow"]["id"] == window)
+            write(f"connectors/{n}/status", "1")
+            self.waits(lambda: len(self.places()) == 2)
+            self.waits(lambda: self.homes() == before)
+
+    def homes(self):
+        """The screen of each window."""
+        spaces = {s["id"]: s["output"] for s in self.ask("Workspaces")["Ok"]["Workspaces"]}
+        return {w["id"]: spaces[w["workspace_id"]] for w in self.ask("Windows")["Ok"]["Windows"]}
+
     def test_a_window_opens_on_the_screen_in_use(self):
         """Where the pointer rests does not matter, and it has the keyboard."""
         for _, name in reversed(self.places()):
