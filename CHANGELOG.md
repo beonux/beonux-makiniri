@@ -31,6 +31,10 @@ All notable changes are recorded here, in the form of
 - The Linux window manager tells a dock which windows are open, also those
   that were put away, and brings one back when the dock asks. A dialog has
   the size it chose, and the first move after a menu closes counts.
+- Only a person accepts the work of a program: with the keys of the pill, or
+  with a click on it. Another program that sends the approval is refused.
+- Touch screens: a finger uses a window as a click does, also on a screen that
+  is turned, and one that rests on the top edge of a window shows its pill.
 - Keys on Linux come from a config file in niri's format, the one Beonux
   has already: they start programs, move the focus, close a window and end
   the session. A locked screen takes only the keys that the file allows

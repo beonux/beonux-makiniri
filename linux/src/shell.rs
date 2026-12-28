@@ -4,7 +4,7 @@
 //! The socket on which the top bar and the dock ask and listen.
 
 use crate::wm::Wm;
-use makiniri_desk::Effect;
+use makiniri_desk::{Desk, Effect};
 use makiniri_ipc::{Inbox, Outbox, Request, State, chosen, failed, handled, shaped, shot};
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic};
 use std::{
@@ -164,6 +164,9 @@ impl Wm {
         // A locked desktop is not to be changed, only its screens.
         if self.locked.state.hides() && !matches!(action, makiniri_ipc::Action::Screens(_)) {
             return vec![failed("the screen is locked")];
+        }
+        if Desk::needs_a_person(action) && !self.pill_clicked() {
+            return vec![failed("only a person can choose this, on the pill or with its keys")];
         }
         self.dirty = true;
         vec![match self.desk.act(action) {

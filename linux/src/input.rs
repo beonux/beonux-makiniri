@@ -25,7 +25,7 @@ use smithay::{
             LoopHandle,
             timer::{TimeoutAction, Timer},
         },
-        input::Libinput,
+        input::{DeviceCapability, Libinput},
         wayland_server::protocol::wl_surface::WlSurface,
     },
     utils::{Logical, Point, SERIAL_COUNTER},
@@ -62,6 +62,9 @@ pub fn start(events: &LoopHandle<'static, Wm>) -> Result<LibSeatSession, Box<dyn
         .map_err(|()| "no input devices on this seat")?;
     events.insert_source(LibinputInputBackend::new(devices.clone()), |event, (), wm| {
         if let InputEvent::DeviceAdded { mut device } = event {
+            if device.has_capability(DeviceCapability::Touch) && wm.seat.get_touch().is_none() {
+                wm.seat.add_touch();
+            }
             if device.config_tap_finger_count() > 0 {
                 let _ = device.config_tap_set_enabled(wm.setup.tap);
                 let _ = device.config_scroll_set_natural_scroll_enabled(wm.setup.natural);
@@ -235,7 +238,7 @@ impl Wm {
             return;
         }
         let under = self.under(location);
-        self.near_edge(location, under.as_ref().map(|(surface, _)| surface));
+        self.near_edge(location, under.as_ref().map(|(surface, _)| surface), false);
         let held = pointer.is_grabbed();
         pointer.motion(
             self,
@@ -261,6 +264,7 @@ impl Wm {
             self.clicked(pointer.current_location());
             self.grip(event.button_code(), pointer.current_location(), event.time());
         }
+        self.note_pill(pointer.current_location());
         let (serial, time) = (SERIAL_COUNTER.next_serial(), event.time());
         pointer.button(
             self,
@@ -297,7 +301,7 @@ impl Wm {
     }
 
     /// A click gives the focus, unless the screen is locked.
-    fn clicked(&mut self, at: Point<f64, Logical>) {
+    pub fn clicked(&mut self, at: Point<f64, Logical>) {
         if self.locked.state.hides() {
             return;
         }

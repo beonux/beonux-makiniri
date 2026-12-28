@@ -226,3 +226,24 @@ fn what_is_not_there_is_an_error() {
     let nowhere = Desk::new(13.0).open_from(told("child"), 1, 7);
     assert!(nowhere.is_err(), "no such screen");
 }
+
+#[test]
+fn only_a_person_accepts_work() {
+    let window = |name: &str| Action::WindowAction {
+        id: 1,
+        name: name.into(),
+    };
+    let cluster = |name: &str| Action::ClusterAction {
+        id: 1,
+        name: name.into(),
+    };
+    for (action, needs) in [
+        (window("approve"), true),
+        (window("dismiss"), false),
+        (cluster("commit"), true),
+        (cluster("park"), false),
+        (Action::Float(None), false),
+    ] {
+        assert_eq!(Desk::needs_a_person(&action), needs, "{action:?}");
+    }
+}

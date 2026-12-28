@@ -17,12 +17,16 @@ use smithay::{
     utils::{Logical, Point},
     wayland::shell::wlr_layer::ExclusiveZone,
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Super is held, and not the start of a shortcut.
 const HOLD: Duration = Duration::from_millis(233);
 /// The pointer rests at an edge, and does not only cross it.
 const REST: Duration = Duration::from_millis(144);
+/// A finger rests, which is longer than a tap.
+const PRESS: Duration = Duration::from_millis(377);
+/// How long a click on the pill counts: the shell answers it at once.
+const CLICK: Duration = Duration::from_secs(1);
 /// The shell's own name for the surface that it draws the pill on.
 const NAME: &str = "beonux:pill";
 
@@ -65,13 +69,20 @@ impl Wm {
         }
     }
 
-    /// The pointer moved here, over this surface.
+    /// A finger left the screen: what it asked for stays, what it had only
+    /// begun does not.
+    pub fn lifted(&mut self) {
+        self.clocks.edge = None;
+        self.clocks.rest.take().into_iter().for_each(|t| self.events.remove(t));
+    }
+
+    /// The pointer, or a finger, moved here, over this surface.
     #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-    pub fn near_edge(&mut self, at: Point<f64, Logical>, over: Option<&WlSurface>) {
+    pub fn near_edge(&mut self, at: Point<f64, Logical>, over: Option<&WlSurface>, finger: bool) {
         let (x, y) = (at.x as i32, at.y as i32);
         let bar = over.and_then(|surface| self.bar_name(surface));
         let hidden = self.locked.state.hides() || bar.as_ref().is_some_and(|name| name != NAME);
-        let edge = self.desk.edge_at(x, y).filter(|_| !hidden);
+        let edge = self.desk.edge_at(x, y, finger).filter(|_| !hidden);
         let on_it = !hidden && (bar.is_some() || self.desk.on_pill(x, y));
         if edge.is_none() && !on_it {
             self.desk.near_pill(None);
@@ -82,11 +93,25 @@ impl Wm {
         self.clocks.edge = edge;
         self.clocks.rest.take().into_iter().for_each(|t| self.events.remove(t));
         if edge.is_some() {
-            self.clocks.rest = self.after(REST, |wm| {
+            self.clocks.rest = self.after(if finger { PRESS } else { REST }, |wm| {
                 wm.clocks.rest = None;
                 wm.desk.near_pill(wm.clocks.edge);
             });
         }
+    }
+
+    /// A button of the mouse goes down or up over the pill.
+    pub fn note_pill(&mut self, at: Point<f64, Logical>) {
+        let under = self.under(at).map(|(surface, _)| surface);
+        if under.and_then(|s| self.bar_name(&s)).as_deref() == Some(NAME) {
+            self.pill_used = Some(Instant::now());
+        }
+    }
+
+    /// Whether a person just clicked the pill. One click is good for one
+    /// choice.
+    pub fn pill_clicked(&mut self) -> bool {
+        self.pill_used.take().is_some_and(|t| t.elapsed() < CLICK)
     }
 
     /// The name that the shell gave this surface; a window has none, and

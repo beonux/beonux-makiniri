@@ -31,6 +31,7 @@ mod scale;
 mod screens;
 mod session;
 mod shell;
+mod touch;
 mod watch;
 mod windows;
 mod wm;

@@ -24,6 +24,8 @@ pub(crate) struct Asked {
 const ABOVE: i32 = 8;
 /// How far that edge reaches into the window.
 const EDGE: i32 = 3;
+/// And for a finger, which needs 44 in all.
+const FINGER: i32 = 36;
 /// The height of a target, and the space around it.
 const TARGET: i32 = 34;
 const SPACE: i32 = 5;
@@ -47,16 +49,17 @@ impl Desk {
         self.asked.near = window;
     }
 
-    /// The window at whose edge this point is.
+    /// The window at whose edge this point, or this finger, is.
     #[must_use]
-    pub fn edge_at(&self, x: i32, y: i32) -> Option<u32> {
+    pub fn edge_at(&self, x: i32, y: i32, finger: bool) -> Option<u32> {
+        let into = if finger { FINGER } else { EDGE };
         if self.overview {
             return None;
         }
         let near = |[left, top, wide, _]: [i32; 4]| {
             // A third of the window, or what the pill needs if that is less.
             let half = (wide / 3).min(REACH) / 2;
-            (top - ABOVE..top + EDGE).contains(&y) && (x - left - wide / 2).abs() <= half
+            (top - ABOVE..top + into).contains(&y) && (x - left - wide / 2).abs() <= half
         };
         let drawn = self.drawn_on(self.screen_at(x, y));
         drawn.into_iter().rfind(|(_, area)| near(*area)).map(|(id, _)| id)
@@ -151,12 +154,15 @@ mod tests {
             (400, 0, false),
             (-400, 0, false),
         ] {
-            assert_eq!(desk.edge_at(x + dx, y + dy), found.then_some(id), "{dx} {dy}");
+            assert_eq!(desk.edge_at(x + dx, y + dy, false), found.then_some(id), "{dx} {dy}");
+        }
+        for (dy, found) in [(-9, false), (-8, true), (35, true), (36, false)] {
+            assert_eq!(desk.edge_at(x, y + dy, true), found.then_some(id), "a finger at {dy}");
         }
         desk.near_pill(Some(id));
         assert_eq!(desk.pill().unwrap().window, u64::from(id));
         desk.set_overview(true);
-        assert_eq!(desk.edge_at(x, y), None);
+        assert_eq!(desk.edge_at(x, y, false), None);
         desk.set_overview(false);
         desk.near_pill(None);
         assert_eq!(desk.pill(), None);

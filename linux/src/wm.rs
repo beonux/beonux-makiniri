@@ -153,6 +153,10 @@ pub struct Wm {
     pub sizeless: Vec<u32>,
     /// When a person last clicked or typed in the shell.
     pub shell_used: Option<Instant>,
+    /// When a person last clicked the pill of a window.
+    pub pill_used: Option<Instant>,
+    /// Where a finger last was on the screen.
+    pub finger: (f64, f64),
 }
 
 /// What we know of a program.
@@ -231,6 +235,8 @@ impl Wm {
             docks: Docks::default(),
             sizeless: Vec::new(),
             shell_used: None,
+            pill_used: None,
+            finger: (0.0, 0.0),
         };
         wm.set_layout();
         wm.open_card()?;

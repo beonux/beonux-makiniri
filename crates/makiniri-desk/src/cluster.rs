@@ -11,7 +11,7 @@ use crate::{
     status::{By, Offer, PIN, POP_OUT, PUT_BACK, Role, SPAWN, Signal, Status, UNPIN, offers},
     step_ms,
 };
-use makiniri_ipc::Mark;
+use makiniri_ipc::{Action, Mark};
 
 /// What the desk knows of a window beside its place.
 #[derive(Clone, Copy, Debug)]
@@ -166,6 +166,17 @@ impl Desk {
             out.for_each(|o| *o = &PUT_BACK);
         }
         offers
+    }
+
+    /// Whether only a person may choose this: it accepts the work of a
+    /// program, so that program must not be able to say it for them.
+    #[must_use]
+    pub fn needs_a_person(action: &Action) -> bool {
+        match action {
+            Action::WindowAction { name, .. } => name == "approve",
+            Action::ClusterAction { name, .. } => name == "commit",
+            _ => false,
+        }
     }
 
     /// Do what the pill of a window offers.

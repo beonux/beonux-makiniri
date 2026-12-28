@@ -28,6 +28,11 @@ impl Wm {
             }
             InputEvent::GestureSwipeUpdate { event } => self.swiped(event.delta().into()),
             InputEvent::GestureSwipeEnd { .. } => self.swipe = None,
+            other @ (InputEvent::TouchDown { .. }
+            | InputEvent::TouchMotion { .. }
+            | InputEvent::TouchUp { .. }
+            | InputEvent::TouchFrame { .. }
+            | InputEvent::TouchCancel { .. }) => self.on_glass(other),
             other => self.pinched(other),
         }
     }

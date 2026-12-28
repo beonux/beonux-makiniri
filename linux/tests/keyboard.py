@@ -30,7 +30,7 @@ CODES = {
 
 
 @contextlib.contextmanager
-def plugged(name, keys, axes=(), places=()):
+def plugged(name, keys, axes=(), places=(), direct=False):
     """Plug a device in, and give the function that sends its events."""
     with open("/dev/uinput", "wb", buffering=0) as device:
         for kind in (EV_KEY, EV_REL)[: 1 + bool(axes)]:
@@ -39,11 +39,13 @@ def plugged(name, keys, axes=(), places=()):
             fcntl.ioctl(device, UI_SET_KEYBIT, code)
         for axis in axes:
             fcntl.ioctl(device, UI_SET_RELBIT, axis)
+        if direct:
+            fcntl.ioctl(device, UI_SET_PROPBIT, 1)  # the fingers are on the picture
         if places:
             fcntl.ioctl(device, UI_SET_EVBIT, EV_ABS)
         for axis in places:
             fcntl.ioctl(device, UI_SET_ABSBIT, axis)
-            fcntl.ioctl(device, UI_ABS_SETUP, struct.pack("=HH6i", axis, 0, 0, 0, FAR, 0, 0, 0))
+            fcntl.ioctl(device, UI_ABS_SETUP, struct.pack("=HH6i", axis, 0, 0, 0, 4 if axis == SLOT else FAR, 0, 0, 0))
         fcntl.ioctl(device, UI_DEV_SETUP, struct.pack("=4H80sI", 3, 1, 1, 1, name, 0))
         fcntl.ioctl(device, UI_DEV_CREATE)
         time.sleep(1)  # udev names it, then the window manager opens it
@@ -115,6 +117,26 @@ def pointer():
 # How a touchpad tells of its fingers: which one, its number, and where it is.
 SLOT, FINGER, ACROSS, DOWN = 47, 57, 53, 54
 TOUCH, TOOLS = 0x14A, {1: 0x145, 2: 0x14D, 3: 0x14E, 4: 0x14F}
+
+
+@contextlib.contextmanager
+def glass():
+    """Give the function that puts a finger on the screen, as shares of it."""
+    with plugged(b"Beonux test glass", (TOUCH,), (), (0, 1, SLOT, FINGER, ACROSS, DOWN), direct=True) as send:
+
+        def tap(right, down, seconds=0.05, to=None):
+            """Down, perhaps along to another place, and up."""
+            for step, (x, y) in enumerate([(right, down), to or (right, down)]):
+                number = ((EV_ABS, SLOT, 0), (EV_ABS, FINGER, 7), (EV_KEY, TOUCH, 1)) if not step else ()
+                where = [(kind, axis, round(share * FAR)) for share, axes in ((x, (ACROSS, 0)), (y, (DOWN, 1)))
+                         for kind, axis in ((EV_ABS, a) for a in axes)]  # fmt: skip
+                for event in (*number, *where, (EV_SYN, 0, 0)):
+                    send(*event)
+                time.sleep(seconds)
+            for event in ((EV_ABS, FINGER, -1), (EV_KEY, TOUCH, 0), (EV_SYN, 0, 0)):
+                send(*event)
+
+        yield tap
 
 
 @contextlib.contextmanager

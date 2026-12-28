@@ -97,6 +97,41 @@ class PillTests(Trial):
         self.assertIsNone(self.pill())
 
 
+class ApprovalTests(Trial):
+    """An agent that waits, and programs that would like to answer for the person."""
+
+    def setUp(self):
+        """The window waits."""
+        super().setUp()
+        self.act("SetStatus", id=1, status="awaiting_approval", role="agent")
+
+    def approve(self):
+        """What the window manager answers to any program."""
+        return "Ok" in self.act("WindowAction", id=1, action="approve")
+
+    def test_no_program_approves(self):
+        """Neither one window nor a whole group; other actions still work."""
+        self.assertFalse(self.approve())
+        self.assertNotIn("Ok", self.act("ClusterAction", id=1, action="commit"))
+        self.assertIn("Ok", self.act("WindowAction", id=1, action="yield"))
+
+    def test_a_click_on_the_pill_approves_once(self):
+        """A click elsewhere is none, and an old one is worth nothing."""
+        shown = self.start([sys.executable, str(HERE / "guest.py"), "pill"])
+        self.assertEqual(shown.stdout.readline(), "ready\n")
+        with pointer() as go:
+            go(0.25, 0.5)
+            time.sleep(0.2)
+            self.assertFalse(self.approve(), "a click on the window")
+            go(0.25, 0.03)
+            time.sleep(0.2)
+            self.assertTrue(self.approve())
+            self.assertFalse(self.approve(), "a second time")
+            go(0.25, 0.03)
+            time.sleep(1.2)
+            self.assertFalse(self.approve(), "too late")
+
+
 class AgentTests(Trial):
     """A setup that names a program for an agent."""
 

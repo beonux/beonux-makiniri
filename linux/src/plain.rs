@@ -107,6 +107,12 @@ pub fn on_screen(screens: &[[i32; 4]], x: f64, y: f64) -> (f64, f64) {
     near.min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or((x, y))
 }
 
+/// Which of the screens fingers touch: the built-in one, or the first.
+pub fn with_glass(names: &[&str]) -> Option<usize> {
+    let built_in = |name: &&str| ["eDP", "LVDS", "DSI"].iter().any(|kind| name.starts_with(kind));
+    names.iter().position(built_in).or((!names.is_empty()).then_some(0))
+}
+
 /// How much of red, green and blue a screen shows, from dark to bright.
 pub type Ramps = [Vec<u16>; 3];
 
@@ -258,6 +264,13 @@ mod tests {
         assert_eq!(on_screen(&two, -5.0, 200.0), (0.0, 99.0));
         assert_eq!(on_screen(&two, 140.0, 60.0), (140.0, 49.0));
         assert_eq!(on_screen(&[], 7.0, 8.0), (7.0, 8.0));
+    }
+
+    #[test]
+    fn fingers_touch_the_built_in_screen() {
+        assert_eq!(with_glass(&["DP-1", "eDP-1"]), Some(1));
+        assert_eq!(with_glass(&["DP-1", "HDMI-A-1"]), Some(0));
+        assert_eq!(with_glass(&[]), None);
     }
 
     #[test]

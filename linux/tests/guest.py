@@ -4,7 +4,7 @@
 """A program that asks for one thing, for `guest_test.py`.
 
 Its first argument says what: "frame", "front", "scale", "idle", "film",
-"still", "inside", "pinch", "shape", "bar", "dialog" or "menu". It prints what it is told. "front" waits for a line on its input
+"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill" or "touch". It prints what it is told. "front" waits for a line on its input
 between two tries.
 """
 
@@ -192,21 +192,39 @@ def shape(way):
         way.draw(sender, code, body)
 
 
-def bar(way):
+def bar(way, name="bar", keeps=39):
     """A bar at the top that keeps 39 free and reaches 13 further down."""
     shell = way.bind("zwlr_layer_shell_v1")
     surface, layer = way.new(), way.new()
     way.send(way.compositor, 0, surface)
-    way.send(shell, 0, layer, surface, 0, 2, "bar")
+    way.send(shell, 0, layer, surface, 0, 2, name)
     way.send(layer, 0, 0, 52)
     way.send(layer, 1, 1 | 4 | 8)
-    way.send(layer, 2, 39)
+    way.send(layer, 2, keeps)
     way.send(surface, 6)
     size = struct.unpack("<III", way.until(layer, 0))
     way.send(layer, 6, size[0])
     paint(way, way.shm, surface, size[1:], COLOUR)
     print("ready", flush=True)
     way.until(0, 0)
+
+
+def pill(way):
+    """A surface with the name of the pill, and as high as the bar."""
+    bar(way, "beonux:pill", -1)
+
+
+def touch(way):
+    """A window that says what each finger does on it."""
+    fingers = way.new()
+    way.send(way.seat, 2, fingers)
+    way.open()
+    while True:
+        sender, code, body = way.next()
+        way.draw(sender, code, body)
+        if sender == fingers and code in (0, 1, 2):
+            at = [n // 256 for n in struct.unpack("<2i", body[-8:])] if code != 1 else []
+            print(("down", "up", "move")[code], *at, flush=True)
 
 
 def dialog(way):
@@ -261,7 +279,7 @@ def main():
     elif what in ("idle", "film"):
         idle(way, what == "film")
     elif what not in ("still", "inside"):
-        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu}
+        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "touch": touch}
         others[what](way)
     else:
         hold(way, what)
