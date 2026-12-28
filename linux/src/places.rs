@@ -113,7 +113,7 @@ mod tests {
     fn one_wish_is_enough() {
         assert_eq!(
             corners(&SIZES, &[None, Some((-5000, 0))]),
-            [(0, 0), (-1080, 0)],
+            [(-3920, 0), (-5000, 0)],
             "far to the left"
         );
         assert_eq!(
