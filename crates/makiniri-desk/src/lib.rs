@@ -19,6 +19,7 @@
 mod cluster;
 pub mod cursor;
 mod desk;
+mod dock;
 pub mod edid;
 mod float;
 mod full;
@@ -32,6 +33,7 @@ mod status;
 mod swipe;
 
 pub use desk::{Desk, Screen, Told};
+pub use dock::Listed;
 pub use float::Drag;
 pub use ring::{Form, Line, Look, ring, shadow, step_ms};
 pub use shell::Effect;

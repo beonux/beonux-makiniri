@@ -23,6 +23,11 @@ impl Desk {
         }
     }
 
+    /// Whether this window fills its screen whenever it is used.
+    pub(crate) fn is_full(&self, id: u32) -> bool {
+        self.kept.get(&id).is_some_and(|k| k.full)
+    }
+
     /// The window that fills screen `at` now.
     #[must_use]
     pub fn full_on(&self, at: usize) -> Option<u32> {

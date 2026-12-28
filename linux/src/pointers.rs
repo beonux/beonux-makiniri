@@ -6,8 +6,8 @@
 //! the size that the screen's scale asks for. Without a theme there is an
 //! arrow that we draw.
 
-use crate::{plain, wm::Wm};
-use makiniri_desk::cursor;
+use crate::{plain, session::Programs, wm::Wm};
+use makiniri_desk::{cursor, setup::Setup};
 use smithay::{
     backend::{
         allocator::Fourcc,
@@ -128,6 +128,16 @@ impl Shape {
 }
 
 impl Pointers {
+    /// The pointer that the config file asks for, and programs draw too.
+    pub fn start(setup: &Setup, programs: &mut Programs) -> Self {
+        let mut pointers = Self::default();
+        pointers.choose(setup.pointer.0.clone(), setup.pointer.1);
+        let (theme, size) = pointers.told();
+        programs.tell("XCURSOR_THEME", Some(theme));
+        programs.tell("XCURSOR_SIZE", Some(&size.to_string()));
+        pointers
+    }
+
     /// The theme and the size from now on.
     pub fn choose(&mut self, theme: Option<String>, size: Option<u32>) {
         let theme = theme.or_else(|| std::env::var("XCURSOR_THEME").ok().filter(|t| cursor::is_name(t)));

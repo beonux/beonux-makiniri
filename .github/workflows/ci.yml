@@ -120,6 +120,7 @@ jobs:
           sudo python3 tests/fingers_test.py target/debug/makiniri
           sudo python3 tests/glide_test.py target/debug/makiniri
           sudo python3 tests/pointer_test.py target/debug/makiniri
+          sudo python3 tests/dock_test.py target/debug/makiniri
           sudo python3 tests/guest_test.py target/debug/makiniri
 
   standards:

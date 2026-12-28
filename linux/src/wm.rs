@@ -6,6 +6,7 @@
 use crate::{
     card::Card,
     copy::Shot,
+    dock::Docks,
     idle::Idle,
     lock::Locked,
     pill::Clocks,
@@ -146,6 +147,12 @@ pub struct Wm {
     pub dirty: bool,
     /// Windows are on their way to a new place.
     pub gliding: bool,
+    /// Those that show the open windows.
+    pub docks: Docks,
+    /// Floating windows that have not shown their size yet.
+    pub sizeless: Vec<u32>,
+    /// When a person last clicked or typed in the shell.
+    pub shell_used: Option<Instant>,
 }
 
 /// What we know of a program.
@@ -187,11 +194,7 @@ impl Wm {
         let shell = Shell::listen(events)?;
         programs.tell("NIRI_SOCKET", Some(&shell.path.display().to_string()));
         programs.tell("XDG_SESSION_TYPE", Some("wayland"));
-        let mut pointers = Pointers::default();
-        pointers.choose(setup.pointer.0.clone(), setup.pointer.1);
-        let (theme, size) = pointers.told();
-        programs.tell("XCURSOR_THEME", Some(theme));
-        programs.tell("XCURSOR_SIZE", Some(&size.to_string()));
+        let pointers = Pointers::start(&setup, &mut programs);
         let mut wm = Self {
             idle: Idle::new(&handle, events),
             display: handle,
@@ -225,6 +228,9 @@ impl Wm {
             held: None,
             dirty: true,
             gliding: false,
+            docks: Docks::default(),
+            sizeless: Vec::new(),
+            shell_used: None,
         };
         wm.set_layout();
         wm.open_card()?;
@@ -313,6 +319,7 @@ impl Wm {
         PointerConstraintsState::new::<Self>(d);
         RelativePointerManagerState::new::<Self>(d);
         PointerGesturesState::new::<Self>(d);
+        crate::dock::offer(d);
         crate::night::offer(d);
         crate::copy::offer(d);
         SecurityContextState::new::<Self, _>(d, trusted);
@@ -350,6 +357,7 @@ impl Wm {
             self.place_windows();
             self.give_focus();
             self.tell_shell();
+            self.tell_docks();
         }
         self.draw();
         if let Err(why) = self.display.flush_clients() {

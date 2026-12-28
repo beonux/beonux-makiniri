@@ -110,6 +110,7 @@ impl Wm {
         let (x, y) = self.pointer();
         #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
         let screen = self.desk.screen_at(x as i32, y as i32);
+        let mut sizeless = false;
         let opened = match shape(&top) {
             (None, None) => match self.desk.window_from(told.pid, &parents(told.pid)) {
                 Some(from) => self.desk.open_from(told, from, screen),
@@ -117,6 +118,7 @@ impl Wm {
             },
             (parent, size) => {
                 let parent = parent.and_then(|p| self.window_of(&p));
+                sizeless = size.is_none();
                 self.desk
                     .open_floating(told, parent, size.unwrap_or((610, 377)), screen)
             }
@@ -124,11 +126,20 @@ impl Wm {
         match opened {
             Ok(id) => {
                 self.windows.insert(id, window);
+                self.sizeless.extend(sizeless.then_some(id));
                 self.place_windows();
             }
             Err(why) => eprintln!("makiniri: a window has no place: {why}"),
         }
         top.send_configure();
+    }
+
+    /// A window that chooses its size shows it with its first picture.
+    fn sized(&mut self, id: u32, size: (i32, i32)) {
+        if size.0 > 0 && size.1 > 0 && self.sizeless.contains(&id) {
+            self.sizeless.retain(|other| *other != id);
+            self.desk.fit(id, size);
+        }
     }
 
     /// Tell every window its size and whether it has the focus.
@@ -138,11 +149,13 @@ impl Wm {
             .filter_map(|at| self.desk.full_on(at))
             .collect();
         for (id, [_, _, w, h]) in &shown {
+            let bounds = self.desk.place_of(*id).map(|(s, _)| (s.free[2], s.free[3]).into());
             let Some(top) = self.windows.get(id).and_then(Window::toplevel) else {
                 continue;
             };
             top.with_pending_state(|state| {
-                state.size = Some((*w, *h).into());
+                state.size = (!self.sizeless.contains(id)).then_some((*w, *h).into());
+                state.bounds = bounds;
                 for tiled in [State::TiledLeft, State::TiledRight, State::TiledTop, State::TiledBottom] {
                     state.states.set(tiled);
                 }
@@ -229,8 +242,11 @@ impl CompositorHandler for Wm {
         on_commit_buffer_handler::<Self>(surface);
         if !is_sync_subsurface(surface) {
             let root = root(surface);
-            if let Some(window) = self.window_of(&root).and_then(|id| self.windows.get(&id)) {
+            if let Some(id) = self.window_of(&root)
+                && let Some(window) = self.windows.get(&id)
+            {
                 window.on_commit();
+                self.sized(id, window.geometry().size.into());
             }
         }
         self.arrive(surface);
@@ -253,6 +269,7 @@ impl XdgShellHandler for Wm {
         self.new.retain(|w| !is(w, top.wl_surface()));
         if let Some(id) = self.window_of(top.wl_surface()) {
             self.windows.remove(&id);
+            self.sizeless.retain(|other| *other != id);
             self.desk.close(id);
         }
         self.dirty = true;

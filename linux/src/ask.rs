@@ -28,6 +28,9 @@ use std::time::Duration;
 
 /// How long a program that was started has to show its window.
 const STARTS: Duration = Duration::from_secs(10);
+/// How long after a click or a key in the shell a program may come to the
+/// front.
+const FROM_SHELL: Duration = Duration::from_secs(3);
 
 /// Let programs hand over pictures that the graphics card made, without a
 /// copy. A card that cannot take them gets no offer.
@@ -101,6 +104,11 @@ impl XdgActivationHandler for Wm {
         self.protocols
             .activation
             .retain_tokens(|_, data| data.timestamp.elapsed() < STARTS);
+        // A program that a person just started from the launcher or the dock
+        // was given no key and no click of its own.
+        if self.shell_used.is_some_and(|t| t.elapsed() < FROM_SHELL) {
+            return true;
+        }
         let Some((serial, _)) = data.serial else { return false };
         let keys = self.seat.get_keyboard().and_then(|k| k.last_enter());
         let mouse = self.seat.get_pointer().and_then(|p| p.last_enter());

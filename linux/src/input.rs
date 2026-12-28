@@ -31,7 +31,10 @@ use smithay::{
     utils::{Logical, Point, SERIAL_COUNTER},
     wayland::shell::wlr_layer::Layer,
 };
-use std::{error::Error, time::Duration};
+use std::{
+    error::Error,
+    time::{Duration, Instant},
+};
 
 /// Keys that are ours and not the program's.
 enum Pressed {
@@ -122,6 +125,9 @@ impl Wm {
             |wm, held, key| wm.meant(*held, &key, down),
         );
         self.super_key(keyboard.modifier_state().logo);
+        if self.bar_with_keys().is_some() {
+            self.shell_used = Some(Instant::now());
+        }
         if down && pressed.is_some() {
             self.ours.push(event.key_code());
         }
@@ -230,6 +236,7 @@ impl Wm {
         }
         let under = self.under(location);
         self.near_edge(location, under.as_ref().map(|(surface, _)| surface));
+        let held = pointer.is_grabbed();
         pointer.motion(
             self,
             under,
@@ -240,6 +247,10 @@ impl Wm {
             },
         );
         pointer.frame(self);
+        if held && !pointer.is_grabbed() {
+            // The move only ended a menu; what is below hears of it now.
+            return self.moved(at, time);
+        }
         self.start_hold();
         self.dirty = true;
     }
@@ -302,12 +313,12 @@ impl Wm {
         while let Some(parent) = smithay::wayland::compositor::get_parent(&root) {
             root = parent;
         }
-        match self.window_of(&root) {
-            Some(id) => {
-                self.bar = None;
-                self.desk.focus(id);
-            }
-            None => self.bar = Some(root),
+        if let Some(id) = self.window_of(&root) {
+            self.bar = None;
+            self.desk.focus(id);
+        } else {
+            self.shell_used = Some(Instant::now());
+            self.bar = Some(root);
         }
         self.dirty = true;
         self.give_focus();

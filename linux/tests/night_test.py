@@ -15,7 +15,6 @@ import screen
 from night import table
 from trial import ACCENT, BLACK, HERE, WINDOW, Trial
 
-POINTER = (0xFF, 0xFF, 0xFF)
 OWN, WARM = (100, 100, 100), (100, 80, 60)
 
 
@@ -61,15 +60,22 @@ class NightTests(Trial):
         self.shows(WARM)
         self.assertTrue(before.isdisjoint(sums()), "the light is the same")
         self.sees(BLACK, WINDOW, ACCENT)
-        self.act("PowerOffMonitors")
-        self.sees()
-        self.act("PowerOnMonitors")
-        # The first picture after dark has the pointer in it, white and black.
-        self.sees(BLACK, WINDOW, ACCENT, POINTER)
-        self.shows(WARM)
         light.kill()
         self.shows(OWN)
         self.assertEqual(before, sums())
+
+    def test_the_light_stays_through_the_dark(self):
+        """A screen that was off has the same light when it is on again."""
+        light, _ = self.night()
+        self.assertEqual(self.set(light, "100 80 60"), "set")
+        self.act("PowerOffMonitors")
+        self.sees()
+        self.act("PowerOnMonitors")
+        # The first picture after dark has the pointer in it, at the corner.
+        self.sees(BLACK, WINDOW, ACCENT, corner=48)
+        self.shows(WARM)
+        light.kill()
+        self.shows(OWN)
 
     def test_one_program_has_the_light(self):
         """A second one is refused until the first lets go."""

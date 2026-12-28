@@ -12,6 +12,7 @@ mod ask;
 mod bars;
 mod card;
 mod copy;
+mod dock;
 mod drag;
 mod draw;
 mod gestures;

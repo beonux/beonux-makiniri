@@ -63,6 +63,14 @@ impl Desk {
         }
     }
 
+    /// Put a floating window here.
+    pub(crate) fn put(&mut self, id: u32, [x, y, w, h]: [i32; 4]) {
+        self.layout.strip_of(WindowId(id)).into_iter().for_each(|strip| {
+            strip.resize_to(WindowId(id), w.into(), h.into());
+            strip.move_to(WindowId(id), x.into(), y.into());
+        });
+    }
+
     pub(crate) fn is_pinned(&self, id: u32) -> bool {
         self.layout.is_pinned(WindowId(id))
     }

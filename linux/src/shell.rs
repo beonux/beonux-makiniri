@@ -180,7 +180,7 @@ impl Wm {
         }]
     }
 
-    fn ask_to_close(&self, ids: &[u32]) {
+    pub fn ask_to_close(&self, ids: &[u32]) {
         let windows = ids.iter().filter_map(|id| self.windows.get(id));
         for top in windows.filter_map(|w| w.toplevel()) {
             top.send_close();

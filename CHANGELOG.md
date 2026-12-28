@@ -28,6 +28,9 @@ All notable changes are recorded here, in the form of
   the program that locked it stops, and a test on a virtual screen shows
   it. Missing: blur, animations, touch and gestures, input methods, X11
   programs, screen sharing, and more than one graphics card.
+- The Linux window manager tells a dock which windows are open, also those
+  that were put away, and brings one back when the dock asks. A dialog has
+  the size it chose, and the first move after a menu closes counts.
 - Keys on Linux come from a config file in niri's format, the one Beonux
   has already: they start programs, move the focus, close a window and end
   the session. A locked screen takes only the keys that the file allows

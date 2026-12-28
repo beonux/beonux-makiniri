@@ -4,7 +4,7 @@
 """A program that asks for one thing, for `guest_test.py`.
 
 Its first argument says what: "frame", "front", "scale", "idle", "film",
-"still", "inside", "pinch", "shape" or "bar". It prints what it is told. "front" waits for a line on its input
+"still", "inside", "pinch", "shape", "bar", "dialog" or "menu". It prints what it is told. "front" waits for a line on its input
 between two tries.
 """
 
@@ -32,7 +32,7 @@ class Guest(Wayland):
         self.seat = self.bind("wl_seat")
         self.windows, self.sizes = {}, {}
 
-    def open(self, frame=False, scales=None):
+    def open(self, frame=False, scales=None, parent=None):
         """A window; it is drawn when its size comes. Its surface.
 
         With the manager of `scales`, the next object tells its scale.
@@ -43,6 +43,9 @@ class Guest(Wayland):
         self.send(self.shell, 2, window, surface)
         self.send(window, 1, top)
         self.windows[window], self.sizes[top] = (surface, top), (0, 0)
+        if parent:
+            self.send(top, 1, parent)
+            self.sizes[top] = (300, 200)
         if scales:
             self.send(scales, 1, self.new(), surface)
         if frame:
@@ -67,7 +70,8 @@ class Guest(Wayland):
         if (sender, code) == (self.shell, 0):
             self.send(self.shell, 3, *struct.unpack("<I", body))
         if sender in self.sizes and code == 0:
-            self.sizes[sender] = struct.unpack_from("<ii", body)
+            told = struct.unpack_from("<ii", body)
+            self.sizes[sender] = told if told[0] else self.sizes[sender]
         if sender in self.windows and code == 0:
             surface, top = self.windows[sender]
             self.send(sender, 4, *struct.unpack("<I", body))
@@ -205,6 +209,47 @@ def bar(way):
     way.until(0, 0)
 
 
+def dialog(way):
+    """A window, and one that belongs to it and chooses its own size."""
+    way.open()
+    way.open(parent=next(iter(way.sizes)))
+    way.until(0, 0)
+
+
+def menu(way):
+    """A click opens a menu, the next one closes it. Say each move."""
+    pointer = way.new()
+    way.send(way.seat, 0, pointer)
+    way.open()
+    (window,) = way.windows
+    menus = []
+    while True:
+        sender, code, body = way.next()
+        way.draw(sender, code, body)
+        if (sender, code) in ((pointer, 0), (pointer, 2)):
+            x, y = struct.unpack("<2i", body[-8:])
+            print("move", x // 256, y // 256, flush=True)
+        if (sender, code) != (pointer, 3) or struct.unpack("<4I", body)[3] != 1:
+            continue
+        if menus:
+            for thing in menus:
+                way.send(thing, 0)
+            print("closed", flush=True)
+            continue
+        place, surface, frame, popup = way.new(), way.new(), way.new(), way.new()
+        way.send(way.shell, 1, place)
+        way.send(place, 1, 90, 90)
+        way.send(place, 2, 100, 100, 1, 1)
+        way.send(way.compositor, 0, surface)
+        way.send(way.shell, 2, frame, surface)
+        way.send(frame, 2, popup, window, place)
+        way.send(popup, 1, way.seat, struct.unpack_from("<I", body)[0])
+        way.send(surface, 6)
+        way.windows[frame], way.sizes[popup] = (surface, popup), (90, 90)
+        menus = [popup, frame, surface]
+        print("open", flush=True)
+
+
 def main():
     """Do what the first argument says."""
     way, what = Guest(), sys.argv[1]
@@ -215,8 +260,9 @@ def main():
         front(way)
     elif what in ("idle", "film"):
         idle(way, what == "film")
-    elif what in ("scale", "pinch", "shape", "bar"):
-        {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar}[what](way)
+    elif what not in ("still", "inside"):
+        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu}
+        others[what](way)
     else:
         hold(way, what)
 
