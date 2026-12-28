@@ -8,6 +8,7 @@
 //! left. A click on it brings it back, as a click in the dock does.
 
 use crate::{Desk, desk::whole, overview::SIZE};
+use makiniri_ipc::Action;
 use makiniri_layout::{Rect, WindowId};
 
 /// How large they are: the golden ratio once smaller than the workspaces.
@@ -31,7 +32,59 @@ fn used_height(count: usize, sum: f64, space: f64) -> f64 {
     sum + space * (count as f64 - 1.0)
 }
 
+/// What a key does in the overview.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    /// To the window, or to what is beside it, on the left.
+    Left,
+    /// And on the right.
+    Right,
+    /// To the workspace above, or the window put away above.
+    Up,
+    /// And below.
+    Down,
+    /// To the desk, with the window the keys are on.
+    Go,
+    /// To the desk, and nothing else.
+    Leave,
+}
+
 impl Desk {
+    /// A key in the overview. Right of the last window are those that were
+    /// put away; the keys go through them, and Go brings one back.
+    pub fn steer(&mut self, way: Way) {
+        let waiting: Vec<u32> = self.away().into_iter().filter(|id| self.last_size(*id).1 > 0).collect();
+        let marked = self.marked.take();
+        let at = marked.and_then(|id| waiting.iter().position(|each| *each == id));
+        match (at, way) {
+            (_, Way::Leave) | (None, Way::Go) => self.set_overview(false),
+            (Some(at), way) => self.steer_shelf(&waiting, at, way),
+            (None, Way::Left) => self.layout.focus_column(true),
+            (None, Way::Right) => {
+                let before = self.layout.focused();
+                self.layout.focus_column(false);
+                self.marked = waiting.first().copied().filter(|_| self.layout.focused() == before);
+            }
+            // There may be no workspace on that side.
+            (None, way) => drop(self.act(&Action::StepWorkspace { up: way == Way::Up })),
+        }
+    }
+
+    /// The same, when the keys are on a window put away.
+    fn steer_shelf(&mut self, waiting: &[u32], at: usize, way: Way) {
+        let next = match way {
+            Way::Up => at.saturating_sub(1),
+            Way::Down => (at + 1).min(waiting.len() - 1),
+            _ => at,
+        };
+        if way == Way::Go {
+            self.focus(waiting[at]);
+            self.set_overview(false);
+        } else if way != Way::Left {
+            self.marked = Some(waiting[next]);
+        }
+    }
+
     /// Note how large every window is, before one of them leaves.
     pub(crate) fn note_sizes(&mut self) {
         let kept = &mut self.kept;
@@ -105,6 +158,47 @@ mod tests {
         assert_eq!((desk.focused(), desk.in_overview()), (Some(1), false));
         assert_eq!(desk.away(), []);
         assert!(!desk.state().windows[0].mark.away);
+    }
+
+    #[test]
+    fn the_keys_reach_a_window_put_away_and_bring_it_back() {
+        use super::Way::{Down, Go, Leave, Left, Right, Up};
+        let mut desk = desk(1);
+        for name in ["b", "c", "d"] {
+            desk.open(told(name), 0).unwrap();
+        }
+        desk.put_away(1);
+        desk.put_away(3);
+        desk.focus(2);
+        for (ways, focus, open) in [
+            (&[Right, Right][..], 4, true),
+            (&[Right, Right, Leave], 4, false),
+            (&[Right, Right, Left, Go], 4, false),
+            (&[Left, Go], 2, false),
+            (&[Down, Up, Right, Go], 4, false),
+        ] {
+            desk.focus(2);
+            desk.set_overview(true);
+            for way in ways {
+                desk.steer(*way);
+            }
+            assert_eq!((desk.focused(), desk.in_overview()), (Some(focus), open), "{ways:?}");
+            assert_eq!(desk.away(), [1, 3], "{ways:?}");
+        }
+        // The ring says where the keys are, and only there.
+        desk.focus(4);
+        desk.set_overview(true);
+        for (way, on) in [(Right, 1), (Down, 3), (Down, 3), (Right, 3), (Up, 1), (Up, 1)] {
+            desk.steer(way);
+            let ringed = |id| desk.rings(0).0.into_iter().find(|(each, _)| *each == id).unwrap().1;
+            let place = |id| desk.drawn_on(0).into_iter().find(|(each, _)| *each == id).unwrap().1;
+            let used = |id| ringed(id) == crate::ring(place(id), 0, crate::Status::Idle, true, None);
+            assert_eq!([1, 3, 4].map(used), [1, 3, 4].map(|id| id == on), "{way:?}");
+        }
+        desk.steer(Down);
+        desk.steer(Go);
+        assert_eq!((desk.focused(), desk.in_overview()), (Some(3), false));
+        assert_eq!(desk.away(), [1]);
     }
 
     #[test]

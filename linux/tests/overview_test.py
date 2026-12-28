@@ -120,6 +120,20 @@ class OverviewTests(Trial):
         self.assertIsNotNone(self.place(OTHER))
         self.assertIsNotNone(first)
 
+    def test_the_keys_bring_a_window_back_that_was_put_away(self):
+        """Right of the last window, and Return."""
+        window = self.start([sys.executable, str(HERE / "window.py"), bytes(OTHER).hex()])
+        window.stdout.readline()
+        for keys, back in ((("right", "esc"), False), (("right", "right", "return"), True)):
+            if self.place(OTHER):
+                self.press("super+alt+y")
+            self.press("super+tab")
+            for key in keys:
+                self.press(key)
+            self.assertFalse(self.is_open())
+            self.assertEqual(self.place(OTHER) is not None, back, keys)
+        self.assertEqual([w["is_focused"] for w in self.ask("Windows")["Ok"]["Windows"]], [False, True])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -65,6 +65,8 @@ pub struct Desk {
     pub(crate) dark: Vec<Screen>,
     /// All windows are shown, small.
     pub(crate) overview: bool,
+    /// The window put away that the keys are on, in the overview.
+    pub(crate) marked: Option<u32>,
     /// What a person does that shows a pill.
     pub(crate) asked: Asked,
     share: Option<f64>,
@@ -115,6 +117,7 @@ impl Desk {
             look: Look::default(),
             dark: Vec::new(),
             overview: false,
+            marked: None,
             asked: Asked::default(),
             share: None,
             lifted: None,

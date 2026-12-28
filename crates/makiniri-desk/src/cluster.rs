@@ -262,7 +262,8 @@ impl Desk {
     /// the number 0: the shadows, or the cards of the overview.
     #[must_use]
     pub fn rings(&self, ms: u64) -> (Vec<(u32, Vec<Line>)>, Option<u64>) {
-        let (focused, mut next) = (self.focused(), None);
+        // In the overview the keys can be on a window that was put away.
+        let (focused, mut next) = (self.marked.or(self.focused()), None);
         let full: Vec<u32> = (0..self.screens.len())
             .filter(|_| !self.overview)
             .filter_map(|at| self.full_on(at))

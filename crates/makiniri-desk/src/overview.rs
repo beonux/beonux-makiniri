@@ -48,6 +48,7 @@ impl Desk {
     /// Show all windows, or the desk again.
     pub fn set_overview(&mut self, open: bool) {
         self.overview = open;
+        self.marked = None;
     }
 
     /// Whether all windows are shown.
@@ -106,12 +107,12 @@ impl Desk {
         }
     }
 
-    /// What lies behind the windows of the overview: a dark card for each
+    /// What lies behind the windows of the overview: a card for each
     /// workspace, with a line around the one in use.
     pub(crate) fn cards(&self) -> Vec<Line> {
         let used = self.layout.spaces().find(|s| s.focused).map(|s| s.number);
         let all = (0..self.screens.len()).flat_map(|at| self.cards_on(at));
-        all.flat_map(|(number, area)| ring::card(area, self.small_radius(), used == Some(number)))
+        all.flat_map(|(number, area)| ring::card(area, self.small_radius(), used == Some(number), self.look.card))
             .collect()
     }
 
@@ -185,6 +186,7 @@ mod tests {
         desk.set_look(Look {
             radius: 13,
             shadow: true,
+            card: None,
         });
         desk.set_overview(true);
         let (rings, _) = desk.rings(0);

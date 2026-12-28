@@ -17,6 +17,9 @@ pub struct Look {
     pub radius: i32,
     /// Windows cast a shadow.
     pub shadow: bool,
+    /// The colour behind the windows of a workspace in the overview: red,
+    /// green and blue. None is the dark one of Beonux.
+    pub card: Option<[u8; 3]>,
 }
 
 /// A part of a ring, or a shadow.
@@ -64,11 +67,13 @@ pub fn shadow([x, y, w, h]: [i32; 4], radius: i32) -> Line {
     }
 }
 
-/// The colour behind the windows of a workspace in the overview.
-const CARD: [u8; 4] = [0x0D, 0x0D, 0x18, 0xB3];
+/// The colour behind the windows of a workspace in the overview, when none
+/// is chosen, and how much it covers the picture behind it.
+const CARD: ([u8; 3], u8) = ([0x0D, 0x0D, 0x18], 0xB3);
 
 /// A workspace in the overview, the front first.
-pub(crate) fn card(area: [i32; 4], radius: i32, used: bool) -> Vec<Line> {
+pub(crate) fn card(area: [i32; 4], radius: i32, used: bool, colour: Option<[u8; 3]>) -> Vec<Line> {
+    let [r, g, b] = colour.unwrap_or(CARD.0);
     let form = Form {
         frame: area,
         radius,
@@ -77,11 +82,11 @@ pub(crate) fn card(area: [i32; 4], radius: i32, used: bool) -> Vec<Line> {
     };
     let fill = Line {
         area,
-        colour: CARD,
+        colour: [r, g, b, CARD.1],
         form: Some(form),
     };
     let mut lines = if used {
-        frame(area, radius, 0, 1, ACCENT)
+        [frame(area, radius, 0, 1, ACCENT), frame(area, radius, 1, 1, EDGE)].concat()
     } else {
         Vec::new()
     };

@@ -282,3 +282,17 @@ fn the_system_names_the_keyboard_when_the_file_does_not() {
     let own = ("de".into(), String::new(), None);
     assert_eq!(keyboard("input { keyboard { xkb { layout \"de\"; }; }; }"), own);
 }
+
+#[test]
+fn the_card_of_the_overview_has_the_colour_of_the_last_file() {
+    let card = |text: &str| Setup::read(text, &|_| None).unwrap().look.card;
+    assert_eq!(card("overview {\n zoom 0.4\n}"), None);
+    let dark = "overview { backdrop-color \"#0d0d18\"; }\n";
+    assert_eq!(card(dark), Some([0x0D, 0x0D, 0x18]));
+    let light = "overview { backdrop-color \"#F2ECE3\"; }\n";
+    assert_eq!(card(&[dark, light].concat()), Some([0xF2, 0xEC, 0xE3]));
+    for odd in ["\"red\"", "\"#12345\"", "\"#12345g\"", "\"#+12345\"", "7", ""] {
+        let text = format!("{dark}overview {{ backdrop-color {odd}; }}\n");
+        assert_eq!(card(&text), Some([0x0D, 0x0D, 0x18]), "{odd}");
+    }
+}

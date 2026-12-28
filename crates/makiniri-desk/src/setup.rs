@@ -187,6 +187,7 @@ impl Setup {
             "animations" => self.calm = node.children.iter().any(|c| c.name == "off"),
             "output" => self.screen(node),
             "layout" => self.shadow(node),
+            "overview" => self.card(node),
             "window-rule" => self.corners(node),
             "input" => node.children.iter().for_each(|d| self.device(d)),
             _ => {}
@@ -249,6 +250,13 @@ impl Setup {
             ("xcursor-theme", Some(Value::Str(name))) if is_name(name) => self.pointer.0 = Some(name.clone()),
             ("xcursor-size", Some(Value::Num(n))) if (8.0..=256.0).contains(n) => self.pointer.1 = Some(*n as u32),
             _ => {}
+        }
+    }
+
+    fn card(&mut self, node: &Node) {
+        let colour = node.children.iter().find(|c| c.name == "backdrop-color");
+        if let Some(colour) = colour.and_then(|c| colour_of(&text_of(c)?)) {
+            self.look.card = Some(colour);
         }
     }
 
@@ -442,6 +450,14 @@ fn text_of(node: &Node) -> Option<String> {
         Some(Value::Str(text)) => Some(text.clone()),
         _ => None,
     }
+}
+
+/// `#0d0d18` as red, green and blue.
+fn colour_of(text: &str) -> Option<[u8; 3]> {
+    let digits = text.strip_prefix('#').filter(|d| d.len() == 6 && !d.starts_with('+'))?;
+    let all = u32::from_str_radix(digits, 16).ok()?;
+    let [_, r, g, b] = all.to_be_bytes();
+    Some([r, g, b])
 }
 
 fn words(node: &Node) -> Vec<String> {

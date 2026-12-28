@@ -37,6 +37,7 @@ pub use desk::{Desk, Screen, Told};
 pub use dock::Listed;
 pub use float::Drag;
 pub use ring::{Form, Line, Look, ring, shadow, step_ms};
+pub use shelf::Way;
 pub use shell::Effect;
 pub use status::{By, Offer, Role, Signal, Status, offers};
 pub use swipe::Swipe;

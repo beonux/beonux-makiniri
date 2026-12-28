@@ -4,7 +4,10 @@
 //! The keyboard, the pointer, and who gets them.
 
 use crate::{plain, wm::Wm};
-use makiniri_desk::setup::{Does, Held};
+use makiniri_desk::{
+    Way,
+    setup::{Does, Held},
+};
 use makiniri_ipc::Action;
 use smithay::{
     backend::{
@@ -45,7 +48,7 @@ enum Pressed {
     /// What the config file says of it, and whether it goes on.
     Does(Does, bool),
     /// A way through the overview.
-    See(Action),
+    See(Way),
     /// Nothing more: it was let go.
     LetGo,
 }
@@ -165,9 +168,9 @@ impl Wm {
                     self.hold_key(does);
                 }
             }
-            Some(Pressed::See(action)) => {
+            Some(Pressed::See(way)) => {
                 self.dirty = true;
-                let _ = self.desk.act(&action);
+                self.desk.steer(way);
             }
             Some(Pressed::LetGo) | None => {}
         }
@@ -204,8 +207,8 @@ impl Wm {
             logo: held.logo,
         };
         let name = xkb::keysym_get_name(key.raw_latin_sym_or_raw_current_sym().unwrap_or(key.modified_sym()));
-        if let Some(action) = self.in_overview(held, &name) {
-            return FilterResult::Intercept(Pressed::See(action));
+        if let Some(way) = self.in_overview(held, &name) {
+            return FilterResult::Intercept(Pressed::See(way));
         }
         match self.setup.does(held, &name, self.locked.state.hides()) {
             Some(does) => {
@@ -314,19 +317,20 @@ impl Wm {
 
     /// What a key without others does in the overview, unless a program
     /// that lies over it, such as a search, reads the keys.
-    fn in_overview(&self, held: Held, key: &str) -> Option<Action> {
+    fn in_overview(&self, held: Held, key: &str) -> Option<Way> {
         if held != Held::default() || !self.desk.in_overview() || self.locked.state.hides() {
             return None;
         }
-        let action = match key {
-            "Escape" | "Return" | "KP_Enter" => Action::Overview(Some(false)),
-            "Left" => Action::FocusColumn { left: true },
-            "Right" => Action::FocusColumn { left: false },
-            "Up" => Action::StepWorkspace { up: true },
-            "Down" => Action::StepWorkspace { up: false },
+        let way = match key {
+            "Escape" => Way::Leave,
+            "Return" | "KP_Enter" => Way::Go,
+            "Left" => Way::Left,
+            "Right" => Way::Right,
+            "Up" => Way::Up,
+            "Down" => Way::Down,
             _ => return None,
         };
-        self.bar_with_keys().is_none().then_some(action)
+        self.bar_with_keys().is_none().then_some(way)
     }
 
     /// A click gives the focus, unless the screen is locked.
