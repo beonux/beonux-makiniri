@@ -140,10 +140,10 @@ pub fn read(path: &Path) -> (Result<Setup, String>, Files) {
     let folder = path.parent().unwrap_or(Path::new("/"));
     let text = open(path.to_owned()).map_err(|e| e.to_string());
     let setup = text.and_then(|text| Setup::read(&text, &|other| open(folder.join(other)).ok()));
+    // One of the files, so that another keyboard is in use as soon as it is chosen.
+    let system = open(SYSTEM.into()).unwrap_or_default();
     let setup = setup.map(|mut setup| {
-        setup
-            .keyboard
-            .or_system(&std::fs::read_to_string(SYSTEM).unwrap_or_default());
+        setup.keyboard.or_system(&system);
         setup
     });
     (setup, files.into_inner())
@@ -238,7 +238,7 @@ impl Programs {
 
 #[cfg(test)]
 mod tests {
-    use super::{Call, Programs};
+    use super::{Call, Programs, SYSTEM, read_now};
 
     fn call(line: &str) -> Call {
         Call::read(line.split_whitespace().map(str::to_owned))
@@ -259,6 +259,20 @@ mod tests {
         for wrong in ["-c", "--fast", "-c a -c b", "--session msg x", "validate --session"] {
             assert_eq!(call(wrong), Call::Help, "{wrong}");
         }
+    }
+
+    #[test]
+    fn the_keyboard_of_the_system_is_among_the_files() {
+        let path = std::env::temp_dir().join(format!("makiniri-{}.kdl", std::process::id()));
+        std::fs::write(&path, "input { keyboard { xkb { layout \"gb\"; }; }; }").unwrap();
+        let (setup, files) = read_now(Some(&path));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(setup.unwrap().keyboard.layout, "gb");
+        assert!(
+            files
+                .iter()
+                .any(|(file, _)| file.as_path() == std::path::Path::new(SYSTEM))
+        );
     }
 
     #[test]

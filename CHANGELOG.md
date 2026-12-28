@@ -116,6 +116,8 @@ All notable changes are recorded here, in the form of
   and not without one.
 - A game can hold the mouse, or keep it inside its window. The lock and a
   change of window always free it.
+- Another keyboard layout of the system (`/etc/vconsole.conf`) is in use at
+  once, not only after the next sign-in.
 - A screen or one window can be shared in a call or recorded
   (`ext-image-copy-capture`). A picture is sent when something changed. While
   the screen is locked, a shared window stands still and a shared screen shows
