@@ -66,7 +66,7 @@ pub struct Window {
     pub focused: bool,
     /// Its column and row, from 1; none when it floats or is put away.
     pub place: Option<(u64, u64)>,
-    /// Its width and height in points.
+    /// Its width and height in points; those it had, when it is put away.
     pub size: (i32, i32),
     /// How its work stands, and what can be done with it.
     pub mark: Mark,
@@ -81,6 +81,8 @@ pub struct Mark {
     pub role: &'static str,
     /// The window that leads its cluster.
     pub cluster: u64,
+    /// It was put away: it waits in the dock and its program goes on.
+    pub away: bool,
     /// What the pill offers: name, label and keys of each.
     pub offers: Vec<[&'static str; 3]>,
 }
@@ -310,6 +312,7 @@ fn window(w: &Window) -> Value {
         ("status", w.mark.status.into()),
         ("role", w.mark.role.into()),
         ("cluster", w.mark.cluster.into()),
+        ("away", w.mark.away.into()),
         ("actions", Value::List(offers.collect())),
     ]);
     map([

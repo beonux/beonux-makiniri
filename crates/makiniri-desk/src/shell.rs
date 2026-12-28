@@ -225,7 +225,7 @@ impl Desk {
                 workspace: homes.get(id).copied(),
                 focused: Some(*id) == focused,
                 place: places.get(id).copied(),
-                size: sizes.get(id).map_or((0, 0), |r| (r[2], r[3])),
+                size: sizes.get(id).map_or_else(|| self.last_size(*id), |r| (r[2], r[3])),
                 mark: self.mark(*id),
             })
             .collect()

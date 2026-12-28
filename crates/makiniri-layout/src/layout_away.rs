@@ -95,7 +95,7 @@ impl Layout {
     }
 
     /// Every window that is away, the dialogs too.
-    pub(crate) fn away_ids(&self) -> impl Iterator<Item = WindowId> + '_ {
+    pub fn away_ids(&self) -> impl Iterator<Item = WindowId> + '_ {
         self.away.iter().flat_map(|a| a.group.ids())
     }
 

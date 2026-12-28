@@ -22,6 +22,8 @@ pub(crate) struct Kept {
     lead: u32,
     /// It takes the whole screen while it is in use.
     pub(crate) full: bool,
+    /// How large it was when a window was last put away.
+    pub(crate) size: (i32, i32),
 }
 
 impl Desk {
@@ -95,6 +97,7 @@ impl Desk {
                 role,
                 lead: id,
                 full: false,
+                size: (0, 0),
             },
         );
     }
@@ -293,6 +296,7 @@ impl Desk {
             status: self.status(id).name(),
             role: role.name(),
             cluster: u64::from(self.lead(id)),
+            away: self.is_away(id),
             offers: offers.iter().map(|o| [o.name, o.label, o.keys]).collect(),
         }
     }

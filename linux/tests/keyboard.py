@@ -10,12 +10,15 @@ while it runs.
 
 import contextlib
 import fcntl
+import os
+import pathlib
 import struct
 import time
 
 UI_SET_EVBIT, UI_SET_KEYBIT = 0x40045564, 0x40045565
 UI_DEV_CREATE, UI_DEV_DESTROY = 0x5501, 0x5502
 UI_DEV_SETUP = 0x405C5503
+UI_GET_SYSNAME = 0x8020552C  # into 32 bytes
 UI_SET_PROPBIT = 0x4004556E
 UI_SET_LEDBIT, EV_LED = 0x40045569, 0x11
 UI_SET_RELBIT, UI_SET_ABSBIT = 0x40045566, 0x40045567
@@ -28,6 +31,37 @@ CODES = {
     "h": 35, "l": 38, "q": 16, "e": 18, "t": 20, "a": 30, "mute": 113,
     "caps": 58, "num": 69, "tab": 15, "esc": 1, "up": 103, "y": 21, "left": 105, "right": 106, "down": 108, "f3": 61,
 }  # fmt: skip
+
+
+def managers():
+    """The window managers that run now."""
+    for name in pathlib.Path("/proc").glob("[0-9]*/comm"):
+        with contextlib.suppress(OSError):
+            if name.read_text().strip() == "makiniri":
+                yield name.parent
+
+
+def holds(manager, node):
+    """Whether this program has the device open."""
+    for link in (manager / "fd").glob("*"):
+        with contextlib.suppress(OSError):
+            if os.readlink(link) == node:
+                return True
+    return False
+
+
+def opened(device):
+    """Wait until the window manager has it: what is pressed before that is lost."""
+    folder = fcntl.ioctl(device, UI_GET_SYSNAME, bytes(32)).rstrip(b"\0").decode()
+    deadline = time.monotonic() + 10
+    while any(managers()):
+        (node,) = pathlib.Path("/sys/devices/virtual/input", folder).glob("event*")
+        if any(holds(manager, f"/dev/input/{node.name}") for manager in managers()):
+            break
+        if time.monotonic() > deadline:
+            raise AssertionError("the window manager does not open the device")
+        time.sleep(0.05)
+    time.sleep(0.2)  # it reads what the device can do
 
 
 @contextlib.contextmanager
@@ -53,7 +87,7 @@ def plugged(name, keys, axes=(), places=(), direct=False, lights=()):
             fcntl.ioctl(device, UI_ABS_SETUP, struct.pack("=HH6i", axis, 0, 0, 0, 4 if axis == SLOT else FAR, 0, 0, 0))
         fcntl.ioctl(device, UI_DEV_SETUP, struct.pack("=4H80sI", 3, 1, 1, 1, name, 0))
         fcntl.ioctl(device, UI_DEV_CREATE)
-        time.sleep(1)  # udev names it, then the window manager opens it
+        opened(device)
 
         def send(kind, code, value):
             device.write(struct.pack("@llHHi", 0, 0, kind, code, value))

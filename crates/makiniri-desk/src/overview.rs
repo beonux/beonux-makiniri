@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! All windows at once: every workspace of a screen, small, one below the
-//! other, with the one in use in the middle.
+//! other, with the one in use in the middle, and beside them the windows that
+//! were put away.
 //!
 //! It is one mark on the desk. Windows keep their place and their size; only
 //! where they are drawn is another, so leaving it changes nothing.
@@ -11,7 +12,7 @@ use crate::{Desk, Line, Screen, desk::whole, ring};
 use makiniri_layout::Rect;
 
 /// How large everything is: the golden ratio, twice.
-const SIZE: f64 = 0.381_966;
+pub(crate) const SIZE: f64 = 0.381_966;
 /// The space between two workspaces, as a share of the screen's height: the
 /// golden ratio, five times.
 const SPACE: f64 = 0.090_170;
@@ -69,6 +70,7 @@ impl Desk {
                 all.push((window.0, area));
             }
         });
+        all.extend(self.shelf_on(at));
         all
     }
 

@@ -63,6 +63,9 @@ All notable changes are recorded here, in the form of
   other, with the one in use in the middle. Arrow keys move, Return and
   Escape leave, and a click goes to a window or a workspace. Windows keep
   their size; only their picture is small.
+- The overview shows the windows that were put away, right of the
+  workspaces, and a click brings one back. The list of windows says
+  `away` for each, with the size it had.
 - `linux/session/` runs the window manager as a service of the person who
   signs in, and `makiniri msg` puts a request to the one that runs. No
   image has them yet, and the service itself is not tested yet.
@@ -562,6 +565,8 @@ All notable changes are recorded here, in the form of
 
 ### Fixed
 
+- The Caps Lock light of a keyboard that joins could stay dark: the kernel
+  sets the lights of a new keyboard itself, at times after us.
 - Undo no longer forgets a window that was set aside after the step it
   goes back to. The Mac app never met this, because it starts its undo
   history again when a window is set aside.

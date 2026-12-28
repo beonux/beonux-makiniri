@@ -39,6 +39,7 @@ fn state() -> State {
             status: if id == 8 { "awaiting_approval" } else { "idle" },
             role: "agent",
             cluster: 7,
+            away: id == 9,
             offers: vec![["diff", "Diff", "Super+Alt+D"]],
         },
     };
@@ -78,7 +79,7 @@ fn the_shell_hears_how_the_work_in_a_window_stands() {
     let windows = list(ask(&state(), &Request::Windows, "Windows"));
     let urgent: Vec<_> = windows.iter().map(|w| member(w, "is_urgent")).collect();
     assert_eq!(urgent, ["false", "true", "false"]);
-    let told = r#"{"status":"awaiting_approval","role":"agent","cluster":7,"actions":[{"action":"diff","label":"Diff","keys":"Super+Alt+D"}]}"#;
+    let told = r#"{"status":"awaiting_approval","role":"agent","cluster":7,"away":false,"actions":[{"action":"diff","label":"Diff","keys":"Super+Alt+D"}]}"#;
     assert_eq!(member(&windows[1], "beonux"), told);
     assert_eq!(list(Value::Null), [Value::Null]);
     let line = r#"{"WindowActionChosen":{"id":8,"action":"approve"}}"#;

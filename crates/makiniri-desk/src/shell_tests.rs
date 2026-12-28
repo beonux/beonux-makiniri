@@ -183,7 +183,7 @@ fn the_shell_is_told_everything() {
     assert_eq!((window(1).place, window(3).place), (Some((1, 1)), Some((1, 2))));
     assert_eq!((window(dialog).place, window(dialog).size), (None, (400, 300)));
     assert_eq!(window(dialog).workspace, window(1).workspace);
-    assert_eq!((window(2).workspace, window(2).size), (None, (0, 0)), "put away");
+    assert_eq!((window(2).workspace, window(2).size), (None, (941, 1015)), "put away");
     assert_eq!(state.windows.iter().filter(|w| w.focused).count(), 1);
     assert_eq!(state.workspaces.iter().filter(|w| w.focused).count(), 1);
 }

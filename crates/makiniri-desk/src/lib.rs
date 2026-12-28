@@ -28,6 +28,7 @@ mod overview;
 mod pill;
 mod ring;
 pub mod setup;
+mod shelf;
 mod shell;
 mod status;
 mod swipe;

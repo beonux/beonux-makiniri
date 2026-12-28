@@ -10,6 +10,7 @@ own: without one the kernel itself lights them, and nothing is tested.
 
 import fcntl
 import pathlib
+import struct
 import sys
 import time
 import unittest
@@ -33,6 +34,16 @@ def light(name, lock):
     return bool(lights >> LOCKS.index(lock) & 1)
 
 
+def darken(name):
+    """Switch the lights of this keyboard off, as the kernel does."""
+    (board,) = [b for b in DEVICES.glob("input*") if (b / "name").read_text().strip() == name]
+    (event,) = board.glob("event*")
+    # A time of two numbers, then the kind (lights), which one, and off.
+    with open(f"/dev/input/{event.name}", "wb", buffering=0) as device:
+        for lock in range(len(LOCKS)):
+            device.write(struct.pack("qqHHi", 0, 0, 0x11, lock, 0))
+
+
 @unittest.skipUnless(CONSOLES.exists(), "no consoles here")
 class LightTests(Trial):
     """One window manager for each test, on the console that is seen."""
@@ -40,12 +51,22 @@ class LightTests(Trial):
     console = "1"
 
     def shows(self, name, lock, on):
-        """The light is so, within a second."""
-        for _ in range(20):
+        """The light is so, within two seconds."""
+        for _ in range(40):
             if light(name, lock) == on:
                 return
             time.sleep(0.05)
         self.fail(f"{lock} of {name} is not {on}")
+
+    def test_the_kernel_cannot_darken_a_new_keyboard(self):
+        """It sets the lights of a new keyboard itself, at times after us."""
+        name = "Beonux second keyboard"
+        with keyboard() as press:
+            press("caps")
+            with keyboard(name.encode()):
+                darken(name)
+                self.shows(name, "capslock", True)
+            press("caps")
 
     def test_each_lock_has_its_light(self):
         """On with the first press, off with the second, and only its own."""

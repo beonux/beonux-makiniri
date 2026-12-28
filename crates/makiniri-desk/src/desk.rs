@@ -270,6 +270,7 @@ impl Desk {
     /// The window leaves the screen and waits in the dock; its program goes
     /// on.
     pub fn put_away(&mut self, id: u32) {
+        self.note_sizes();
         self.layout.put_away(WindowId(id));
     }
 
