@@ -161,6 +161,15 @@ class ScreensTests(Screens):
             where = self.ask("Outputs")["Ok"]["Outputs"][second]["logical"]
             self.assertEqual((where["x"], where["y"]), seen)
 
+    def test_one_wish_is_enough(self):
+        """A person moves the second screen to the left, and says nothing about the first."""
+        (_, first), (_, second) = self.places()
+        self.put(second, -5000)
+        self.assertEqual([name for _, name in self.places()], [second, first])
+        now = self.ask("Outputs")["Ok"]["Outputs"]
+        left, right = (now[name]["logical"] for name in (second, first))
+        self.assertEqual(left["x"] + left["width"], right["x"])
+
     def put(self, name, x, y=0):
         """Wish this place for a screen."""
         place = {"Position": {"position": {"Specific": {"x": x, "y": y}}}}

@@ -58,20 +58,24 @@ fn together(mut areas: Vec<Area>) -> Option<Vec<Area>> {
     (0..areas.len()).all(clear).then_some(areas)
 }
 
-/// The corner of each screen, from its size and the place wished for it. A
-/// gap is closed. Where that is not possible, they stand in a row, or in a
-/// column if that is what the wishes look like, in the order of the wishes;
-/// if one has no wish, in the order they come in.
+/// The corner of each screen, from its size and the place wished for it. One
+/// without a wish has its place in a row, in the order they come in. A gap is
+/// closed. Where that is not possible, they stand in a row, or in a column if
+/// that is what the places look like, in the order of the places.
 pub fn corners(sizes: &[Pair], wishes: &[Option<Pair>]) -> Vec<Pair> {
-    let asked: Option<Vec<Pair>> = wishes.iter().copied().collect();
-    let areas = |all: &[Pair]| all.iter().zip(sizes).map(|((x, y), (w, h))| [*x, *y, *w, *h]).collect();
-    if let Some(areas) = asked.as_deref().and_then(|all| together(areas(all))) {
+    let row = sizes.iter().scan(0, |next, (width, _)| {
+        let here = (*next, 0);
+        *next += width;
+        Some(here)
+    });
+    let goals: Vec<Pair> = row.zip(wishes).map(|(here, wish)| wish.unwrap_or(here)).collect();
+    let areas = goals.iter().zip(sizes).map(|((x, y), (w, h))| [*x, *y, *w, *h]);
+    if let Some(areas) = together(areas.collect()) {
         return areas.iter().map(|[x, y, ..]| (*x, *y)).collect();
     }
-    let goals = asked.unwrap_or_else(|| vec![(0, 0); sizes.len()]);
     let column = goals.iter().any(|w| w.1 != goals[0].1) && goals.iter().all(|w| w.0 == goals[0].0);
     let mut order: Vec<usize> = (0..sizes.len()).collect();
-    order.sort_by_key(|at| goals[*at]);
+    order.sort_by_key(|at| (goals[*at], wishes[*at].is_none()));
     let (mut all, mut next) = (vec![(0, 0); sizes.len()], 0);
     for at in order {
         all[at] = if column { (0, next) } else { (next, 0) };
@@ -103,6 +107,25 @@ mod tests {
         for wishes in [[None, None], [Some((9, 9)), None]] {
             assert_eq!(corners(&SIZES, &wishes), [(0, 0), (1920, 0)]);
         }
+    }
+
+    #[test]
+    fn one_wish_is_enough() {
+        assert_eq!(
+            corners(&SIZES, &[None, Some((-5000, 0))]),
+            [(0, 0), (-1080, 0)],
+            "far to the left"
+        );
+        assert_eq!(
+            corners(&SIZES, &[None, Some((0, 0))]),
+            [(1080, 0), (0, 0)],
+            "in its place"
+        );
+        assert_eq!(
+            corners(&SIZES, &[Some((5000, 100)), None]),
+            [(3000, 100), (1920, 0)],
+            "past the other"
+        );
     }
 
     #[test]
