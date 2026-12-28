@@ -114,6 +114,7 @@ jobs:
           sudo python3 tests/screens_test.py target/debug/makiniri
           sudo python3 tests/look_test.py target/debug/makiniri
           sudo python3 tests/copy_test.py target/debug/makiniri
+          sudo python3 tests/guest_test.py target/debug/makiniri
 
   standards:
     name: Standards are the latest release

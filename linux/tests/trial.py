@@ -34,13 +34,20 @@ def virtual_card():
     raise unittest.SkipTest("the vkms module is not loaded")
 
 
-def colours(card, which=0):
-    """Every colour on the screen; none while it is off."""
+def colours(card, which=0, corner=0):
+    """Every colour on the screen; none while it is off.
+
+    Without a square of `corner` pixels at the top left: the pointer waits
+    there, and a card may draw it into the picture.
+    """
     try:
-        _, _, pixels = screen.grab(card, which)
+        width, _, pixels = screen.grab(card, which)
     except LookupError:
         return set()
-    return {pixels[at : at + 3] for at in range(0, len(pixels), 3)}
+    top = corner * width * 3
+    rows = (pixels[at + corner * 3 : at + width * 3] for at in range(0, top, width * 3))
+    seen = b"".join(rows) + pixels[top:]
+    return {seen[at : at + 3] for at in range(0, len(seen), 3)}
 
 
 class Trial(unittest.TestCase):
@@ -85,10 +92,10 @@ class Trial(unittest.TestCase):
         self.addCleanup(program.kill)
         return program
 
-    def sees(self, *wanted):
+    def sees(self, *wanted, corner=0):
         """The screen has these colours and no other, within two seconds."""
         for _ in range(20):
-            seen = colours(self.card)
+            seen = colours(self.card, corner=corner)
             if seen == {bytes(colour) for colour in wanted}:
                 return
             time.sleep(0.1)

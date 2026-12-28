@@ -35,7 +35,7 @@ use smithay::{
 };
 
 /// The surface that `surface` is part of.
-fn root(surface: &WlSurface) -> WlSurface {
+pub fn root(surface: &WlSurface) -> WlSurface {
     let mut root = surface.clone();
     while let Some(parent) = get_parent(&root) {
         root = parent;

@@ -8,10 +8,13 @@
 //! says it, on macOS and on Linux alike, and [`makiniri_rules`] says when a
 //! locked desktop may be seen again.
 
+mod ask;
 mod bars;
 mod card;
 mod copy;
 mod draw;
+mod hold;
+mod idle;
 mod input;
 mod lock;
 mod night;

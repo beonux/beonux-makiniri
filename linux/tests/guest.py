@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A program that asks for one thing, for `guest_test.py`.
+
+Its first argument says what: "frame", "front", "idle", "film", "still" or
+"inside". It prints what it is told. "front" waits for a line on its input
+between two tries.
+"""
+
+import struct
+import sys
+
+from locker import Wayland, paint
+
+COLOUR = 0x5A2D82
+
+
+def number(data):
+    """A number with 24 bits before the point and 8 after."""
+    return struct.unpack("<i", data)[0] / 256
+
+
+class Guest(Wayland):
+    """A program with one or two windows."""
+
+    def __init__(self):
+        super().__init__()
+        self.find()
+        self.compositor = self.bind("wl_compositor", 4)
+        self.shm, self.shell = self.bind("wl_shm"), self.bind("xdg_wm_base")
+        self.seat = self.bind("wl_seat")
+        self.windows, self.sizes = {}, {}
+
+    def open(self, frame=False):
+        """A window; it is drawn when its size comes. Its surface."""
+        manager = self.bind("zxdg_decoration_manager_v1") if frame else None
+        surface, window, top = self.new(), self.new(), self.new()
+        self.send(self.compositor, 0, surface)
+        self.send(self.shell, 2, window, surface)
+        self.send(window, 1, top)
+        self.windows[window], self.sizes[top] = (surface, top), (0, 0)
+        if frame:
+            asked = self.new()
+            self.send(manager, 1, asked, top)
+            self.send(asked, 1, 1)  # it wants to draw its own
+            self.send(surface, 6)
+            print("frame", *struct.unpack("<I", self.until(asked, 0)), flush=True)
+        self.send(surface, 6)
+        return surface
+
+    def until(self, thing, *codes):
+        """The body of the next such event; the windows draw meanwhile."""
+        while True:
+            sender, code, body = self.next()
+            if sender == thing and code in codes:
+                return body
+            self.draw(sender, code, body)
+
+    def draw(self, sender, code, body):
+        """What every window must answer."""
+        if (sender, code) == (self.shell, 0):
+            self.send(self.shell, 3, *struct.unpack("<I", body))
+        if sender in self.sizes and code == 0:
+            self.sizes[sender] = struct.unpack_from("<ii", body)
+        if sender in self.windows and code == 0:
+            surface, top = self.windows[sender]
+            self.send(sender, 4, *struct.unpack("<I", body))
+            paint(self, self.shm, surface, self.sizes[top], COLOUR)
+
+
+def front(way):
+    """Bring the first window back: with an old key press, then a new one."""
+    manager = way.bind("xdg_activation_v1")
+    keyboard = way.new()
+    way.send(way.seat, 1, keyboard)
+    serials = []
+    first = way.open()
+    serials.append(struct.unpack_from("<I", way.until(keyboard, 1))[0])
+    way.open()
+    serials.append(struct.unpack_from("<I", way.until(keyboard, 1))[0])
+    for serial in serials:
+        print("ready", flush=True)
+        sys.stdin.readline()
+        token = way.new()
+        way.send(manager, 1, token)
+        way.send(token, 0, serial, way.seat)
+        way.send(token, 3)
+        name = way.until(token, 0)[4:].rstrip(b"\0").decode()
+        way.send(manager, 2, name, first)
+        done = way.new()
+        way.send(1, 0, done)
+        way.until(done, 0)
+    print("ready", flush=True)
+    sys.stdin.readline()
+
+
+def idle(way, film):
+    """Say when nobody has been there for half a second."""
+    if film:
+        surface, manager = way.open(), way.bind("zwp_idle_inhibit_manager_v1")
+        way.send(manager, 1, way.new(), surface)
+    notifier = way.bind("ext_idle_notifier_v1")
+    notice = way.new()
+    way.send(notifier, 1, notice, 500, way.seat)
+    print("ready", flush=True)
+    while True:
+        sender, code, body = way.next()
+        if sender == notice:
+            print(["idle", "back"][code], flush=True)
+        way.draw(sender, code, body)
+
+
+def hold(way, how):
+    """Hold the mouse, and say how it was pushed and where it is."""
+    relative = way.bind("zwp_relative_pointer_manager_v1")
+    constraints = way.bind("zwp_pointer_constraints_v1")
+    pointer, pushes = way.new(), way.new()
+    way.send(way.seat, 0, pointer)
+    way.send(relative, 1, pushes, pointer)
+    surface = way.open()
+    held = way.new()
+    way.send(constraints, ["still", "inside"].index(how) + 1, held, surface, pointer, 0, 2)
+    while True:
+        sender, code, body = way.next()
+        if sender == held:
+            print(["held", "free"][code], flush=True)
+        if (sender, code) == (pushes, 0):
+            print("push", number(body[16:20]), number(body[20:24]), flush=True)
+        if (sender, code) == (pointer, 2):
+            print("at", number(body[4:8]), number(body[8:12]), flush=True)
+        if (sender, code) == (pointer, 1):
+            print("left", flush=True)
+        way.draw(sender, code, body)
+
+
+def main():
+    """Do what the first argument says."""
+    way, what = Guest(), sys.argv[1]
+    if what == "frame":
+        way.open(frame=True)
+        way.until(0, 0)
+    elif what == "front":
+        front(way)
+    elif what in ("idle", "film"):
+        idle(way, what == "film")
+    else:
+        hold(way, what)
+
+
+if __name__ == "__main__":
+    main()

@@ -79,11 +79,11 @@ impl Wm {
     }
 
     fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {
+        self.touched();
         match event {
             InputEvent::Keyboard { event } => self.key::<B>(&event),
             InputEvent::PointerMotion { event } => {
-                let at = Point::from(self.pointer()) + event.delta();
-                self.moved(at, event.time());
+                self.pushed(event.delta(), event.delta_unaccel(), event.time());
             }
             InputEvent::PointerMotionAbsolute { event } => {
                 if let Some([x, y, w, h]) = self.desk.screens().first().map(|s| s.area) {
@@ -171,7 +171,7 @@ impl Wm {
         }
     }
 
-    fn moved(&mut self, at: Point<f64, Logical>, time: InputTime) {
+    pub fn moved(&mut self, at: Point<f64, Logical>, time: InputTime) {
         let Some(pointer) = self.seat.get_pointer() else { return };
         let areas: Vec<_> = self.desk.screens().iter().map(|s| s.area).collect();
         let location = plain::on_screen(&areas, at.x, at.y).into();
@@ -186,6 +186,7 @@ impl Wm {
             },
         );
         pointer.frame(self);
+        self.start_hold();
         self.dirty = true;
     }
 
@@ -254,7 +255,7 @@ impl Wm {
 
     /// The surface at a point, front to back. While the screen is locked,
     /// only the lock's.
-    fn under(&self, at: Point<f64, Logical>) -> Option<Under> {
+    pub fn under(&self, at: Point<f64, Logical>) -> Option<Under> {
         #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
         let screen = self.desk.screen_at(at.x as i32, at.y as i32);
         let output = self.outputs().get(screen)?.clone();

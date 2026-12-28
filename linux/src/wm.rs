@@ -6,6 +6,7 @@
 use crate::{
     card::Card,
     copy::Shot,
+    idle::Idle,
     lock::Locked,
     rings::Rings,
     session::{self, Programs},
@@ -26,7 +27,8 @@ use smithay::{
         tablet::TabletSeatHandler,
     },
     reexports::{
-        calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic},
+        calloop::{Interest, LoopHandle, Mode as Wakes, PostAction, generic::Generic},
+        wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode,
         wayland_server::{
             Client, Display, DisplayHandle, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
@@ -37,9 +39,11 @@ use smithay::{
         buffer::BufferHandler,
         compositor::{CompositorClientState, CompositorState},
         cursor_shape::CursorShapeManagerState,
+        dmabuf::DmabufState,
         fractional_scale::{FractionalScaleHandler, FractionalScaleManagerState},
         output::{OutputHandler, OutputManagerState},
-        pointer_constraints::PointerConstraintsHandler,
+        pointer_constraints::PointerConstraintsState,
+        relative_pointer::RelativePointerManagerState,
         security_context::{
             SecurityContext, SecurityContextHandler, SecurityContextListenerSource, SecurityContextState,
         },
@@ -50,11 +54,16 @@ use smithay::{
             primary_selection::{PrimarySelectionHandler, PrimarySelectionState, set_primary_focus},
         },
         session_lock::SessionLockManagerState,
-        shell::{wlr_layer::WlrLayerShellState, xdg::XdgShellState},
+        shell::{
+            kde::decoration::KdeDecorationState,
+            wlr_layer::WlrLayerShellState,
+            xdg::{XdgShellState, decoration::XdgDecorationState},
+        },
         shm::{ShmHandler, ShmState},
         single_pixel_buffer::SinglePixelBufferState,
         socket::ListeningSocketSource,
         viewporter::ViewporterState,
+        xdg_activation::XdgActivationState,
     },
 };
 use std::{
@@ -79,6 +88,9 @@ pub struct Protocols {
     pub primary: PrimarySelectionState,
     pub control: DataControlState,
     pub locks: SessionLockManagerState,
+    pub activation: XdgActivationState,
+    pub frames: KdeDecorationState,
+    pub memory: DmabufState,
 }
 
 /// The window manager.
@@ -102,6 +114,7 @@ pub struct Wm {
     /// The bar or launcher that was clicked and takes the keyboard.
     pub bar: Option<WlSurface>,
     pub locked: Locked,
+    pub idle: Idle,
     pub shell: Shell,
     pub rings: Rings,
     /// What the config file asks.
@@ -156,6 +169,7 @@ impl Wm {
         programs.tell("NIRI_SOCKET", Some(&shell.path.display().to_string()));
         programs.tell("XDG_SESSION_TYPE", Some("wayland"));
         let mut wm = Self {
+            idle: Idle::new(&handle, events),
             display: handle,
             events: events.clone(),
             running: true,
@@ -250,6 +264,9 @@ impl Wm {
         FractionalScaleManagerState::new::<Self>(d);
         CursorShapeManagerState::new::<Self>(d);
         SinglePixelBufferState::new::<Self>(d);
+        XdgDecorationState::new::<Self>(d);
+        PointerConstraintsState::new::<Self>(d);
+        RelativePointerManagerState::new::<Self>(d);
         crate::night::offer(d);
         crate::copy::offer(d);
         SecurityContextState::new::<Self, _>(d, trusted);
@@ -264,6 +281,9 @@ impl Wm {
             control: DataControlState::new::<Self, _>(d, Some(&primary), trusted),
             primary,
             locks: SessionLockManagerState::new::<Self, _>(d, trusted),
+            activation: XdgActivationState::new::<Self>(d),
+            frames: KdeDecorationState::new::<Self>(d, Mode::Server),
+            memory: DmabufState::new(),
         }
     }
 
@@ -278,6 +298,7 @@ impl Wm {
         self.popups.cleanup();
         self.programs.sweep();
         self.check_lock();
+        self.check_idle();
         if self.dirty {
             self.place_windows();
             self.give_focus();
@@ -319,7 +340,7 @@ fn listen(display: Display<Wm>, events: &LoopHandle<'static, Wm>) -> Result<Stri
     events.insert_source(socket, |stream, (), wm| {
         let _ = wm.display.insert_client(stream, Arc::new(Program::default()));
     })?;
-    let display = Generic::new(display, Interest::READ, Mode::Level);
+    let display = Generic::new(display, Interest::READ, Wakes::Level);
     #[allow(unsafe_code)]
     events.insert_source(display, |_, display, wm| {
         // SAFETY: the display is not dropped while its source is here.
@@ -373,7 +394,6 @@ impl SeatHandler for Wm {
     }
 }
 
-impl PointerConstraintsHandler for Wm {}
 impl TabletSeatHandler for Wm {
     type ToolFocus = WlSurface;
 }

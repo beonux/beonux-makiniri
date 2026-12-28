@@ -48,6 +48,15 @@ All notable changes are recorded here, in the form of
   once; going back fills the screen again.
 - Windows have round corners, as the config file asks, and their rings go
   round them. A window can cast a shadow, which falls behind every window.
+- The shell hears when nobody has used the keyboard or the mouse for a
+  while, so the screen locks and goes dark by itself. A film that is seen
+  keeps it on.
+- A program can hand over pictures made by the graphics card without a copy.
+- No window draws a title bar when the program lets the desktop decide.
+- A program can bring another window to the front after a key or a click,
+  and not without one.
+- A game can hold the mouse, or keep it inside its window. The lock and a
+  change of window always free it.
 - Programs outside a sandbox can take pictures of a screen or of a part of
   it, now or when it changes next. A message writes a picture of one window
   to a new file. A picture of a locked screen shows the lock.

@@ -131,6 +131,7 @@ impl Wm {
         let exporter = GbmFramebufferExporter::new(gbm.clone(), NodeFilter::None);
         let colours = [Fourcc::Xrgb8888, Fourcc::Argb8888];
         let manager = DrmOutputManager::new(device, allocator, exporter, Some(gbm), colours, formats);
+        crate::ask::offer_card(&mut self.protocols.memory, &self.display, &renderer);
         self.card = Some(Card {
             manager,
             renderer,

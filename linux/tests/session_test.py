@@ -173,7 +173,7 @@ class SessionTests(Trial):
             self.assertEqual(done.stdout, '"Applied"\n')
             now = self.ask("Outputs")["Ok"]["Outputs"][name]["logical"]["width"]
             self.assertEqual(now, width, words)
-            self.sees(BLACK, WINDOW, ACCENT)
+            self.sees(BLACK, WINDOW, ACCENT, corner=48)
 
     def test_it_answers_and_ends(self):
         """A request from the command line, and the end by a key."""
