@@ -12,6 +12,7 @@ import select
 import socket
 import struct
 import sys
+import threading
 import time
 import unittest
 from unittest import mock
@@ -388,6 +389,27 @@ class ProgramTests(Trial):
         paint(program, program.shm, surface, (wide, high), MENU)
         program.look()
         return surface
+
+    def test_a_window_floats_where_its_title_bar_is_let_go(self):
+        """Far enough down it is not put away; with Super it would be."""
+        self.act("CloseWindow", id=1)
+        program = self.program()
+        mouse = program.new()
+        program.send(program.seat, 0, mouse)
+        surface = program.open()
+        program.look()
+        with pointer() as go:
+            pulled = threading.Thread(target=go, args=(0.3, 0.3), kwargs={"to": (0.5, 0.6), "rest": 0.5})
+            pulled.start()
+            press = next(e for _ in range(20) for e in program.look(0.05) if e[:2] == (mouse, 3))
+            serial = struct.unpack_from("<I", press[2])[0]
+            program.send(next(t for s, t in program.windows.values() if s == surface), 5, program.seat, serial)
+            program.look(0.2)
+            pulled.join()
+        program.look()
+        (window,) = self.ask("Windows")["Ok"]["Windows"]
+        self.assertIsNotNone(window["workspace_id"], "not put away")
+        self.assertTrue(window["is_floating"])
 
     def test_a_menu_without_keys_leaves_them_to_its_bar(self):
         """A click on it reaches the menu, and the bar keeps the keyboard: a

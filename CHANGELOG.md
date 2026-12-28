@@ -55,6 +55,10 @@ All notable changes are recorded here, in the form of
   Super held, the left button moves a floating window and the right one
   sizes it; in a column the right button changes the width. A program's own
   title bar and edges do the same.
+- A window in a column that is dragged by its own title bar floats where it is
+  let go. Only Super puts a window away.
+- A floating window in the middle of its screen stays in the middle when a bar
+  takes its space, so one that opens before the bars is not off by half a bar.
 - The overview on Linux: every workspace of a screen, small, one below the
   other, with the one in use in the middle. Arrow keys move, Return and
   Escape leave, and a click goes to a window or a workspace. Windows keep

@@ -68,8 +68,8 @@ pub struct Desk {
     /// What a person does that shows a pill.
     pub(crate) asked: Asked,
     share: Option<f64>,
-    /// A person holds this window out of its column, so far down.
-    pub(crate) lifted: Option<(u32, i32)>,
+    /// A person holds this window out of its column.
+    pub(crate) lifted: Option<crate::float::Lift>,
     /// There is a program to start as an agent.
     pub(crate) agent: bool,
     /// The processes of agents that have no window yet, and the window that
@@ -307,10 +307,10 @@ impl Desk {
         let mut all = Vec::new();
         self.layout.each_placed(|screen, window, place| {
             let place = place.filter(|_| screen == at && at < self.screens.len());
-            let by = self.lifted.filter(|(id, _)| *id == window.0).map_or(0, |(_, by)| by);
+            let (across, down) = self.lifted.and_then(|lift| lift.of(window.0)).unwrap_or_default();
             all.extend(place.map(|r| {
                 let [x, y, w, h] = whole(r);
-                (window.0, [x, y + by, w, h])
+                (window.0, [x + across, y + down, w, h])
             }));
         });
         all

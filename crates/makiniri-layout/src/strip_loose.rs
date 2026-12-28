@@ -256,13 +256,17 @@ impl Strip {
     /// The area changed from `old`: each floating window keeps its place
     /// from the area's corner, within the new area. When both sides
     /// changed, the screen has another scale or resolution, and a window
-    /// keeps the shares of free space around it: in the middle stays in
-    /// the middle, at an edge stays at the edge.
+    /// keeps the shares of free space around it, so at an edge stays at the
+    /// edge. In the middle always stays in the middle: a window that opens
+    /// before a bar has its space is where it would be after it.
     pub(super) fn reframe_loose(&mut self, old: Rect) {
         let (from, to) = (Spot::of(old), Spot::of(self.viewport));
         for l in &mut self.loose {
             let other = from.w != to.w && from.h != to.h;
             let side = |at: i32, size, (from, was), (to, is)| {
+                if at == centred(size, from, was) {
+                    return centred(size, to, is);
+                }
                 to + if other {
                     share(at - from, was - size, is - size)
                 } else {

@@ -7,6 +7,7 @@
 //! the pointer.
 
 use crate::wm::Wm;
+use makiniri_desk::Drag;
 use smithay::{
     backend::input::InputTime,
     input::pointer::MotionEvent,
@@ -56,7 +57,8 @@ impl Wm {
             RIGHT => (side(at.x, x, w), side(at.y, y, h)),
             _ => return,
         };
-        self.hold_window(id, at, edges, time);
+        let drag = self.desk.hold(id, (at.x, at.y), edges);
+        self.hold_window(drag, at, time);
     }
 
     /// A program says that a person drags its window. Only for the button
@@ -74,12 +76,14 @@ impl Wm {
         pointer.unset_grab(self, serial, time);
         // The program needed a moment to answer, and the pointer went on.
         let now = pointer.current_location();
-        self.hold_window(id, start.location, edges, time);
+        let from = start.location;
+        let drag = self.desk.hold_by_bar(id, (from.x, from.y), edges);
+        self.hold_window(drag, from, time);
         self.dragged(now, time);
     }
 
-    fn hold_window(&mut self, id: u32, at: Point<f64, Logical>, edges: (i32, i32), time: InputTime) {
-        self.drag = self.desk.hold(id, (at.x, at.y), edges);
+    fn hold_window(&mut self, drag: Option<Drag>, at: Point<f64, Logical>, time: InputTime) {
+        self.drag = drag;
         if self.drag.is_some() {
             self.bar = None;
             self.desk.near_pill(None);

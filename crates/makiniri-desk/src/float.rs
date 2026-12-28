@@ -13,8 +13,7 @@ use makiniri_layout::{Width, WindowId};
 
 /// The golden share of the screen that a window popped out takes.
 const SHARE: f64 = 0.618_034;
-/// How far up or down a person takes a window out of its column to put it
-/// away.
+/// How far a person takes a window out of its column for it to leave.
 const FLICK: i32 = 144;
 /// The least a person can drag a window to.
 const LEAST: (f64, f64) = (144.0, 89.0);
@@ -28,6 +27,22 @@ pub struct Drag {
     /// The edges that follow the pointer: -1 left or top, 1 right or
     /// bottom, 0 neither. With none, the whole window moves.
     edges: (i32, i32),
+    /// Held by the title bar that the program draws, without a key.
+    by_bar: bool,
+}
+
+/// A window that a person holds out of its column, and how far.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Lift {
+    drag: Drag,
+    by: (i32, i32),
+}
+
+impl Lift {
+    /// How far this window is from its place.
+    pub(crate) fn of(self, window: u32) -> Option<(i32, i32)> {
+        (self.drag.window == window).then_some(self.by)
+    }
 }
 
 /// One edge of a length: where it starts now, and how long it is.
@@ -107,7 +122,14 @@ impl Desk {
             from,
             area,
             edges,
+            by_bar: false,
         })
+    }
+
+    /// The same, by the title bar or an edge that the program draws.
+    pub fn hold_by_bar(&mut self, window: u32, from: (f64, f64), edges: (i32, i32)) -> Option<Drag> {
+        let drag = self.hold(window, from, edges)?;
+        Some(Drag { by_bar: true, ..drag })
     }
 
     /// The pointer is here now.
@@ -119,7 +141,11 @@ impl Desk {
         let (by_x, by_y) = ((to.0 - drag.from.0).round(), (to.1 - drag.from.1).round());
         #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
         if !floats && drag.edges == (0, 0) {
-            self.lifted = Some((drag.window, by_y as i32));
+            let across = if drag.by_bar { by_x as i32 } else { 0 };
+            self.lifted = Some(Lift {
+                drag: *drag,
+                by: (across, by_y as i32),
+            });
             return;
         }
         let [x, y, w, h] = drag.area;
@@ -135,11 +161,35 @@ impl Desk {
         strip.move_to(id, x, y);
     }
 
-    /// The person let go. A window far enough off the strip is put away, any
-    /// other is back in its column.
+    /// The person let go. A window far enough off the strip is put away or,
+    /// held by its own title bar, floats where it was let go. Any other is
+    /// back in its column.
     pub fn let_go(&mut self) {
-        if let Some((id, _)) = self.lifted.take().filter(|(_, by)| by.abs() >= FLICK) {
-            self.put_away(id);
+        let far = |lift: &Lift| lift.by.0.abs().max(lift.by.1.abs()) >= FLICK;
+        match self.lifted.take().filter(far) {
+            Some(Lift { drag, by }) if drag.by_bar => self.drop_here(&drag, by),
+            Some(Lift { drag, .. }) => self.put_away(drag.window),
+            None => {}
+        }
+    }
+
+    /// Let a window float with the pointer on the same part of its title bar,
+    /// and all of it on the screen.
+    fn drop_here(&mut self, drag: &Drag, by: (i32, i32)) {
+        self.pop_out(drag.window);
+        let Some((screen, [_, _, w, h])) = self.place_of(drag.window) else {
+            return;
+        };
+        let [left, top, wide, high] = screen.free.map(f64::from);
+        let (w, h) = (f64::from(w), f64::from(h));
+        let [x, y, was, _] = drag.area.map(f64::from);
+        let share = (drag.from.0 - x) / was.max(1.0);
+        let x = drag.from.0 + f64::from(by.0) - share * w;
+        let y = y + f64::from(by.1);
+        let inside = |at: f64, start: f64, room: f64| at.min(start + room).max(start).round();
+        let (x, y) = (inside(x, left, wide - w), inside(y, top, high - h));
+        if let Some(strip) = self.layout.strip_of(WindowId(drag.window)) {
+            strip.move_to(WindowId(drag.window), x, y);
         }
     }
 }
@@ -249,6 +299,57 @@ mod tests {
         assert_eq!(desk.place_of(id).unwrap().1, [x, y, w, h]);
         desk.let_go();
         assert_eq!(desk.away(), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn a_window_dragged_by_its_title_bar_floats_where_it_is_let_go() {
+        let mut desk = desk(1);
+        let id = desk.focused().unwrap();
+        let [x, y, w, h] = desk.place_of(id).unwrap().1;
+        let screen = desk.place_of(id).unwrap().0.free;
+        let from = (f64::from(x + w / 2), f64::from(y + 10));
+        // Not far enough: it follows the pointer, and goes back.
+        let drag = desk.hold_by_bar(id, from, (0, 0)).unwrap();
+        desk.drag(&drag, (from.0 - 100.0, from.1 + 143.0));
+        assert_eq!(desk.place_of(id).unwrap().1, [x - 100, y + 143, w, h]);
+        desk.let_go();
+        assert_eq!(desk.place_of(id).unwrap().1, [x, y, w, h]);
+        assert!(!desk.floats(id));
+        // Far enough down, across, or off the screen: never away.
+        for (by, whole) in [
+            ((0, 150), false),
+            ((150, 0), false),
+            ((400, 60), false),
+            ((9000, -9000), true),
+        ] {
+            let [x, y, w, _] = desk.place_of(id).unwrap().1;
+            let from = (f64::from(x) + f64::from(w) / 2.0, f64::from(y + 10));
+            let drag = desk.hold_by_bar(id, from, (0, 0)).unwrap();
+            let to = (from.0 + f64::from(by.0), from.1 + f64::from(by.1));
+            desk.drag(&drag, to);
+            desk.let_go();
+            assert!(desk.floats(id), "{by:?}");
+            assert_eq!(desk.away(), Vec::<u32>::new());
+            let [nx, ny, nw, nh] = desk.place_of(id).unwrap().1;
+            assert!(nx >= screen[0] && nx + nw <= screen[0] + screen[2]);
+            assert!(ny >= screen[1] && ny + nh <= screen[1] + screen[3]);
+            if !whole {
+                // The middle of the bar stays under the pointer, as far as the screen allows.
+                let middle = to.0 - f64::from(nw) / 2.0;
+                let most = f64::from(screen[0] + screen[2] - nw);
+                let there = middle.max(f64::from(screen[0])).min(most);
+                assert!((f64::from(nx) - there).abs() <= 1.0, "{nx} {there}");
+                assert_eq!(ny, y + by.1);
+            }
+            desk.pop_out(id);
+        }
+        // Its edges size it, and a window that closes meanwhile is gone.
+        assert_eq!(desk.hold_by_bar(id, from, (0, 1)), None);
+        let drag = desk.hold_by_bar(id, from, (0, 0)).unwrap();
+        desk.drag(&drag, (from.0, from.1 + 200.0));
+        desk.close(id);
+        desk.let_go();
+        assert_eq!(desk.place_of(id), None);
     }
 
     #[test]
