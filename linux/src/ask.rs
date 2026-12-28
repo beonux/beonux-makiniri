@@ -33,7 +33,8 @@ const STARTS: Duration = Duration::from_secs(10);
 const FROM_SHELL: Duration = Duration::from_secs(3);
 
 /// Let programs hand over pictures that the graphics card made, without a
-/// copy. A card that cannot take them gets no offer.
+/// copy. A card that cannot take them, or that has no name to tell, gets no
+/// offer: the shell asks for the name at once, and would end without it.
 pub fn offer_card(state: &mut DmabufState, display: &DisplayHandle, renderer: &GlesRenderer) {
     let formats = renderer.dmabuf_formats();
     if formats.iter().next().is_none() {
@@ -41,11 +42,10 @@ pub fn offer_card(state: &mut DmabufState, display: &DisplayHandle, renderer: &G
     }
     let device = EGLDevice::device_for_display(renderer.egl_context().display());
     let node = device.ok().and_then(|d| d.try_get_render_node().ok().flatten());
-    let about = node.and_then(|n| DmabufFeedbackBuilder::new(n.dev_id(), formats.clone()).build().ok());
-    match about {
-        Some(about) => state.create_global_with_default_feedback::<Wm>(display, &about),
-        None => state.create_global::<Wm>(display, formats),
-    };
+    let about = node.and_then(|n| DmabufFeedbackBuilder::new(n.dev_id(), formats).build().ok());
+    if let Some(about) = about {
+        state.create_global_with_default_feedback::<Wm>(display, &about);
+    }
 }
 
 impl DmabufHandler for Wm {

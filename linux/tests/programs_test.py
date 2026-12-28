@@ -167,6 +167,11 @@ class ProgramTests(Trial):
         self.assertEqual(len(self.ask("Windows")["Ok"]["Windows"]), 2)
         os.close(start)
 
+    def test_pictures_of_the_card_come_with_its_name(self):
+        """The shell asks for the name at once, and an offer without one would end it. This computer
+        draws without a card, so there is no offer here."""
+        self.assertGreaterEqual(self.program().versions.get("zwp_linux_dmabuf_v1", 4), 4)
+
     def test_no_program_draws_a_frame(self):
         """Whichever way it asks, also when it changes its mind."""
         program = self.program()
