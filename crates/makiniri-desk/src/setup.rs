@@ -142,26 +142,41 @@ impl Setup {
     fn add(&mut self, text: &str, open: &dyn Fn(&str) -> Option<String>, depth: usize) -> Result<(), String> {
         let nodes = kdl::parse(text).map_err(|e| e.to_string())?;
         for node in &nodes {
-            match node.name.as_str() {
-                "include" => self.include(node, open, depth)?,
-                "binds" => node.children.iter().for_each(|b| self.bind(b)),
-                "spawn-at-startup" => self.start.push(words(node)),
-                "spawn-agent" => self.agent = Some(words(node)).filter(|w| !w.is_empty()),
-                "spawn-sh-at-startup" => self.start.push(in_shell(node)),
-                "environment" => {
-                    let named = node.children.iter().map(|n| (n.name.clone(), text_of(n)));
-                    self.env.extend(named);
-                }
-                "cursor" => node.children.iter().for_each(|c| self.pointer(c)),
-                "animations" => self.calm = node.children.iter().any(|c| c.name == "off"),
-                "output" => self.screen(node),
-                "layout" => self.shadow(node),
-                "window-rule" => self.corners(node),
-                "input" => node.children.iter().for_each(|d| self.device(d)),
-                _ => {}
+            if node.name == "include" {
+                self.include(node, open, depth)?;
+            } else {
+                self.section(node);
+                self.settings(node);
             }
         }
-        for line in config::read(&nodes).settings {
+        Ok(())
+    }
+
+    /// What Linux alone reads.
+    fn section(&mut self, node: &Node) {
+        match node.name.as_str() {
+            "binds" => node.children.iter().for_each(|b| self.bind(b)),
+            "spawn-at-startup" => self.start.push(words(node)),
+            "spawn-agent" => self.agent = Some(words(node)).filter(|w| !w.is_empty()),
+            "spawn-sh-at-startup" => self.start.push(in_shell(node)),
+            "environment" => {
+                let named = node.children.iter().map(|n| (n.name.clone(), text_of(n)));
+                self.env.extend(named);
+            }
+            "cursor" => node.children.iter().for_each(|c| self.pointer(c)),
+            "animations" => self.calm = node.children.iter().any(|c| c.name == "off"),
+            "output" => self.screen(node),
+            "layout" => self.shadow(node),
+            "window-rule" => self.corners(node),
+            "input" => node.children.iter().for_each(|d| self.device(d)),
+            _ => {}
+        }
+    }
+
+    /// What the layout reads too, at the place of this node: a file that is
+    /// included later has the last word.
+    fn settings(&mut self, node: &Node) {
+        for line in config::read(std::slice::from_ref(node)).settings {
             let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
             if words[0] == "gaps" {
                 self.gap = words[1].parse().ok();
@@ -171,7 +186,6 @@ impl Setup {
                 self.layout.push(words);
             }
         }
-        Ok(())
     }
 
     fn include(&mut self, node: &Node, open: &dyn Fn(&str) -> Option<String>, depth: usize) -> Result<(), String> {

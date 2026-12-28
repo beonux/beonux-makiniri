@@ -104,6 +104,17 @@ fn a_later_file_has_the_last_word() {
 }
 
 #[test]
+fn a_later_file_has_the_last_word_on_the_layout() {
+    let files = |_: &str| Some("layout { gaps 45; default-column-width { proportion 0.38197; }; }".to_owned());
+    let ours = "layout { gaps 13; default-column-width { proportion 0.61803; }; }";
+    let read = |text: String| Setup::read(&text, &files).unwrap();
+    let after = read(format!("{ours}\ninclude \"own.kdl\""));
+    assert_eq!((after.gap, after.share), (Some(45.0), Some(0.38197)));
+    let before = read(format!("include \"own.kdl\"\n{ours}"));
+    assert_eq!((before.gap, before.share), (Some(13.0), Some(0.61803)));
+}
+
+#[test]
 fn what_cannot_be_done_is_named() {
     let setup = alone(
         r"binds {

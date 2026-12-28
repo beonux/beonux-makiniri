@@ -78,6 +78,12 @@ class LookTests(Trial):
             self.act("LoadConfigFile")
             _, seen = self.picture()
             self.assertEqual(seen[:2], (left + more, top + more), gap)
+        # What Settings writes is in a file of its own, below our lines.
+        self.config.with_name("windows.kdl").write_text("layout { gaps 34; }\n", encoding="utf-8")
+        self.config.write_text(CORNERS + 'layout { gaps 13; }\ninclude "windows.kdl"\n', encoding="utf-8")
+        self.act("LoadConfigFile")
+        _, seen = self.picture()
+        self.assertEqual(seen[:2], (left + 21, top + 21), "the included file")
 
     def test_a_shadow_falls(self):
         """Below the window more than above, and only when it is asked for."""
