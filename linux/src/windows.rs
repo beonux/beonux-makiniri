@@ -111,7 +111,7 @@ impl Wm {
         #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
         let screen = self.desk.screen_at(x as i32, y as i32);
         let opened = match shape(&top) {
-            (None, None) => match self.desk.window_from(&parents(told.pid)) {
+            (None, None) => match self.desk.window_from(told.pid, &parents(told.pid)) {
                 Some(from) => self.desk.open_from(told, from, screen),
                 None => self.desk.open(told, screen),
             },

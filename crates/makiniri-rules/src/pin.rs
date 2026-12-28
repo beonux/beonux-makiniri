@@ -3,10 +3,10 @@
 
 //! A window that stays at one side, and the room it leaves for the others.
 
-/// Two neighbours of Fibonacci's row, two apart: their share is the lesser
-/// golden one, 0.38197, to four digits.
-const LESSER: i64 = 144;
-const WHOLE: i64 = 377;
+/// The lesser golden share, 0.381966, in parts of 2^20, rounded down. A
+/// multiplication and a shift, not a division, so that Anneal can follow it.
+const LESSER: i64 = 400_520;
+const PARTS: u32 = 20;
 
 /// The length of a pinned window that would like to be `wish` long in a
 /// space of `room`: at most the lesser golden share, so the others keep
@@ -21,7 +21,7 @@ const WHOLE: i64 = 377;
 #[must_use]
 #[allow(clippy::cast_possible_truncation)] // less than `room`
 pub const fn length(wish: i32, room: i32) -> i32 {
-    let most = (room as i64 * LESSER / WHOLE) as i32;
+    let most = ((room as i64 * LESSER) >> PARTS) as i32;
     if wish < most { wish } else { most }
 }
 
@@ -76,7 +76,7 @@ mod tests {
     #[test]
     fn the_largest_numbers_do_not_overflow() {
         let long = length(LIMIT, LIMIT);
-        assert_eq!(long, 97_782_493);
+        assert_eq!(long, 97_783_203);
         for edge in [-LIMIT, LIMIT] {
             for first in [true, false] {
                 let _ = (start(long, edge, LIMIT, LIMIT, first), rest(long, edge, LIMIT, first));

@@ -12,7 +12,7 @@ const AREA: Rect = Rect {
 };
 
 /// The lesser golden share of 1200, in whole units.
-const WIDE: f64 = 458.0 + 90.0 / 256.0;
+const WIDE: f64 = 458.0 + 91.0 / 256.0;
 
 /// Windows 1 to `n`, the last one focused.
 fn with(n: u32) -> Layout {

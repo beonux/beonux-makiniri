@@ -22,6 +22,8 @@ pub enum Effect {
     Shoot(u32, String, bool),
     /// Ask these windows to close. Each may ask the person first.
     Close(Vec<u32>),
+    /// Start an agent beside this window.
+    Agent(u32),
     /// Tell the program of this window what a person chose.
     Tell(u32, &'static str),
     /// A person accepts what the lead of a cluster made: tell its program,

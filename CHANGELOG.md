@@ -53,6 +53,10 @@ All notable changes are recorded here, in the form of
 - `linux/session/` runs the window manager as a service of the person who
   signs in, and `makiniri msg` puts a request to the one that runs. No
   image has them yet, and the service itself is not tested yet.
+- Super and the left button take a window out of its column; 144 units up
+  or down puts it away, less puts it back.
+- `spawn-agent "program"` in the config file adds Spawn Agent to the pill of
+  an editor. The agent's window joins the editor's group.
 - A window can be pinned: it stays at the side it is nearer to while the
   others scroll in the rest of the screen.
 - A person can choose the size, the rate, the scale, the turn and the place

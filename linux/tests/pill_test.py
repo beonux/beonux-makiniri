@@ -7,13 +7,15 @@ Run it as `session_test.py` is run. It takes about ten seconds.
 """
 
 import json
+import pathlib
 import socket
+import sys
 import threading
 import time
 import unittest
 
 from keyboard import keyboard, pointer
-from trial import Trial
+from trial import HERE, PROGRAM, Trial
 
 
 class PillTests(Trial):
@@ -79,6 +81,31 @@ class PillTests(Trial):
         self.assertIsNotNone(self.pill())
         self.act("WindowAction", id=self.window["id"], action="acknowledge")
         self.assertIsNone(self.pill())
+
+
+class AgentTests(Trial):
+    """A setup that names a program for an agent."""
+
+    def call(self):
+        """With that setup."""
+        config = pathlib.Path(self.folder.name) / "config.kdl"
+        program = [sys.executable, str(HERE / "window.py"), "5a2d82"]
+        config.write_text("spawn-agent " + " ".join(map(json.dumps, program)) + "\n")
+        return [PROGRAM, "-c", str(config)]
+
+    def test_an_agent_starts_beside_the_window(self):
+        """It joins the group of the window and is an agent there."""
+        (window,) = self.ask("Windows")["Ok"]["Windows"]
+        self.act("SetStatus", id=window["id"], status="idle", role="editor")
+        self.act("WindowAction", id=window["id"], action="spawn_agent")
+        for _ in range(30):
+            time.sleep(0.1)
+            windows = self.ask("Windows")["Ok"]["Windows"]
+            if len(windows) == 2:
+                break
+        told = {w["id"]: (w["beonux"]["role"], w["beonux"]["cluster"]) for w in windows}
+        self.assertEqual(told, {1: ("editor", 1), 2: ("agent", 1)})
+        self.act("WindowAction", id=2, action="terminate")
 
 
 if __name__ == "__main__":

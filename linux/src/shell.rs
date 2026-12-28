@@ -212,6 +212,12 @@ impl Wm {
             }
             Effect::Screens(on) => self.light_screens(*on),
             Effect::Close(ids) => self.ask_to_close(ids),
+            Effect::Agent(id) => {
+                let words = self.setup.agent.clone().unwrap_or_default();
+                if let Some(pid) = self.programs.start(&words) {
+                    self.desk.agent_started(pid, *id);
+                }
+            }
             Effect::Tell(id, name) => self.tell_choice(*id, name),
             Effect::Commit { lead, close } => {
                 self.tell_choice(*lead, "commit");

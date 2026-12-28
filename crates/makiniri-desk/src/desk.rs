@@ -66,6 +66,13 @@ pub struct Desk {
     /// What a person does that shows a pill.
     pub(crate) asked: Asked,
     share: Option<f64>,
+    /// A person holds this window out of its column, so far down.
+    pub(crate) lifted: Option<(u32, i32)>,
+    /// There is a program to start as an agent.
+    pub(crate) agent: bool,
+    /// The processes of agents that have no window yet, and the window that
+    /// each was started for.
+    pub(crate) started: BTreeMap<i32, u32>,
 }
 
 fn rect(area: [i32; 4]) -> Rect {
@@ -107,6 +114,9 @@ impl Desk {
             overview: false,
             asked: Asked::default(),
             share: None,
+            lifted: None,
+            agent: false,
+            started: BTreeMap::new(),
         }
     }
 
@@ -279,7 +289,11 @@ impl Desk {
         let mut all = Vec::new();
         self.layout.each_placed(|screen, window, place| {
             let place = place.filter(|_| screen == at && at < self.screens.len());
-            all.extend(place.map(|r| (window.0, whole(r))));
+            let by = self.lifted.filter(|(id, _)| *id == window.0).map_or(0, |(_, by)| by);
+            all.extend(place.map(|r| {
+                let [x, y, w, h] = whole(r);
+                (window.0, [x, y + by, w, h])
+            }));
         });
         all
     }

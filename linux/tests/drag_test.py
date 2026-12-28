@@ -65,7 +65,7 @@ class DragTests(Trial):
         self.assertEqual((back[1], back[3]), (tiled[1], tiled[3]))
 
     def test_a_window_in_a_column_only_takes_another_width(self):
-        """Super and left does not move it."""
+        """Super and left does not move it, unless it goes far."""
         before = self.place()
         middle = (before[2] - 40, (before[1] + before[3]) // 2)
         self.pull(middle, (30, 60))
@@ -74,6 +74,11 @@ class DragTests(Trial):
         after = self.place()
         self.assertEqual((after[0], after[1], after[3]), (before[0], before[1], before[3]))
         self.assertAlmostEqual(after[2], before[2] + 80, delta=1)
+        self.pull(middle, (0, -200))
+        (window,) = self.ask("Windows")["Ok"]["Windows"]
+        self.assertIsNone(window["workspace_id"], "flicked off the strip")
+        self.act("FocusWindow", id=window["id"])
+        self.assertEqual(self.place(), after)
 
     def test_the_mouse_alone_is_the_programs(self):
         """Without Super nothing moves."""

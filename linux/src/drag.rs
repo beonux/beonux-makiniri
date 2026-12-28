@@ -86,7 +86,10 @@ impl Wm {
     /// The pointer is here, and on no window. Whether a window is dragged.
     pub fn dragged(&mut self, at: Point<f64, Logical>, time: InputTime) -> bool {
         self.drag = self.drag.take().filter(|_| !self.locked.state.hides());
-        let Some(drag) = self.drag else { return false };
+        let Some(drag) = self.drag else {
+            self.desk.let_go();
+            return false;
+        };
         self.desk.drag(&drag, (at.x, at.y));
         self.leave_all(at, time);
         true

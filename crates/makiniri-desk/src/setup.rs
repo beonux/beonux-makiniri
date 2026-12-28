@@ -97,6 +97,8 @@ impl Default for Keyboard {
 pub struct Setup {
     /// Programs to start with the session.
     pub start: Vec<Vec<String>>,
+    /// The program that the pill starts as an agent.
+    pub agent: Option<Vec<String>>,
     /// Names for the programs we start; no value takes one away.
     pub env: Vec<(String, Option<String>)>,
     /// Commands for the layout, such as the widths of columns.
@@ -140,6 +142,7 @@ impl Setup {
                 "include" => self.include(node, open, depth)?,
                 "binds" => node.children.iter().for_each(|b| self.bind(b)),
                 "spawn-at-startup" => self.start.push(words(node)),
+                "spawn-agent" => self.agent = Some(words(node)).filter(|w| !w.is_empty()),
                 "spawn-sh-at-startup" => self.start.push(in_shell(node)),
                 "environment" => {
                     let named = node.children.iter().map(|n| (n.name.clone(), text_of(n)));

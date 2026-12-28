@@ -262,6 +262,8 @@ impl Wm {
         );
         pointer.frame(self);
         if event.state() == ButtonState::Released && self.drag.take().is_some() {
+            self.desk.let_go();
+            self.give_focus();
             self.moved(pointer.current_location(), time); // it is over a program again
         }
     }

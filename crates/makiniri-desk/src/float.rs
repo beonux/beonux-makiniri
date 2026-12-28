@@ -13,6 +13,9 @@ use makiniri_layout::{Width, WindowId};
 
 /// The golden share of the screen that a window popped out takes.
 const SHARE: f64 = 0.618_034;
+/// How far up or down a person takes a window out of its column to put it
+/// away.
+const FLICK: i32 = 144;
 /// The least a person can drag a window to.
 const LEAST: (f64, f64) = (144.0, 89.0);
 
@@ -79,15 +82,16 @@ impl Desk {
     }
 
     /// A person takes hold of a window at this point, by `edges` or, with
-    /// none, by the whole of it. A window in a column does not move, and
-    /// only its sides can be held.
+    /// none, by the whole of it. Of a window in a column only the sides can
+    /// be held, or the whole to flick it off the strip.
     pub fn hold(&mut self, window: u32, from: (f64, f64), edges: (i32, i32)) -> Option<Drag> {
         let held = !self.overview && !self.is_pinned(window);
         let (_, area) = self.place_of(window).filter(|_| held)?;
-        let edges = if self.floats(window) {
-            edges
-        } else {
-            (Some(edges.0).filter(|x| *x != 0)?, 0)
+        let edges = match edges {
+            (0, 0) => edges,
+            _ if self.floats(window) => edges,
+            (0, _) => return None,
+            (side, _) => (side, 0),
         };
         self.focus(window);
         Some(Drag {
@@ -105,6 +109,11 @@ impl Desk {
         let Some(strip) = self.layout.strip_of(id) else { return };
         // Whole units, so that a window that moves keeps its size.
         let (by_x, by_y) = ((to.0 - drag.from.0).round(), (to.1 - drag.from.1).round());
+        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
+        if !floats && drag.edges == (0, 0) {
+            self.lifted = Some((drag.window, by_y as i32));
+            return;
+        }
         let [x, y, w, h] = drag.area;
         if drag.edges == (0, 0) {
             return strip.move_to(id, f64::from(x) + by_x, f64::from(y) + by_y);
@@ -116,6 +125,14 @@ impl Desk {
         let (y, h) = pull(y, h, drag.edges.1, by_y, LEAST.1);
         strip.resize_to(id, w, h);
         strip.move_to(id, x, y);
+    }
+
+    /// The person let go. A window far enough off the strip is put away, any
+    /// other is back in its column.
+    pub fn let_go(&mut self) {
+        if let Some((id, _)) = self.lifted.take().filter(|(_, by)| by.abs() >= FLICK) {
+            self.put_away(id);
+        }
     }
 }
 
@@ -209,11 +226,28 @@ mod tests {
     }
 
     #[test]
+    fn a_window_is_flicked_off_the_strip() {
+        let mut desk = desk(1);
+        let id = desk.focused().unwrap();
+        let [x, y, w, h] = desk.place_of(id).unwrap().1;
+        for (by, away) in [(143, false), (-144, true)] {
+            let drag = desk.hold(id, (9.0, 200.0), (0, 0)).unwrap();
+            desk.drag(&drag, (50.0, 200.0 + f64::from(by)));
+            assert_eq!(desk.place_of(id).unwrap().1, [x, y + by, w, h]);
+            desk.let_go();
+            assert_eq!(desk.away().contains(&id), away, "{by}");
+        }
+        desk.focus(id);
+        assert_eq!(desk.place_of(id).unwrap().1, [x, y, w, h]);
+        desk.let_go();
+        assert_eq!(desk.away(), Vec::<u32>::new());
+    }
+
+    #[test]
     fn a_window_in_a_column_only_takes_another_width() {
         let mut desk = desk(1);
         let id = desk.focused().unwrap();
         let [x, y, w, h] = desk.place_of(id).unwrap().1;
-        assert_eq!(desk.hold(id, (0.0, 0.0), (0, 0)), None);
         assert_eq!(desk.hold(id, (0.0, 0.0), (0, 1)), None);
         let other = desk.open(told("other"), 0).unwrap();
         desk.focus(id);

@@ -134,6 +134,7 @@ fn the_session_the_layout_and_the_devices_are_read() {
         r#"
         spawn-at-startup "bar" "-c" 3
         spawn-sh-at-startup "a; b"
+        spawn-agent "term" "claude"
         environment { TERMINAL "kitty"; DISPLAY null; }
         layout {
             gaps 8
@@ -155,6 +156,8 @@ fn the_session_the_layout_and_the_devices_are_read() {
     assert_eq!(setup.start, [list(&["bar", "-c"]), list(&["sh", "-c", "a; b"])]);
     let env = [("TERMINAL".into(), Some("kitty".into())), ("DISPLAY".into(), None)];
     assert_eq!(setup.env, env);
+    assert_eq!(setup.agent, Some(list(&["term", "claude"])));
+    assert_eq!(alone("spawn-agent").agent, None);
     assert_eq!((setup.gap, setup.share), (Some(8.0), Some(0.61803)));
     assert_eq!((setup.tap, setup.natural), (true, false));
     let keyboard = Keyboard {

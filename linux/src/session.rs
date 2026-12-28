@@ -181,12 +181,18 @@ impl Programs {
     }
 
     /// Start a program. It has a group of its own, so that a signal to us
-    /// does not end it.
-    pub fn start(&mut self, words: &[String]) {
-        let Some(mut command) = self.command(words) else { return };
-        match command.process_group(0).spawn() {
-            Ok(child) => self.running.push(child),
-            Err(why) => eprintln!("makiniri: {} does not start: {why}", words[0]),
+    /// does not end it. Its process comes back.
+    pub fn start(&mut self, words: &[String]) -> Option<i32> {
+        match self.command(words)?.process_group(0).spawn() {
+            Ok(child) => {
+                let pid = child.id().cast_signed();
+                self.running.push(child);
+                Some(pid)
+            }
+            Err(why) => {
+                eprintln!("makiniri: {} does not start: {why}", words[0]);
+                None
+            }
         }
     }
 

@@ -8,7 +8,7 @@
 
 use crate::{
     Desk, Effect, Line, Told, ring, shadow,
-    status::{By, Offer, PIN, POP_OUT, PUT_BACK, Role, Signal, Status, UNPIN, offers},
+    status::{By, Offer, PIN, POP_OUT, PUT_BACK, Role, SPAWN, Signal, Status, UNPIN, offers},
     step_ms,
 };
 use makiniri_ipc::Mark;
@@ -25,10 +25,15 @@ pub(crate) struct Kept {
 }
 
 impl Desk {
-    /// The window of the nearest of these processes, a program's own
-    /// parents, the nearest first.
+    /// The window that a new one belongs to: the one an agent was started
+    /// for, or else the window of the nearest of these processes, the new
+    /// program's `own` parents, the nearest first.
     #[must_use]
-    pub fn window_from(&self, parents: &[i32]) -> Option<u32> {
+    pub fn window_from(&self, own: Option<i32>, parents: &[i32]) -> Option<u32> {
+        let started = own.iter().chain(parents).find_map(|pid| self.started.get(pid));
+        if let Some(from) = started.filter(|id| self.windows.contains_key(id)) {
+            return Some(*from);
+        }
         let of = |pid: &i32| self.windows.iter().find(|(_, w)| w.pid == Some(*pid));
         parents.iter().find_map(of).map(|(id, _)| *id)
     }
@@ -48,8 +53,12 @@ impl Desk {
         if !here && !away {
             self.focus(from);
         }
+        let agent = told.pid.and_then(|pid| self.started.remove(&pid)).is_some();
         let id = self.open(told, on)?;
         self.join(id, from);
+        if agent {
+            self.kept.entry(id).and_modify(|k| k.role = Role::Agent);
+        }
         if away {
             self.put_away(id); // its cluster works in the background
         }
@@ -57,6 +66,16 @@ impl Desk {
             self.focus(before);
         }
         Ok(id)
+    }
+
+    /// Whether there is a program to start as an agent.
+    pub fn set_agent(&mut self, agent: bool) {
+        self.agent = agent;
+    }
+
+    /// The agent asked for beside this window runs as this process.
+    pub fn agent_started(&mut self, pid: i32, beside: u32) {
+        self.started.insert(pid, beside);
     }
 
     /// Which screen the workspace with this number is on.
@@ -137,6 +156,7 @@ impl Desk {
     fn offers(&self, id: u32) -> Vec<&'static Offer> {
         let role = self.kept.get(&id).map(|k| k.role).unwrap_or_default();
         let mut offers = offers(role, self.status(id));
+        offers.retain(|o| self.agent || **o != SPAWN);
         if self.is_pinned(id) {
             offers.retain(|o| **o != POP_OUT);
             let pin = offers.iter_mut().filter(|o| ***o == PIN);
@@ -158,6 +178,7 @@ impl Desk {
             (By::Desk, "acknowledge") => self.acknowledge(id),
             (By::Desk, "pop_out") => self.pop_out(id),
             (By::Desk, "pin") => self.pin(id),
+            (By::Desk, "spawn_agent") => return Ok(Some(Effect::Agent(id))),
             (By::Desk, "archive") => self.park(id),
             (By::Desk, "split_column") => {
                 let first = self.places().get(&id).is_some_and(|(column, _)| *column == 1);

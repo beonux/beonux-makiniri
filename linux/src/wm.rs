@@ -219,6 +219,7 @@ impl Wm {
     fn set_layout(&mut self) {
         self.desk.set_look(self.setup.look);
         self.desk.set_share(self.setup.share);
+        self.desk.set_agent(self.setup.agent.is_some());
         for line in &self.setup.layout {
             let words: Vec<&str> = line.iter().map(String::as_str).collect();
             if let Err(why) = self.desk.command(&words) {
@@ -263,7 +264,10 @@ impl Wm {
     pub fn carry(&mut self, does: &Does) {
         self.dirty = true;
         let action = match does {
-            Does::Start(words) => return self.programs.start(words),
+            Does::Start(words) => {
+                self.programs.start(words);
+                return;
+            }
             Does::Command(words) => {
                 let words: Vec<&str> = words.iter().map(String::as_str).collect();
                 // At the end of the strip there is no next column: no fault.
