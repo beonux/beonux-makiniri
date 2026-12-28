@@ -94,7 +94,7 @@ mod tests {
         desk.focus(2);
         desk.set_overview(true);
         // Screen 1 is in use, so that is where it would come back.
-        assert!(desk.drawn_on(0).iter().all(|(id, _)| *id != 1));
+        assert_eq!(desk.drawn_on(0), []);
         let (_, area) = desk.drawn_on(1).into_iter().find(|(id, _)| *id == 1).unwrap();
         let card = desk.cards_on(1)[0].1;
         let [left, _, wide, high] = desk.screens()[1].area;
