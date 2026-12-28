@@ -180,17 +180,14 @@ impl Desk {
         let Some((screen, [_, _, w, h])) = self.place_of(drag.window) else {
             return;
         };
-        let [left, top, wide, high] = screen.free.map(f64::from);
-        let (w, h) = (f64::from(w), f64::from(h));
-        let [x, y, was, _] = drag.area.map(f64::from);
-        let share = (drag.from.0 - x) / was.max(1.0);
-        let x = drag.from.0 + f64::from(by.0) - share * w;
-        let y = y + f64::from(by.1);
-        let inside = |at: f64, start: f64, room: f64| at.min(start + room).max(start).round();
-        let (x, y) = (inside(x, left, wide - w), inside(y, top, high - h));
-        if let Some(strip) = self.layout.strip_of(WindowId(drag.window)) {
-            strip.move_to(WindowId(drag.window), x, y);
-        }
+        let [left, top, wide, high] = screen.free;
+        let [x, y, was, _] = drag.area;
+        let share = (drag.from.0 - f64::from(x)) / f64::from(was.max(1));
+        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
+        let x = (drag.from.0 - share * f64::from(w)).round() as i32 + by.0;
+        let inside = |at: i32, start: i32, room: i32| at.min(start + room).max(start);
+        let place = [inside(x, left, wide - w), inside(y + by.1, top, high - h), w, h];
+        self.put(drag.window, place);
     }
 }
 
