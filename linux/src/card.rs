@@ -12,6 +12,7 @@ use makiniri_desk::{
     Screen,
     edid::{self, About},
 };
+use makiniri_ipc::Shape;
 use smithay::{
     backend::{
         allocator::{
@@ -187,35 +188,21 @@ impl Wm {
     }
 
     fn light(&self, card: &mut Card, info: &connector::Info, crtc: crtc::Handle) -> Result<Head, Box<dyn Error>> {
-        let modes: Vec<_> = info.modes().iter().map(plain_mode).collect();
-        let mode = info.modes()[plain::best_mode(&modes).ok_or("it has no mode")?];
         let (across, down) = info.size().unwrap_or_default();
-        let millimetres = (across.cast_signed(), down.cast_signed());
         let about = about(card.manager.device(), info).unwrap_or_default();
         let said = |text: Option<String>| text.unwrap_or_else(|| UNKNOWN.into());
         let output = Output::new(
             name(info),
             PhysicalProperties {
-                size: millimetres.into(),
+                size: (across.cast_signed(), down.cast_signed()).into(),
                 subpixel: Subpixel::Unknown,
                 make: said(about.make),
                 model: said(about.model),
                 serial_number: said(about.serial),
             },
         );
-        let (w, h, refresh, _) = plain_mode(&mode);
-        let scale = plain::scale((w, h), millimetres);
-        let wayland = Mode {
-            size: (w, h).into(),
-            refresh,
-        };
-        output.change_current_state(
-            Some(wayland),
-            Some(Transform::Normal),
-            Some(Scale::Fractional(scale)),
-            None,
-        );
-        output.set_preferred(wayland);
+        let mode = self.shape(&output, info).ok_or("it has no mode")?;
+        let scale = output.current_scale().fractional_scale();
         let nothing = DrmOutputRenderElements::<GlesRenderer, crate::draw::Piece>::default();
         let drm = card.manager.lock().initialize_output(
             crtc,
@@ -237,6 +224,66 @@ impl Wm {
             light: None,
             now: Now::Ready,
         })
+    }
+
+    /// Give an output the size and the scale that a person asked for, or
+    /// else ours. The last wish counts. Its mode comes back.
+    fn shape(&self, output: &Output, info: &connector::Info) -> Option<DrmMode> {
+        let about = output.physical_properties();
+        let identity = format!("{} {} {}", about.make, about.model, about.serial_number);
+        let (mut size, mut scale) = (None, None);
+        for (name, wish) in &self.setup.screens {
+            if *name == output.name() || *name == identity {
+                match wish {
+                    Shape::Mode(wish) => size = *wish,
+                    Shape::Scale(wish) => scale = *wish,
+                }
+            }
+        }
+        let modes: Vec<_> = info.modes().iter().map(plain_mode).collect();
+        let best = plain::best_mode(&modes)?;
+        let at = size.and_then(|wish| plain::mode_like(&modes, wish)).unwrap_or(best);
+        let wayland = |(w, h, refresh, _): (i32, i32, i32, bool)| Mode {
+            size: (w, h).into(),
+            refresh,
+        };
+        let (w, h, ..) = modes[at];
+        let scale = scale.unwrap_or_else(|| plain::scale((w, h), (about.size.w, about.size.h)));
+        output.change_current_state(
+            Some(wayland(modes[at])),
+            Some(Transform::Normal),
+            Some(Scale::Fractional(scale)),
+            None,
+        );
+        output.set_preferred(wayland(modes[best]));
+        info.modes().get(at).copied()
+    }
+
+    /// Give every screen the size and scale that is wished for now.
+    pub fn shape_screens(&mut self) {
+        let Some(mut card) = self.card.take() else { return };
+        for (info, _) in connected(card.manager.device()) {
+            let Some(head) = card.heads.iter_mut().find(|h| h.connector == info.handle()) else {
+                continue;
+            };
+            let before = (head.output.current_mode(), head.output.current_scale());
+            let Some(mode) = self.shape(&head.output, &info) else {
+                continue;
+            };
+            let after = (head.output.current_mode(), head.output.current_scale());
+            if before.0 != after.0 {
+                let nothing = DrmOutputRenderElements::<GlesRenderer, crate::draw::Piece>::default();
+                if let Err(why) = head.drm.use_mode(mode, &mut card.renderer, &nothing) {
+                    eprintln!("makiniri: {} keeps its size: {why}", head.output.name());
+                    head.output.change_current_state(before.0, None, Some(before.1), None);
+                }
+            }
+            head.arrow = crate::draw::arrow(head.output.current_scale().fractional_scale());
+            head.stale = true;
+            layer_map_for_output(&head.output).arrange();
+        }
+        self.card = Some(card);
+        self.find_screens();
     }
 
     /// Tell the desk what screens there are and what the bars leave free.

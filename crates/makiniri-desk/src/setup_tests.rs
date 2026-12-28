@@ -3,6 +3,7 @@
 
 use super::{Does, Held, Keyboard, Setup, check};
 use crate::Desk;
+use makiniri_ipc::Shape;
 
 const LOGO: Held = Held {
     ctrl: false,
@@ -172,4 +173,21 @@ fn every_seed_reads_one_way() {
         count += 1;
     }
     assert!(count >= 3);
+}
+
+#[test]
+fn a_screen_has_its_size_and_scale() {
+    let setup = alone(
+        r#"output "DP-1" { mode "2560x1440@59.9"; scale 1.5; }
+        output "BOE X 1" { mode "800x600"; mode "wide"; mode "1x1@fast"; scale 99; off; }
+        output { off; }"#,
+    );
+    let shapes = [
+        ("DP-1".to_owned(), Shape::Mode(Some((2560, 1440, Some(59.9))))),
+        ("DP-1".to_owned(), Shape::Scale(Some(1.5))),
+        ("BOE X 1".to_owned(), Shape::Mode(Some((800, 600, None)))),
+    ];
+    assert_eq!(setup.screens, shapes);
+    assert_eq!(setup.left.len(), 4);
+    assert_eq!(setup.left[3], "line 2: output off: not on Linux yet");
 }

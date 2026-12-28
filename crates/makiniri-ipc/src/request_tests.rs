@@ -163,3 +163,21 @@ fn what_is_no_request_is_said() {
     assert_eq!(Request::parse("\"Dance\"").unwrap_err(), "unknown request: Dance");
     assert_eq!(Request::parse("7").unwrap_err(), "unknown request");
 }
+
+#[test]
+fn a_screen_is_changed_only_as_far_as_makes_sense() {
+    for (action, why) in [
+        (r#"{"Mode":{"mode":{"Specific":{"width":0,"height":600}}}}"#, "no width"),
+        (r#"{"Mode":{"mode":{"Specific":{"width":800}}}}"#, "no height"),
+        (r#"{"Mode":{"mode":"Wide"}}"#, "no such mode"),
+        (r#"{"Scale":{"scale":{"Specific":99}}}"#, "too large"),
+        (r#"{"Scale":{"scale":{"Specific":"big"}}}"#, "no number"),
+        (r#"{"Off":{}}"#, "not here yet"),
+    ] {
+        let line = format!(r#"{{"Output":{{"output":"DP-1","action":{action}}}}}"#);
+        assert!(super::Request::parse(&line).is_err(), "{why}");
+    }
+    let line = r#"{"Output":{"output":"DP-1","action":{"Scale":{"scale":{"Specific":2}}}}}"#;
+    let scale = super::Action::ShapeScreen("DP-1".into(), super::Shape::Scale(Some(2.0)));
+    assert_eq!(super::Request::parse(line), Ok(super::Request::Act(scale)));
+}

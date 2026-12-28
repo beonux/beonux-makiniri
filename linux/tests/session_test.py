@@ -18,7 +18,7 @@ import unittest
 
 import trial
 from keyboard import keyboard
-from trial import HERE, Trial
+from trial import ACCENT, BLACK, HERE, WINDOW, Trial
 
 CONFIG = """
 spawn-at-startup "sh" "-c" "env > started"
@@ -152,6 +152,21 @@ class SessionTests(Trial):
             self.assertEqual(self.appears(seen), "a\n")
             os.remove(seen)
 
+    def test_a_screen_takes_another_size_and_scale(self):
+        """Asked for by a program, and then left to us again."""
+        name, before = next(iter(self.ask("Outputs")["Ok"]["Outputs"].items()))
+        wide = before["logical"]["width"]
+        for words, width in (("mode 800x600", 800), ("scale 2", 400),
+                             ("mode 1x1", wide // 2), ("scale auto", wide)):  # fmt: skip
+            done = subprocess.run(
+                [trial.PROGRAM, "msg", "output", name, *words.split()],
+                env=self.env, capture_output=True, text=True, timeout=5, check=True,
+            )  # fmt: skip
+            self.assertEqual(done.stdout, '"Applied"\n')
+            now = self.ask("Outputs")["Ok"]["Outputs"][name]["logical"]["width"]
+            self.assertEqual(now, width, words)
+            self.sees(BLACK, WINDOW, ACCENT)
+
     def test_it_answers_and_ends(self):
         """A request from the command line, and the end by a key."""
         asked = subprocess.run(
@@ -171,6 +186,7 @@ class BrokenConfigTests(SessionTests):
     test_keys_move_the_focus_and_close = None
     test_a_locked_screen_opens_nothing = None
     test_the_config_file_is_read_again = None
+    test_a_screen_takes_another_size_and_scale = None
 
     def test_it_answers_and_ends(self):
         """The window of the test is there, and requests are answered."""

@@ -9,6 +9,7 @@
 //! over an earlier one, so a file that is included last has the last word.
 //! What the desk cannot do is named in `left`, never dropped in silence.
 
+use makiniri_ipc::Shape;
 use makiniri_layout::{
     actions, config,
     kdl::{self, Node, Value},
@@ -99,6 +100,9 @@ pub struct Setup {
     pub tap: bool,
     /// The page follows the fingers.
     pub natural: bool,
+    /// Screens, by name or by maker, model and serial number, and what each
+    /// is to become.
+    pub screens: Vec<(String, Shape)>,
     /// Lines that the desk cannot do, and why.
     pub left: Vec<String>,
     binds: Vec<Bind>,
@@ -128,6 +132,7 @@ impl Setup {
                     let named = node.children.iter().map(|n| (n.name.clone(), text_of(n)));
                     self.env.extend(named);
                 }
+                "output" => self.screen(node),
                 "input" => node.children.iter().for_each(|d| self.device(d)),
                 _ => {}
             }
@@ -171,6 +176,23 @@ impl Setup {
                 });
             }
             Err(why) => self.left.push(format!("line {}: {}: {why}", node.line, node.name)),
+        }
+    }
+
+    fn screen(&mut self, node: &Node) {
+        let Some(name) = text_of(node) else { return };
+        for child in &node.children {
+            let shape = match (child.name.as_str(), child.args.first()) {
+                ("mode", Some(Value::Str(size))) => size_of(size).map(|s| Shape::Mode(Some(s))),
+                ("scale", Some(Value::Num(n))) if (0.5..=10.0).contains(n) => Some(Shape::Scale(Some(*n))),
+                _ => None,
+            };
+            match shape {
+                Some(shape) => self.screens.push((name.clone(), shape)),
+                None => self
+                    .left
+                    .push(format!("line {}: output {}: not on Linux yet", child.line, child.name)),
+            }
         }
     }
 
@@ -276,6 +298,14 @@ fn does(node: &Node) -> Result<Does, &'static str> {
 /// Whether the layout itself has this command.
 fn known(words: &[String]) -> bool {
     actions::find(&words[0]).is_some_and(|a| a.run.is_some())
+}
+
+/// `1920x1080@60`: the size, and the rate when it is given.
+fn size_of(text: &str) -> Option<(i32, i32, Option<f64>)> {
+    let (size, rate) = text.split_once('@').map_or((text, None), |(s, r)| (s, Some(r)));
+    let (width, height) = size.split_once('x')?;
+    let rate = rate.map(str::parse).transpose().ok()?;
+    Some((width.parse().ok()?, height.parse().ok()?, rate))
 }
 
 fn text_of(node: &Node) -> Option<String> {

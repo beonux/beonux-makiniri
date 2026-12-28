@@ -5,7 +5,7 @@
 
 use crate::wm::Wm;
 use makiniri_desk::Effect;
-use makiniri_ipc::{Inbox, Outbox, Request, State, chosen, failed, handled};
+use makiniri_ipc::{Inbox, Outbox, Request, State, chosen, failed, handled, shaped};
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic};
 use std::{
     collections::BTreeMap,
@@ -168,10 +168,13 @@ impl Wm {
         self.dirty = true;
         vec![match self.desk.act(action) {
             Ok(effect) => {
-                if let Some(effect) = effect {
-                    self.carry_out(&effect);
+                if let Some(effect) = &effect {
+                    self.carry_out(effect);
                 }
-                handled()
+                match effect {
+                    Some(Effect::ShapeScreen(name, _)) => shaped(self.outputs().iter().any(|o| o.name() == name)),
+                    _ => handled(),
+                }
             }
             Err(why) => failed(&why),
         }]
@@ -199,6 +202,10 @@ impl Wm {
         match effect {
             Effect::Quit => self.running = false,
             Effect::Reload => self.reload(),
+            Effect::ShapeScreen(name, shape) => {
+                self.setup.screens.push((name.clone(), *shape));
+                self.shape_screens();
+            }
             Effect::Screens(on) => self.light_screens(*on),
             Effect::Close(ids) => self.ask_to_close(ids),
             Effect::Tell(id, name) => self.tell_choice(*id, name),

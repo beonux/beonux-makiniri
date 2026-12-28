@@ -4,11 +4,11 @@
 //! What the shell is told, and what it asks for.
 
 use crate::Desk;
-use makiniri_ipc::{Action, Output, State, Which, Window, Workspace};
+use makiniri_ipc::{Action, Output, Shape, State, Which, Window, Workspace};
 use std::collections::BTreeMap;
 
 /// What only the host can do.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
     /// End the session.
     Quit,
@@ -16,6 +16,8 @@ pub enum Effect {
     Reload,
     /// Turn every screen on, or off.
     Screens(bool),
+    /// Change a screen, by its name.
+    ShapeScreen(String, Shape),
     /// Ask these windows to close. Each may ask the person first.
     Close(Vec<u32>),
     /// Tell the program of this window what a person chose.
@@ -40,6 +42,7 @@ impl Desk {
         match action {
             Action::Quit => return Ok(Some(Effect::Quit)),
             Action::Reload => return Ok(Some(Effect::Reload)),
+            Action::ShapeScreen(name, shape) => return Ok(Some(Effect::ShapeScreen(name.clone(), *shape))),
             Action::Screens(on) => return Ok(Some(Effect::Screens(*on))),
             Action::CloseWindow(id) => return self.to_close(*id).map(Some),
             Action::FocusWindow(id) => {

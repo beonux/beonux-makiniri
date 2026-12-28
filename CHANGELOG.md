@@ -40,6 +40,9 @@ All notable changes are recorded here, in the form of
 - `linux/session/` runs the window manager as a service of the person who
   signs in, and `makiniri msg` puts a request to the one that runs. No
   image has them yet, and the service itself is not tested yet.
+- A person can choose the size, the rate and the scale of a screen, in the
+  config file or by a message. Missing: turning one, placing it, and
+  switching a single one off.
 - A ring around each window says how the work in it stands: at rest, at
   work, waiting for a person, or failed until the person acknowledges it.
   Each has a form of its own and is seen on any wallpaper, and none moves

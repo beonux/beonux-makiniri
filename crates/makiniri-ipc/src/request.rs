@@ -6,7 +6,7 @@
 use crate::json::{Value, parse};
 
 /// One request, a line.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Request {
     /// The version of the window manager.
     Version,
@@ -26,6 +26,15 @@ pub enum Request {
     Act(Action),
 }
 
+/// What a screen is to become. No value leaves the choice to us.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shape {
+    /// Width and height in pixels, and pictures in a second.
+    Mode(Option<(i32, i32, Option<f64>)>),
+    /// How much larger everything is drawn.
+    Scale(Option<f64>),
+}
+
 /// Which workspace is meant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Which {
@@ -38,7 +47,7 @@ pub enum Which {
 }
 
 /// What the shell and `niri msg action` ask for.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     /// End the session.
     Quit,
@@ -66,6 +75,8 @@ pub enum Action {
         /// Which one.
         which: Option<Which>,
     },
+    /// Change a screen, by its name.
+    ShapeScreen(String, Shape),
     /// Name a workspace, or the one shown; no name takes it away.
     NameWorkspace {
         /// The name.
@@ -113,6 +124,12 @@ impl Request {
         if let Some(action) = value.get("Action") {
             return Action::read(action).map(Self::Act);
         }
+        if let Some(output) = value.get("Output") {
+            let shaped = Shape::read(output).map(|(name, shape)| Action::ShapeScreen(name, shape));
+            return shaped
+                .map(Self::Act)
+                .ok_or_else(|| "unknown change of an output".into());
+        }
         match value.text() {
             Some("Version") => Ok(Self::Version),
             Some("Outputs") => Ok(Self::Outputs),
@@ -124,6 +141,31 @@ impl Request {
             Some(name) => Err(format!("unknown request: {name}")),
             None => Err("unknown request".into()),
         }
+    }
+}
+
+impl Shape {
+    /// The screen meant, and what it is to become.
+    fn read(value: &Value) -> Option<(String, Self)> {
+        let name = value.get("output")?.text()?.to_owned();
+        let action = value.get("action")?;
+        let to = |kind, member| action.get(kind)?.get(member);
+        let auto = |v: &Value| v.text() == Some("Automatic");
+        if let Some(mode) = to("Mode", "mode") {
+            if auto(mode) {
+                return Some((name, Self::Mode(None)));
+            }
+            let exact = mode.get("Specific")?;
+            let side = |member| i32::try_from(exact.get(member)?.count()?).ok().filter(|n| *n > 0);
+            let rate = exact.get("refresh").and_then(Value::number);
+            return Some((name, Self::Mode(Some((side("width")?, side("height")?, rate)))));
+        }
+        let scale = to("Scale", "scale")?;
+        if auto(scale) {
+            return Some((name, Self::Scale(None)));
+        }
+        let factor = scale.get("Specific")?.number().filter(|n| (0.5..=10.0).contains(n))?;
+        Some((name, Self::Scale(Some(factor))))
     }
 }
 

@@ -104,6 +104,13 @@ pub fn chosen(window: u64, action: &str) -> String {
     map([("WindowActionChosen", words)]).to_string()
 }
 
+/// The answer to a change of a screen: whether there is one by that name.
+#[must_use]
+pub fn shaped(found: bool) -> String {
+    let how = if found { "Applied" } else { "OutputWasMissing" };
+    ok(map([("OutputConfigChanged", how.into())]))
+}
+
 /// The event that says that the config file was read again, or that it
 /// could not be and the old one stays.
 #[must_use]

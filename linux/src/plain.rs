@@ -12,6 +12,18 @@ pub fn best_mode(modes: &[(i32, i32, i32, bool)]) -> Option<usize> {
     (0..modes.len()).max_by_key(|at| rank(&modes[*at]))
 }
 
+/// The mode a person asked for: its size exactly, and the rate nearest to
+/// theirs, or the fastest. None when the screen does not have that size.
+pub fn mode_like(modes: &[(i32, i32, i32, bool)], wish: (i32, i32, Option<f64>)) -> Option<usize> {
+    let (w, h, rate) = wish;
+    let far = |m: &(i32, i32, i32, bool)| match rate {
+        Some(rate) => (f64::from(m.2) - rate * 1000.0).abs(),
+        None => -f64::from(m.2),
+    };
+    let fits = (0..modes.len()).filter(|at| (modes[*at].0, modes[*at].1) == (w, h));
+    fits.min_by(|a, b| far(&modes[*a]).total_cmp(&far(&modes[*b])))
+}
+
 /// How large things are drawn on a screen of this many pixels and
 /// millimetres: 1, 1.5 or 2. A screen that does not know its size gets 1.
 pub fn scale(pixels: (i32, i32), millimetres: (i32, i32)) -> f64 {
@@ -121,6 +133,19 @@ mod tests {
             "else the largest and fastest"
         );
         assert_eq!(best_mode(&[]), None);
+    }
+
+    #[test]
+    fn a_person_chooses_the_size_and_the_rate() {
+        let modes = [
+            (1920, 1080, 59_940, true),
+            (1920, 1080, 144_000, false),
+            (1280, 720, 60_000, false),
+        ];
+        assert_eq!(mode_like(&modes, (1920, 1080, None)), Some(1), "the fastest");
+        assert_eq!(mode_like(&modes, (1920, 1080, Some(60.0))), Some(0), "the nearest");
+        assert_eq!(mode_like(&modes, (1280, 720, None)), Some(2));
+        assert_eq!(mode_like(&modes, (800, 600, None)), None);
     }
 
     #[test]

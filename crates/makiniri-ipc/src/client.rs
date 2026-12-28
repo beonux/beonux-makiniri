@@ -26,9 +26,34 @@ pub fn line(words: &[&str]) -> Result<String, String> {
             let action = Value::Map(vec![(camel(name), Value::Map(words))]);
             Ok(map([("Action", action)]).to_string())
         }
+        ["output", name, what, to] => shape(name, what, to),
         [name] => Ok(Value::from(camel(name).as_str()).to_string()),
         [_, extra, ..] => Err(format!("one word too many: {extra}")),
     }
+}
+
+/// `output DP-1 mode 1920x1080@60`, or `scale 1.5`; `auto` leaves it to us.
+fn shape(name: &str, what: &str, to: &str) -> Result<String, String> {
+    let value = match (what, to) {
+        ("mode" | "scale", "auto") => Some("Automatic".into()),
+        ("mode", size) => mode(size).map(|m| map([("Specific", m)])),
+        ("scale", factor) => factor.parse::<f64>().ok().map(|f| map([("Specific", f.into())])),
+        _ => None,
+    };
+    let value = value.ok_or("an output takes mode WIDTHxHEIGHT[@RATE] or scale NUMBER, or auto for either")?;
+    let action = Value::Map(vec![(camel(what), map([(what, value)]))]);
+    Ok(map([("Output", map([("output", name.into()), ("action", action)]))]).to_string())
+}
+
+fn mode(size: &str) -> Option<Value> {
+    let (size, rate) = size.split_once('@').map_or((size, None), |(s, r)| (s, Some(r)));
+    let (width, height) = size.split_once('x')?;
+    let rate = rate.map(str::parse::<f64>).transpose().ok()?;
+    Some(map([
+        ("width", width.parse::<u64>().ok()?.into()),
+        ("height", height.parse::<u64>().ok()?.into()),
+        ("refresh", rate.into()),
+    ]))
 }
 
 /// `focus-window` as the messages spell it: `FocusWindow`.
@@ -87,7 +112,7 @@ pub fn answer(line: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::{answer, line};
-    use crate::{Action, Request, Which};
+    use crate::{Action, Request, Shape, Which, shaped};
 
     fn read(words: &str) -> Request {
         let words: Vec<&str> = words.split(' ').collect();
@@ -104,6 +129,14 @@ mod tests {
         let to = |which| Request::Act(Action::FocusWorkspace(which));
         assert_eq!(read("action focus-workspace 2"), to(Which::Index(2)));
         assert_eq!(read("action focus-workspace mail"), to(Which::Name("mail".into())));
+        let shape = |shape| Request::Act(Action::ShapeScreen("DP-1".into(), shape));
+        let mode = Shape::Mode(Some((1920, 1080, Some(59.9))));
+        assert_eq!(read("output DP-1 mode 1920x1080@59.9"), shape(mode));
+        let mode = Shape::Mode(Some((800, 600, None)));
+        assert_eq!(read("output DP-1 mode 800x600"), shape(mode));
+        assert_eq!(read("output DP-1 mode auto"), shape(Shape::Mode(None)));
+        assert_eq!(read("output DP-1 scale 1.5"), shape(Shape::Scale(Some(1.5))));
+        assert_eq!(read("output DP-1 scale auto"), shape(Shape::Scale(None)));
         let screen = Action::FocusMonitor("DP-1".into());
         assert_eq!(read("action focus-monitor DP-1"), Request::Act(screen));
     }
@@ -113,12 +146,18 @@ mod tests {
         assert!(line(&["--json"]).unwrap_err().starts_with("msg takes"));
         assert!(line(&["action"]).unwrap_err().starts_with("action takes"));
         assert_eq!(line(&["windows", "now"]).unwrap_err(), "one word too many: now");
+        for wrong in ["mode wide", "mode 1x", "mode 1x1@fast", "scale big", "colour auto"] {
+            let words: Vec<&str> = ["output", "DP-1"].into_iter().chain(wrong.split(' ')).collect();
+            assert!(line(&words).unwrap_err().starts_with("an output takes"), "{wrong}");
+        }
         assert_eq!(line(&["action", "quit", "now"]).unwrap_err(), "quit takes no now");
     }
 
     #[test]
     fn an_answer_is_printed_without_its_wrapping() {
         assert_eq!(answer(r#"{"Ok":{"Windows":[]}}"#).unwrap(), "[]");
+        assert_eq!(answer(&shaped(true)).unwrap(), "\"Applied\"");
+        assert_eq!(answer(&shaped(false)).unwrap(), "\"OutputWasMissing\"");
         assert_eq!(answer(r#"{"Ok":"Handled"}"#).unwrap(), "");
         assert_eq!(answer(r#"{"Err":"no such window"}"#).unwrap_err(), "no such window");
         assert!(answer("[]").unwrap_err().contains("neither"));

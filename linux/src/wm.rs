@@ -199,6 +199,7 @@ impl Wm {
             Ok(setup) => {
                 self.setup = setup;
                 self.set_layout();
+                self.shape_screens();
                 if let Some(keyboard) = self.seat.get_keyboard() {
                     let keys = self.setup.keyboard.clone();
                     keyboard.change_repeat_info(keys.rate, keys.delay);
