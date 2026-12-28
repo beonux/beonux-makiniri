@@ -31,6 +31,7 @@ mod round;
 mod scale;
 mod screens;
 mod session;
+mod share;
 mod shell;
 mod touch;
 mod watch;

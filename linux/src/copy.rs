@@ -110,16 +110,17 @@ impl Wm {
         Ok(file.write_all(&png::file(width, &pixels))?)
     }
 
+    /// The screen of a window; any for one that was put away.
+    pub fn head_of<'a>(&self, heads: &'a [Head], id: u32) -> Option<&'a Head> {
+        let place = self.desk.place_of(id);
+        let on = |h: &&Head| place.is_some_and(|(screen, _)| screen.name == h.output.name());
+        heads.iter().find(on).or(heads.first())
+    }
+
     fn window_picture(&self, card: &mut Card, id: u32, pointer: bool) -> Result<(u32, Vec<u8>), Box<dyn Error>> {
         let window = self.windows.get(&id).ok_or("no such window")?;
         let place = self.desk.place_of(id);
-        let on = |h: &&Head| place.is_some_and(|(screen, _)| screen.name == h.output.name());
-        let head = card
-            .heads
-            .iter()
-            .find(on)
-            .or(card.heads.first())
-            .ok_or("there is no screen")?;
+        let head = self.head_of(&card.heads, id).ok_or("there is no screen")?;
         let scale = Scale::from(head.output.current_scale().fractional_scale());
         let area = Rectangle::from_size(window.geometry().size);
         let mut pieces = Vec::new();
@@ -142,7 +143,7 @@ impl Wm {
 }
 
 /// Draw into memory of ours and read a part of it.
-fn paint(
+pub fn paint(
     renderer: &mut GlesRenderer,
     (size, turn): (Size<i32, Physical>, Transform),
     scale: Scale<f64>,
@@ -201,7 +202,7 @@ fn within(output: &Output, wish: Option<[i32; 4]>) -> Option<[i32; 4]> {
 /// Copy a picture into the memory of a program, which must be as large as
 /// it was told.
 #[allow(unsafe_code)]
-fn store(buffer: &WlBuffer, (w, h): (i32, i32), picture: &[u8]) -> Result<(), Box<dyn Error>> {
+pub fn store(buffer: &WlBuffer, (w, h): (i32, i32), picture: &[u8]) -> Result<(), Box<dyn Error>> {
     with_buffer_contents_mut(buffer, |memory, length, about| {
         let fits = (about.width, about.height, about.stride, about.format) == (w, h, w * 4, Format::Xrgb8888);
         let from = usize::try_from(about.offset)?;

@@ -59,6 +59,9 @@ impl Wm {
             self.read_pointer();
         }
         let Some(mut card) = self.card.take() else { return };
+        if card.active {
+            self.share(&mut card, changed);
+        }
         for head in &mut card.heads {
             if card.active {
                 self.take_shots(&mut card.renderer, &card.shaders, head, changed);

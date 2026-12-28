@@ -97,6 +97,7 @@ pub struct Protocols {
     pub activation: XdgActivationState,
     pub frames: KdeDecorationState,
     pub memory: DmabufState,
+    pub share: crate::share::Share,
 }
 
 /// The window manager.
@@ -346,6 +347,7 @@ impl Wm {
             locks: SessionLockManagerState::new::<Self, _>(d, trusted),
             activation: XdgActivationState::new::<Self>(d),
             frames: KdeDecorationState::new::<Self>(d, Mode::Server),
+            share: crate::share::Share::offer(d),
             memory: DmabufState::new(),
         }
     }
@@ -368,6 +370,7 @@ impl Wm {
             self.give_focus();
             self.tell_shell();
             self.tell_docks();
+            self.tell_sharers();
         }
         self.draw();
         if let Err(why) = self.display.flush_clients() {

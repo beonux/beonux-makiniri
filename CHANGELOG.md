@@ -116,6 +116,10 @@ All notable changes are recorded here, in the form of
   and not without one.
 - A game can hold the mouse, or keep it inside its window. The lock and a
   change of window always free it.
+- A screen or one window can be shared in a call or recorded
+  (`ext-image-copy-capture`). A picture is sent when something changed. While
+  the screen is locked, a shared window stands still and a shared screen shows
+  the lock.
 - Programs outside a sandbox can take pictures of a screen or of a part of
   it, now or when it changes next. A message writes a picture of one window
   to a new file. A picture of a locked screen shows the lock.
