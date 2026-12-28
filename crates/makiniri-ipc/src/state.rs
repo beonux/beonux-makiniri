@@ -80,6 +80,24 @@ pub struct Mark {
     pub offers: Vec<[&'static str; 3]>,
 }
 
+/// Where the pill of a window is seen: in the middle of a window's top
+/// edge, in points from the corner of its screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pill {
+    /// The window it is for.
+    pub window: u64,
+    /// The screen it is on.
+    pub output: String,
+    /// The left edge of the window.
+    pub x: i32,
+    /// The top of the pill.
+    pub y: i32,
+    /// The width of the window.
+    pub width: i32,
+    /// The height of the pill: one row, or two with those of the cluster.
+    pub height: i32,
+}
+
 /// All there is to tell.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
@@ -91,6 +109,8 @@ pub struct State {
     pub windows: Vec<Window>,
     /// Whether all windows are shown.
     pub overview: bool,
+    /// The pill that is seen, if there is one.
+    pub pill: Option<Pill>,
 }
 
 /// The answer to an action that was taken on.
@@ -171,6 +191,10 @@ impl State {
         if before.is_none_or(|b| b.overview != self.overview) {
             lines.push(map([("OverviewOpenedOrClosed", self.overview())]).to_string());
         }
+        if before.is_none_or(|b| b.pill != self.pill) {
+            let seen = map([("pill", self.pill.as_ref().map(pill).into())]);
+            lines.push(map([("BeonuxPillChanged", seen)]).to_string());
+        }
         lines
     }
 
@@ -198,6 +222,17 @@ impl State {
     fn windows(&self) -> Value {
         Value::List(self.windows.iter().map(window).collect())
     }
+}
+
+fn pill(p: &Pill) -> Value {
+    map([
+        ("window", p.window.into()),
+        ("output", p.output.as_str().into()),
+        ("x", p.x.into()),
+        ("y", p.y.into()),
+        ("width", p.width.into()),
+        ("height", p.height.into()),
+    ])
 }
 
 fn output(o: &Output) -> Value {

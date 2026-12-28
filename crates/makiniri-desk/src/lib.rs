@@ -21,6 +21,7 @@ mod desk;
 pub mod edid;
 mod full;
 mod overview;
+mod pill;
 mod ring;
 pub mod setup;
 mod shell;

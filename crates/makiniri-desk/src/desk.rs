@@ -3,7 +3,7 @@
 
 //! Screens and windows, and where each window goes.
 
-use crate::{Look, cluster::Kept};
+use crate::{Look, cluster::Kept, pill::Asked};
 use makiniri_layout::{Layout, Rect, Strip, Width, WindowId, actions};
 use std::collections::BTreeMap;
 
@@ -56,6 +56,8 @@ pub struct Desk {
     pub(crate) look: Look,
     /// All windows are shown, small.
     pub(crate) overview: bool,
+    /// What a person does that shows a pill.
+    pub(crate) asked: Asked,
     share: Option<f64>,
 }
 
@@ -95,6 +97,7 @@ impl Desk {
             gap,
             look: Look::default(),
             overview: false,
+            asked: Asked::default(),
             share: None,
         }
     }

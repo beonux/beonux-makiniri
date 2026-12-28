@@ -129,6 +129,11 @@ impl Desk {
         self.kept.entry(id).and_modify(|k| k.signal.acknowledge());
     }
 
+    /// Whether no other window belongs to this one.
+    pub(crate) fn is_alone(&self, id: u32) -> bool {
+        self.cluster(self.lead(id)).len() < 2
+    }
+
     fn offers(&self, id: u32) -> Vec<&'static Offer> {
         let role = self.kept.get(&id).map(|k| k.role).unwrap_or_default();
         offers(role, self.status(id))
@@ -136,6 +141,7 @@ impl Desk {
 
     /// Do what the pill of a window offers.
     pub(crate) fn take(&mut self, id: u32, name: &str) -> Result<Option<Effect>, String> {
+        self.near_pill(None);
         let offers = self.offers(id);
         let offer = offers.iter().find(|o| o.name == name).ok_or("not offered now")?;
         match (offer.by, offer.name) {
@@ -166,6 +172,7 @@ impl Desk {
 
     /// Do something with the whole cluster of a window.
     pub(crate) fn take_all(&mut self, id: u32, name: &str) -> Result<Option<Effect>, String> {
+        self.near_pill(None);
         let lead = self.lead(id);
         match name {
             "park" => self.park(id),

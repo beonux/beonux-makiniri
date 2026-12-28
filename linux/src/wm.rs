@@ -8,6 +8,7 @@ use crate::{
     copy::Shot,
     idle::Idle,
     lock::Locked,
+    pill::Clocks,
     rings::Rings,
     session::{self, Programs},
     shell::Shell,
@@ -130,6 +131,8 @@ pub struct Wm {
     pub ours: Vec<Keycode>,
     /// The clock of the one that is held and goes on.
     pub held: Option<RegistrationToken>,
+    /// What may show the pill of a window.
+    pub clocks: Clocks,
     /// Pictures that programs wait for.
     pub shots: Vec<Shot>,
     /// Whether something changed since the last picture.
@@ -194,6 +197,7 @@ impl Wm {
             locked: Locked::default(),
             shell,
             rings: Rings::default(),
+            clocks: Clocks::default(),
             shots: Vec::new(),
             setup,
             watch,

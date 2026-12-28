@@ -37,6 +37,11 @@ All notable changes are recorded here, in the form of
   it never keeps a person out: the desktop then starts with our own file,
   and says why. A held key repeats its action. A changed file,
   or one it includes, is used at once.
+- The pill of a window: what can be done with it now, at its top edge. The
+  desk says when it is seen and where, the shell draws it. It comes while
+  Super is held, when the pointer rests on the middle of a window's top
+  edge, and as long as the window in use waits for a person. Windows that
+  belong together have a second row, for all of them at once.
 - The overview on Linux: every workspace of a screen, small, one below the
   other, with the one in use in the middle. Arrow keys move, Return and
   Escape leave, and a click goes to a window or a workspace. Windows keep

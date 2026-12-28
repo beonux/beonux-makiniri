@@ -121,6 +121,7 @@ impl Wm {
             event.time(),
             |wm, held, key| wm.meant(*held, &key, down),
         );
+        self.super_key(keyboard.modifier_state().logo);
         if down && pressed.is_some() {
             self.ours.push(event.key_code());
         }
@@ -225,6 +226,7 @@ impl Wm {
         let areas: Vec<_> = self.desk.screens().iter().map(|s| s.area).collect();
         let location = plain::on_screen(&areas, at.x, at.y).into();
         let under = self.under(location);
+        self.near_edge(location, under.as_ref().map(|(surface, _)| surface));
         pointer.motion(
             self,
             under,

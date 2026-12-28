@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Mark, Output, State, Window, Workspace, chosen, failed};
+use super::{Mark, Output, Pill, State, Window, Workspace, chosen, failed};
 use crate::json::{Value, parse};
 use crate::{Action, Request};
 
@@ -49,6 +49,7 @@ fn state() -> State {
             window(9, None, None),
         ],
         overview: false,
+        pill: None,
     }
 }
 
@@ -158,7 +159,12 @@ fn a_listener_hears_all_at_first_and_then_only_what_changed() {
     let old = state();
     assert_eq!(
         names(old.events(None)),
-        ["WorkspacesChanged", "WindowsChanged", "OverviewOpenedOrClosed"]
+        [
+            "WorkspacesChanged",
+            "WindowsChanged",
+            "OverviewOpenedOrClosed",
+            "BeonuxPillChanged"
+        ]
     );
     assert_eq!(old.events(Some(&old)), Vec::<String>::new());
     let mut new = state();
@@ -173,4 +179,21 @@ fn a_listener_hears_all_at_first_and_then_only_what_changed() {
     assert_eq!(new.events(Some(&old)), [told]);
     let answer = r#"{"Ok":{"OverviewState":{"is_open":true}}}"#;
     assert_eq!(new.answer(&Request::OverviewState, ""), answer);
+}
+
+#[test]
+fn a_pill_is_told_when_it_comes_and_goes() {
+    let mut new = state();
+    new.pill = Some(Pill {
+        window: 7,
+        output: "eDP-1".into(),
+        x: 8,
+        y: 34,
+        width: 900,
+        height: 44,
+    });
+    let told = r#"{"BeonuxPillChanged":{"pill":{"window":7,"output":"eDP-1","x":8,"y":34,"width":900,"height":44}}}"#;
+    assert_eq!(new.events(Some(&state())), [told]);
+    let gone = state().events(Some(&new));
+    assert_eq!(gone, [r#"{"BeonuxPillChanged":{"pill":null}}"#]);
 }

@@ -169,17 +169,18 @@ class SessionTests(Trial):
         config, more = pathlib.Path("config.kdl"), pathlib.Path("more/keys.kdl")
         config.write_text(CONFIG + 'include "more/keys.kdl"\n', encoding="utf-8")
         time.sleep(0.5)
-        self.ask({"Output": {"output": "Virtual-1", "action": {"Scale": {"scale": {"Specific": 2}}}}})
-        for name in ("one", "two"):
+        (name,) = self.ask("Outputs")["Ok"]["Outputs"]
+        self.ask({"Output": {"output": name, "action": {"Scale": {"scale": {"Specific": 2}}}}})
+        for word in ("one", "two"):
             more.parent.mkdir(exist_ok=True)
-            time.sleep(0.5 if name == "one" else 0)
+            time.sleep(0.5 if word == "one" else 0)
             fresh = pathlib.Path("more/new")
-            keys = 'binds { Mod+T { spawn "sh" "-c" "echo a > %s-more"; }; }' % name
+            keys = 'binds { Mod+T { spawn "sh" "-c" "echo a > %s-more"; }; }' % word
             fresh.write_text(keys, encoding="utf-8")
             fresh.rename(more)  # as editors save
             time.sleep(0.5)
             self.press("super+t")
-            self.assertIsNotNone(self.appears(f"{name}-more"))
+            self.assertIsNotNone(self.appears(f"{word}-more"))
         (_, screen), = self.ask("Outputs")["Ok"]["Outputs"].items()
         self.assertEqual(screen["logical"]["scale"], 2.0)
 

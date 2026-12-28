@@ -18,6 +18,7 @@ mod idle;
 mod input;
 mod lock;
 mod night;
+mod pill;
 mod plain;
 mod png;
 mod rings;

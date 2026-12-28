@@ -178,6 +178,7 @@ impl Desk {
             workspaces: self.told_workspaces(),
             windows: self.told_windows(),
             overview: self.overview,
+            pill: self.pill(),
         }
     }
 
