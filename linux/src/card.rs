@@ -23,7 +23,7 @@ use smithay::{
             output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
         },
         egl::{EGLContext, EGLDisplay},
-        renderer::{element::memory::MemoryRenderBuffer, gles::GlesRenderer},
+        renderer::gles::GlesRenderer,
         session::Session,
         udev::{UdevBackend, UdevEvent, primary_gpu},
     },
@@ -89,8 +89,6 @@ pub struct Head {
     /// What it can show.
     pub modes: Vec<(i32, i32, i32, bool)>,
     global: GlobalId,
-    /// The pointer at this screen's scale.
-    pub arrow: MemoryRenderBuffer,
     /// Something changed since its last picture.
     pub stale: bool,
     /// It shows a picture without the desktop.
@@ -198,7 +196,6 @@ impl Wm {
     fn light(&self, card: &mut Card, info: &connector::Info, crtc: crtc::Handle) -> Result<Head, Box<dyn Error>> {
         let output = Output::new(name(info), properties(card.manager.device(), info));
         let mode = self.shape(&output, info).ok_or("it has no mode")?;
-        let scale = output.current_scale().fractional_scale();
         let nothing = DrmOutputRenderElements::<GlesRenderer, crate::draw::Piece>::default();
         let drm = card.manager.lock().initialize_output(
             crtc,
@@ -211,7 +208,6 @@ impl Wm {
         )?;
         Ok(Head {
             global: output.create_global::<Self>(&self.display),
-            arrow: crate::draw::arrow(scale),
             connector: info.handle(),
             modes: info.modes().iter().map(plain_mode).collect(),
             output,

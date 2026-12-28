@@ -5,18 +5,16 @@
 
 use crate::{
     card::{Head, Now},
-    plain,
     round::{Drawn, Rounded, Shaders},
     wm::Wm,
 };
 use smithay::{
     backend::{
-        allocator::Fourcc,
         drm::compositor::{FrameFlags, PrimaryPlaneElement},
         renderer::{
             element::{
                 AsRenderElements, Kind,
-                memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
+                memory::MemoryRenderBufferRenderElement,
                 solid::SolidColorRenderElement,
                 surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
             },
@@ -24,13 +22,13 @@ use smithay::{
         },
     },
     desktop::{PopupManager, Window, layer_map_for_output, utils::send_frames_surface_tree},
-    input::pointer::{CursorImageStatus, CursorImageSurfaceData},
+    input::pointer::{CursorIcon, CursorImageStatus, CursorImageSurfaceData},
     output::Output,
     reexports::{
         calloop::timer::{TimeoutAction, Timer},
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{IsAlive, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
+    utils::{IsAlive, Logical, Physical, Point, Rectangle, Scale, Size},
     wayland::{compositor::with_states, shell::wlr_layer::Layer},
 };
 use std::time::Duration;
@@ -50,20 +48,6 @@ smithay::backend::renderer::element::render_elements! {
     Rounded=Rounded,
 }
 
-/// The pointer's picture at `scale`.
-pub fn arrow(scale: f64) -> MemoryRenderBuffer {
-    #[allow(clippy::cast_possible_truncation)] // 24, 36 or 48
-    let side = (f64::from(plain::ARROW) * scale).round() as i32;
-    MemoryRenderBuffer::from_slice(
-        &plain::arrow(side),
-        Fourcc::Argb8888,
-        (side, side),
-        1,
-        Transform::Normal,
-        None,
-    )
-}
-
 impl Wm {
     /// Draw every screen that changed and is ready for a new picture.
     pub fn draw(&mut self) {
@@ -71,6 +55,7 @@ impl Wm {
         if changed {
             self.gliding = self.desk.glide(self.since_start(), self.drag.is_some());
             self.turn_rings();
+            self.read_pointer();
         }
         let Some(mut card) = self.card.take() else { return };
         for head in &mut card.heads {
@@ -157,7 +142,7 @@ impl Wm {
         let output = &head.output;
         let scale = Scale::from(output.current_scale().fractional_scale());
         let mut pieces = if pointer {
-            self.pointer_pieces(renderer, head, output.current_location(), scale)
+            self.pointer_pieces(renderer, output.current_location(), scale)
         } else {
             Vec::new()
         };
@@ -201,7 +186,6 @@ impl Wm {
     pub fn pointer_pieces(
         &self,
         renderer: &mut GlesRenderer,
-        head: &Head,
         corner: Point<i32, Logical>,
         scale: Scale<f64>,
     ) -> Vec<Piece> {
@@ -219,18 +203,13 @@ impl Wm {
                 let at = (at - spot.to_f64()).to_physical_precise_round(scale);
                 tree(renderer, surface, at, scale, Kind::Cursor)
             }
-            _ => {
-                let at = at.to_physical(scale);
-                let size = Some((plain::ARROW, plain::ARROW).into());
-                let drawn = MemoryRenderBufferRenderElement::from_buffer(
-                    renderer,
-                    at,
-                    &head.arrow,
-                    None,
-                    None,
-                    size,
-                    Kind::Cursor,
-                );
+            shape => {
+                // A program's own picture that is gone leaves the arrow.
+                let icon = match shape {
+                    CursorImageStatus::Named(icon) => *icon,
+                    _ => CursorIcon::Default,
+                };
+                let drawn = self.pointers.piece(renderer, icon, (at, scale), self.pointer_time());
                 drawn.map(Piece::from).into_iter().collect()
             }
         }

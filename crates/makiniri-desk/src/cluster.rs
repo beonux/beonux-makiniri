@@ -258,9 +258,7 @@ impl Desk {
         let radius = self.small_radius();
         let rings = areas.iter().map(|(id, area)| {
             let status = self.status(*id);
-            let time = step_ms(status)
-                .filter(|_| !self.still && !self.gliding.calm)
-                .map(u64::from);
+            let time = step_ms(status).filter(|_| !self.is_still()).map(u64::from);
             let left = time.map(|t| t - ms % t);
             next = [next, left].into_iter().flatten().min();
             // The count may start again after 27 years.

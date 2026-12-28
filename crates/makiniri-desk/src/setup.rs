@@ -9,7 +9,7 @@
 //! over an earlier one, so a file that is included last has the last word.
 //! What the desk cannot do is named in `left`, never dropped in silence.
 
-use crate::Look;
+use crate::{Look, cursor::is_name};
 use makiniri_ipc::{Shape, TURNS};
 use makiniri_layout::{
     actions, config,
@@ -116,6 +116,8 @@ pub struct Setup {
     /// Screens, by name or by maker, model and serial number, and what each
     /// is to become.
     pub screens: Vec<(String, Shape)>,
+    /// The theme of the pointer, and its size.
+    pub pointer: (Option<String>, Option<u32>),
     /// Nothing moves on its own.
     pub calm: bool,
     /// How windows look.
@@ -150,6 +152,7 @@ impl Setup {
                     let named = node.children.iter().map(|n| (n.name.clone(), text_of(n)));
                     self.env.extend(named);
                 }
+                "cursor" => node.children.iter().for_each(|c| self.pointer(c)),
                 "animations" => self.calm = node.children.iter().any(|c| c.name == "off"),
                 "output" => self.screen(node),
                 "layout" => self.shadow(node),
@@ -203,6 +206,15 @@ impl Setup {
                 });
             }
             Err(why) => self.left.push(format!("line {}: {}: {why}", node.line, node.name)),
+        }
+    }
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // the range is checked first
+    fn pointer(&mut self, node: &Node) {
+        match (node.name.as_str(), node.args.first()) {
+            ("xcursor-theme", Some(Value::Str(name))) if is_name(name) => self.pointer.0 = Some(name.clone()),
+            ("xcursor-size", Some(Value::Num(n))) if (8.0..=256.0).contains(n) => self.pointer.1 = Some(*n as u32),
+            _ => {}
         }
     }
 

@@ -60,9 +60,10 @@ impl Desk {
     /// when a person holds one: it is where the hand is. Whether any still
     /// moves, so that the host draws again.
     pub fn glide(&mut self, now: u64, at_once: bool) -> bool {
+        let still = self.is_still();
         let old = std::mem::take(&mut self.gliding);
         // Between the sizes of the overview and the desk there is no way.
-        let jump = at_once || self.still || old.calm || self.lifted.is_some() || old.small != self.overview;
+        let jump = at_once || still || self.lifted.is_some() || old.small != self.overview;
         let all = (0..self.screens.len()).flat_map(|at| self.drawn_on(at));
         let way = |(id, [x, y, _, _]): (u32, [i32; 4])| {
             let rests = Way {
@@ -104,6 +105,12 @@ impl Desk {
             }
         }
         all
+    }
+
+    /// Whether the person or the config file wants no movement.
+    #[must_use]
+    pub fn is_still(&self) -> bool {
+        self.still || self.gliding.calm
     }
 
     /// The config file wants no movement.

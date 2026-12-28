@@ -4,7 +4,7 @@
 """A program that asks for one thing, for `guest_test.py`.
 
 Its first argument says what: "frame", "front", "scale", "idle", "film",
-"still", "inside" or "pinch". It prints what it is told. "front" waits for a line on its input
+"still", "inside", "pinch", "shape" or "bar". It prints what it is told. "front" waits for a line on its input
 between two tries.
 """
 
@@ -173,6 +173,38 @@ def pinch(way):
         way.draw(sender, code, body)
 
 
+def shape(way):
+    """A window over which the pointer is a line for text."""
+    shapes = way.bind("wp_cursor_shape_manager_v1")
+    pointer, shaped = way.new(), way.new()
+    way.send(way.seat, 0, pointer)
+    way.send(shapes, 1, shaped, pointer)
+    way.open()
+    while True:
+        sender, code, body = way.next()
+        if (sender, code) == (pointer, 0):
+            way.send(shaped, 1, struct.unpack_from("<I", body)[0], 9)
+            print("ready", flush=True)
+        way.draw(sender, code, body)
+
+
+def bar(way):
+    """A bar at the top that keeps 39 free and reaches 13 further down."""
+    shell = way.bind("zwlr_layer_shell_v1")
+    surface, layer = way.new(), way.new()
+    way.send(way.compositor, 0, surface)
+    way.send(shell, 0, layer, surface, 0, 2, "bar")
+    way.send(layer, 0, 0, 52)
+    way.send(layer, 1, 1 | 4 | 8)
+    way.send(layer, 2, 39)
+    way.send(surface, 6)
+    size = struct.unpack("<III", way.until(layer, 0))
+    way.send(layer, 6, size[0])
+    paint(way, way.shm, surface, size[1:], COLOUR)
+    print("ready", flush=True)
+    way.until(0, 0)
+
+
 def main():
     """Do what the first argument says."""
     way, what = Guest(), sys.argv[1]
@@ -183,8 +215,8 @@ def main():
         front(way)
     elif what in ("idle", "film"):
         idle(way, what == "film")
-    elif what in ("scale", "pinch"):
-        {"scale": scale, "pinch": pinch}[what](way)
+    elif what in ("scale", "pinch", "shape", "bar"):
+        {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar}[what](way)
     else:
         hold(way, what)
 

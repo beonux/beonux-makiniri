@@ -75,6 +75,20 @@ class PillTests(Trial):
             go(middle, 0.5, press=False)
             self.assertIsNone(self.pill())
 
+    def test_the_bar_above_does_not_hide_the_edge(self):
+        """It reaches down to the window, but shows nothing there."""
+        bar = self.start([sys.executable, str(HERE / "guest.py"), "bar"])
+        self.assertEqual(bar.stdout.readline(), "ready\n")
+        middle = (13 + self.window["layout"]["window_size"][0] / 2) / self.wide
+        with pointer() as go:
+            for down in (45, 51, 54):  # the window begins at 52
+                go(middle, 0.5, press=False)
+                self.assertIsNone(self.pill())
+                go(middle, (down + 0.5) / self.high, press=False)
+                self.assertIsNotNone(self.pill(), down)
+            go(middle, 30.5 / self.high, press=False)
+            self.assertIsNone(self.pill(), "on the bar itself")
+
     def test_a_window_that_waits_for_a_person_shows_it(self):
         """By itself, until they have seen it."""
         self.assertIn("Ok", self.act("SetStatus", id=self.window["id"], status="error"))

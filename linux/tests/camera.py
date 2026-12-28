@@ -4,7 +4,7 @@
 """A program that takes one picture of the first screen, for tests.
 
 Its arguments are "all", or left, top, width and height; then "now", "next"
-(when the screen changes), "small" (too little memory) or "twice". It prints
+(when the screen changes), "pointer" (it is in the picture), "small" (too little memory) or "twice". It prints
 the size of the picture and its colours in hexadecimal, or "failed".
 """
 
@@ -42,7 +42,7 @@ def main():
     manager, frame = way.bind("zwlr_screencopy_manager_v1", 3), way.new()
     *area, how = sys.argv[1:]
     if area == ["all"]:
-        way.send(manager, 0, frame, 0, output)
+        way.send(manager, 0, frame, int(how == "pointer"), output)
     else:
         way.send(manager, 1, frame, 0, output, *map(int, area))
     code, body = until(way, frame)

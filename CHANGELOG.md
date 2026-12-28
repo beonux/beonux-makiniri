@@ -57,6 +57,10 @@ All notable changes are recorded here, in the form of
   "Reduce motion", or with `animations { off }` in the config file.
 - A picture is shown once it is drawn to the end. With a driver that has no
   signal for this, half-drawn ones were seen.
+- The pointer comes from the chosen theme, with every shape, at the size that
+  the screen's scale asks for. The file is read by our own code, and fuzzed.
+- The pill comes when the pointer rests anywhere from 8 points above a window
+  to 3 below its top edge. Under a bar, only 3 were left.
 - Three fingers on a touchpad go to the window or the workspace beside,
   four open the overview or leave it. A pinch goes to the program.
 - Super and the left button take a window out of its column; 144 units up

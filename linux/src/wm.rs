@@ -9,6 +9,7 @@ use crate::{
     idle::Idle,
     lock::Locked,
     pill::Clocks,
+    pointers::Pointers,
     rings::Rings,
     session::{self, Programs},
     shell::Shell,
@@ -106,6 +107,7 @@ pub struct Wm {
     pub seat: Seat<Wm>,
     pub popups: PopupManager,
     pub cursor: CursorImageStatus,
+    pub pointers: Pointers,
     pub session: LibSeatSession,
     pub card: Option<Card>,
     /// Screens and windows, and where each is.
@@ -185,6 +187,11 @@ impl Wm {
         let shell = Shell::listen(events)?;
         programs.tell("NIRI_SOCKET", Some(&shell.path.display().to_string()));
         programs.tell("XDG_SESSION_TYPE", Some("wayland"));
+        let mut pointers = Pointers::default();
+        pointers.choose(setup.pointer.0.clone(), setup.pointer.1);
+        let (theme, size) = pointers.told();
+        programs.tell("XCURSOR_THEME", Some(theme));
+        programs.tell("XCURSOR_SIZE", Some(&size.to_string()));
         let mut wm = Self {
             idle: Idle::new(&handle, events),
             display: handle,
@@ -195,6 +202,7 @@ impl Wm {
             seat,
             popups: PopupManager::default(),
             cursor: CursorImageStatus::default_named(),
+            pointers,
             session,
             card: None,
             desk: Desk::new(setup.gap.unwrap_or(GAP)),
@@ -226,6 +234,8 @@ impl Wm {
     fn set_layout(&mut self) {
         self.desk.set_look(self.setup.look);
         self.desk.set_share(self.setup.share);
+        let (theme, size) = self.setup.pointer.clone();
+        self.pointers.choose(theme, size);
         self.desk.set_calm(self.setup.calm);
         self.desk.set_agent(self.setup.agent.is_some());
         for line in &self.setup.layout {

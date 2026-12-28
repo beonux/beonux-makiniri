@@ -246,3 +246,14 @@ fn the_file_can_stop_all_movement() {
     assert!(calm("animations { off; }"));
     assert!(!calm("animations { slowdown 2.0; }"));
 }
+
+#[test]
+fn a_person_chooses_the_pointer() {
+    let pointer = |text: &str| Setup::read(text, &|_| None).unwrap().pointer;
+    let ours = pointer("cursor { xcursor-theme \"Big\"; xcursor-size 48; hide-when-typing; }");
+    assert_eq!(ours, (Some("Big".into()), Some(48)));
+    assert_eq!(
+        pointer("cursor { xcursor-theme \"../x\"; xcursor-size 4; }"),
+        (None, None)
+    );
+}

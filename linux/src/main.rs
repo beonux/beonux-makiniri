@@ -23,6 +23,7 @@ mod night;
 mod pill;
 mod plain;
 mod png;
+mod pointers;
 mod rings;
 mod round;
 mod scale;

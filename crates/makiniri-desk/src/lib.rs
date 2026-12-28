@@ -17,6 +17,7 @@
 //! [`Layout`]: makiniri_layout::Layout
 
 mod cluster;
+pub mod cursor;
 mod desk;
 pub mod edid;
 mod float;

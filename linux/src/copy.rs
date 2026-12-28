@@ -124,7 +124,7 @@ impl Wm {
         let area = Rectangle::from_size(window.geometry().size);
         let mut pieces = Vec::new();
         if let (true, Some((_, [x, y, _, _]))) = (pointer, place) {
-            pieces = self.pointer_pieces(&mut card.renderer, head, (x, y).into(), scale);
+            pieces = self.pointer_pieces(&mut card.renderer, (x, y).into(), scale);
         }
         let look = (area, self.desk.radius());
         pieces.extend(window_pieces(&mut card.renderer, &card.shaders, window, look, scale));

@@ -155,7 +155,6 @@ impl Wm {
                         .change_current_state(before.0, Some(before.2), Some(before.1), None);
                 }
             }
-            head.arrow = crate::draw::arrow(head.output.current_scale().fractional_scale());
             head.stale = true;
             crate::scale::tell_bars(&head.output);
             layer_map_for_output(&head.output).arrange();

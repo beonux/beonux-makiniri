@@ -45,3 +45,9 @@ name = "screen_edid"
 path = "fuzz_targets/screen_edid.rs"
 test = false
 doc = false
+
+[[bin]]
+name = "cursor_file"
+path = "fuzz_targets/cursor_file.rs"
+test = false
+doc = false

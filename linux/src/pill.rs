@@ -15,6 +15,7 @@ use smithay::{
         wayland_server::protocol::wl_surface::WlSurface,
     },
     utils::{Logical, Point},
+    wayland::shell::wlr_layer::ExclusiveZone,
 };
 use std::time::Duration;
 
@@ -88,12 +89,15 @@ impl Wm {
         }
     }
 
-    /// The name that the shell gave this surface; a window has none.
+    /// The name that the shell gave this surface; a window has none, and
+    /// neither has a bar that keeps a space free: it reaches down to the
+    /// windows, but shows nothing there.
     fn bar_name(&self, surface: &WlSurface) -> Option<String> {
         self.outputs().iter().find_map(|output| {
             let map = layer_map_for_output(output);
             let layer = map.layer_for_surface(surface, WindowSurfaceType::ALL)?;
-            Some(layer.namespace().to_owned())
+            let keeps = matches!(layer.cached_state().exclusive_zone, ExclusiveZone::Exclusive(1..));
+            (!keeps).then(|| layer.namespace().to_owned())
         })
     }
 }
