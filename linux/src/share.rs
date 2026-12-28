@@ -6,8 +6,9 @@
 //!
 //! The part of the desktop that asks the person which one is a program of
 //! its own, and gets the pictures from here. Each picture waits until
-//! something changed, so a still window costs nothing. While the screen is
-//! locked, a shared window stands still, and a shared screen shows the lock.
+//! something changed, or for a second: who joins late has missed the ones
+//! before. While the screen is locked, a shared window stands still, and a
+//! shared screen shows the lock.
 
 use crate::{
     card::{Card, Head},
@@ -19,7 +20,10 @@ use makiniri_desk::Listed;
 use smithay::{
     backend::{allocator::Fourcc, renderer::damage::OutputDamageTracker},
     output::Output,
-    reexports::wayland_server::{DisplayHandle, protocol::wl_shm::Format},
+    reexports::{
+        calloop::timer::{TimeoutAction, Timer},
+        wayland_server::{DisplayHandle, protocol::wl_shm::Format},
+    },
     utils::{Buffer, Physical, Rectangle, Scale, Size, Transform},
     wayland::{
         foreign_toplevel_list::{ForeignToplevelHandle, ForeignToplevelListHandler, ForeignToplevelListState},
@@ -33,7 +37,14 @@ use smithay::{
         },
     },
 };
-use std::{collections::BTreeMap, error::Error, time::Duration};
+use std::{
+    collections::BTreeMap,
+    error::Error,
+    time::{Duration, Instant},
+};
+
+/// After so long the same picture is sent again.
+const AGAIN: Duration = Duration::from_secs(1);
 
 /// What is shared.
 #[derive(Clone)]
@@ -54,6 +65,8 @@ struct Cast {
     waiting: Option<Frame>,
     /// Something may have changed before that memory came.
     look: bool,
+    /// When the last picture was sent.
+    sent: Option<Instant>,
 }
 
 /// The offers, and who took them.
@@ -64,6 +77,8 @@ pub struct Share {
     list: ForeignToplevelListState,
     told: BTreeMap<u32, ForeignToplevelHandle>,
     casts: Vec<Cast>,
+    /// A clock runs that wakes us to send a picture again.
+    ticks: bool,
 }
 
 impl Share {
@@ -76,6 +91,7 @@ impl Share {
             list: ForeignToplevelListState::new_with_filter::<Wm>(d, trusted),
             told: BTreeMap::new(),
             casts: Vec::new(),
+            ticks: false,
         }
     }
 
@@ -126,7 +142,7 @@ impl Wm {
             let Some((of, form)) = of.and_then(|of| Some((of.clone(), self.form(&card.heads, &of)?))) else {
                 return false;
             };
-            if cast.waiting.is_some() && (changed || cast.look) {
+            if cast.waiting.is_some() && (changed || cast.look || cast.is_old()) {
                 cast.look = false;
                 self.serve(card, cast, &of, form);
             }
@@ -148,13 +164,16 @@ impl Wm {
         let Some(pieces) = self.shared_pieces(card, of, form, cast.session.draw_cursor()) else {
             return;
         };
-        if cast.is_same(form, &pieces) {
+        if cast.is_same(form, &pieces) && !cast.is_old() {
             return;
         }
         let Some(frame) = cast.waiting.take() else { return };
         let whole = Rectangle::from_size(size);
         match fill(card, &frame, form, &pieces, whole) {
-            Ok(()) => frame.success(form.1, vec![whole], self.start.elapsed()),
+            Ok(()) => {
+                cast.sent = Some(Instant::now());
+                frame.success(form.1, vec![whole], self.start.elapsed());
+            }
             Err(why) => {
                 eprintln!("makiniri: no picture to share: {why}");
                 frame.fail(CaptureFailureReason::Unknown);
@@ -177,6 +196,24 @@ impl Wm {
                 Some((size, Transform::Normal, scale.into()))
             }
         }
+    }
+
+    /// Wake up now and then while something is shared: a still screen has no
+    /// other reason to.
+    fn tick(&mut self) {
+        if std::mem::replace(&mut self.protocols.share.ticks, true) {
+            return;
+        }
+        let added = self.events.insert_source(Timer::from_duration(AGAIN), |_, (), wm| {
+            let share = &mut wm.protocols.share;
+            share.ticks = !share.casts.is_empty();
+            if share.ticks {
+                TimeoutAction::ToDuration(AGAIN / 4)
+            } else {
+                TimeoutAction::Drop
+            }
+        });
+        self.protocols.share.ticks = added.is_ok();
     }
 
     /// Nothing while a window must not be seen.
@@ -216,6 +253,11 @@ impl Wm {
 }
 
 impl Cast {
+    /// Whether the last picture was sent long ago.
+    fn is_old(&self) -> bool {
+        self.sent.is_some_and(|sent| sent.elapsed() >= AGAIN)
+    }
+
     /// Whether these pieces show what the last picture showed.
     fn is_same(&mut self, form: Form, pieces: &[Piece]) -> bool {
         let last = self.last.take().filter(|(old, _)| *old == form);
@@ -258,7 +300,9 @@ impl ImageCopyCaptureHandler for Wm {
             last: None,
             waiting: None,
             look: false,
+            sent: None,
         });
+        self.tick();
     }
 
     fn frame(&mut self, session: &SessionRef, frame: Frame) {

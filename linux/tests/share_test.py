@@ -36,11 +36,11 @@ class ShareTests(Trial):
         ready, _, _ = select.select([caller.stdout], [], [], seconds)
         return caller.stdout.readline().split() if ready else None
 
-    def next(self, caller):
+    def next(self, caller, seconds=2.0):
         """Ask for a picture and get what is on it."""
         caller.stdin.write("\n")
         caller.stdin.flush()
-        return self.answer(caller)
+        return self.answer(caller, seconds)
 
     def window_size(self, which=0):
         """The size of a window, as the shell knows it."""
@@ -59,7 +59,7 @@ class ShareTests(Trial):
         width, height, _ = screen.grab(self.card)
         caller = self.caller("screen")
         self.assertEqual(self.next(caller), [str(width), str(height), *names(BLACK, WINDOW, ACCENT)])
-        self.assertIsNone(self.next(caller), "a still screen gives no second picture")
+        self.assertIsNone(self.next(caller, 0.4), "a still screen gives no second picture at once")
         self.act("FullscreenWindow", id=None)
         self.assertIn(bytes(WINDOW).hex(), self.answer(caller))
 
@@ -75,15 +75,24 @@ class ShareTests(Trial):
         """Whole, with its corners, also after it has left the screen."""
         caller = self.caller("0")
         self.assertEqual(self.next(caller), [*self.window_size(), *names(WINDOW)])
-        self.assertIsNone(self.next(caller), "a still window gives no second picture")
+        self.assertIsNone(self.next(caller, 0.4), "a still window gives no second picture at once")
         self.act("ToggleOverview")
-        self.assertIsNone(self.answer(caller, 1), "the screen changed, and the window did not")
+        self.assertIsNone(self.answer(caller, 0.1), "the screen changed, and the window did not")
         self.act("ToggleOverview")
         self.second()
         other = self.caller("1")
         self.assertEqual(self.next(other), [*self.window_size(1), *names(OTHER)])
         self.act("FullscreenWindow", id=None)
         self.assertEqual(self.next(self.caller("0"))[2:], names(WINDOW), "it is out of sight now")
+
+    def test_a_still_window_is_sent_again(self):
+        """Who joins a call late has missed the first picture. One each second is enough."""
+        for what in ("0", "screen"):
+            caller, start = self.caller(what), time.monotonic()
+            pictures = [self.next(caller) for _ in range(4)]
+            self.assertEqual(pictures, [pictures[0]] * 4, what)
+            self.assertGreater(time.monotonic() - start, 2, "not more often")
+            self.assertLess(time.monotonic() - start, 5)
 
     def test_a_new_size_is_said(self):
         """The picture for the old size fails, and the next one fits."""
@@ -122,7 +131,7 @@ class ShareTests(Trial):
         """In the middle of a picture, too."""
         caller = self.caller("screen")
         self.next(caller)
-        self.assertIsNone(self.next(caller))
+        self.assertIsNone(self.next(caller, 0.1))
         caller.kill()
         self.act("FullscreenWindow", id=None)
         self.sees(WINDOW)
