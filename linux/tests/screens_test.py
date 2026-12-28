@@ -161,7 +161,7 @@ class ScreensTests(Trial):
             self.assertEqual(set(self.homes().values()), {left})
             for window in before:
                 self.act("FocusWindow", id=window)
-                self.waits(lambda: self.ask("FocusedWindow")["Ok"]["FocusedWindow"]["id"] == window)
+                self.waits(lambda window=window: self.ask("FocusedWindow")["Ok"]["FocusedWindow"]["id"] == window)
             write(f"connectors/{n}/status", "1")
             self.waits(lambda: len(self.places()) == 2)
             self.waits(lambda: self.homes() == before)
