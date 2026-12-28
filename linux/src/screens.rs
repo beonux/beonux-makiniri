@@ -4,6 +4,7 @@
 //! What a person wishes of each screen, and what the desk hears of them:
 //! on or off, its size, scale, turn and place.
 
+use crate::kept::kept;
 use crate::{
     card::{UNKNOWN, connected, name, plain_mode, properties, size},
     plain,
@@ -152,8 +153,8 @@ impl Wm {
             };
             if before.0 != head.output.current_mode() {
                 let nothing = DrmOutputRenderElements::<GlesRenderer, crate::draw::Piece>::default();
-                if let Err(why) = head.drm.use_mode(mode, &mut card.renderer, &nothing) {
-                    eprintln!("makiniri: {} keeps its size: {why}", head.output.name());
+                let used = head.drm.use_mode(mode, &mut card.renderer, &nothing);
+                if kept(used, format_args!("{} keeps its size", head.output.name())).is_none() {
                     head.output
                         .change_current_state(before.0, Some(before.2), Some(before.1), None);
                 }
@@ -191,9 +192,10 @@ impl Wm {
                 turn: turn(output),
             }
         });
-        if let Err(why) = self.desk.set_screens(screens.collect()) {
-            eprintln!("makiniri: the screens stay as they were: {why}");
-        }
+        kept(
+            self.desk.set_screens(screens.collect()),
+            "the screens stay as they were",
+        );
         self.dirty = true;
     }
 }

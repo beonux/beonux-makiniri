@@ -3,6 +3,7 @@
 
 //! What each screen shows, front to back.
 
+use crate::kept::kept;
 use crate::{
     bars::in_front,
     card::{Head, Now},
@@ -86,37 +87,30 @@ impl Wm {
         let pieces = self.pieces(renderer, shaders, head, (hidden, true));
         let drawn = head
             .drm
-            .render_frame(renderer, &pieces, [0.0, 0.0, 0.0, 1.0], FrameFlags::DEFAULT);
-        let same = match drawn {
-            Ok(frame) => {
+            .render_frame(renderer, &pieces, [0.0, 0.0, 0.0, 1.0], FrameFlags::DEFAULT)
+            .map_err(|why| why.to_string())
+            .map(|frame| {
                 // Not every card waits by itself until a picture is drawn;
                 // a half-drawn one would be seen.
-                if frame.needs_sync()
-                    && let PrimaryPlaneElement::Swapchain(picture) = &frame.primary_element
-                    && picture.sync.wait().is_err()
-                {
-                    head.stale = true;
-                }
+                head.stale |= frame.needs_sync()
+                    && matches!(&frame.primary_element, PrimaryPlaneElement::Swapchain(p) if p.sync.wait().is_err());
                 frame.is_empty
-            }
-            Err(why) => {
-                eprintln!("makiniri: {} was not drawn: {why}", head.output.name());
+            });
+        if drawn.is_ok() {
+            self.drawn(&head.output, hidden);
+        }
+        // The picture on the screen may be this one already.
+        let sent = drawn.and_then(|same| if same { Ok(false) } else { queue(head, hidden) });
+        match kept(sent, format_args!("{} was not drawn", head.output.name())) {
+            Some(true) => head.now = Now::Waits,
+            Some(false) => {
+                head.covered = hidden;
                 self.rest(head);
-                head.stale = true;
-                return;
             }
-        };
-        self.drawn(&head.output, hidden);
-        if same {
-            // The picture on the screen is already this one.
-            head.covered = hidden;
-            self.rest(head);
-        } else if let Err(why) = head.drm.queue_frame(hidden) {
-            eprintln!("makiniri: {} was not shown: {why}", head.output.name());
-            self.rest(head);
-            head.stale = true;
-        } else {
-            head.now = Now::Waits;
+            None => {
+                head.stale = true;
+                self.rest(head);
+            }
         }
     }
 
@@ -388,4 +382,10 @@ fn bars(renderer: &mut GlesRenderer, output: &Output, layer: Layer, scale: Scale
         }
     }
     pieces
+}
+
+/// Hand the new picture to the screen.
+fn queue(head: &mut Head, hidden: bool) -> Result<bool, String> {
+    let sent = head.drm.queue_frame(hidden).map(|()| true);
+    sent.map_err(|why| why.to_string())
 }

@@ -4,6 +4,7 @@
 //! The lights of the keyboards. All keyboards share one set of locks, so
 //! each of them shows the same.
 
+use crate::kept::kept;
 use crate::wm::Wm;
 use smithay::{
     input::keyboard::LedState,
@@ -22,9 +23,7 @@ impl Wm {
     /// A keyboard that joins shows the locks that are on already.
     pub fn board_joined(&mut self, mut device: Device) {
         if device.has_capability(DeviceCapability::Keyboard) {
-            if let Some(keyboard) = self.seat.get_keyboard() {
-                device.led_update(keyboard.led_state().into());
-            }
+            device.led_update(self.keyboard.led_state().into());
             self.boards.push(device);
             self.light_again();
         }
@@ -34,14 +33,10 @@ impl Wm {
     /// that is right already stays as it is.
     fn light_again(&mut self) {
         let added = self.events.insert_source(Timer::from_duration(SETTLED), |_, (), wm| {
-            if let Some(keyboard) = wm.seat.get_keyboard() {
-                wm.light_boards(keyboard.led_state());
-            }
+            wm.light_boards(wm.keyboard.led_state());
             TimeoutAction::Drop
         });
-        if let Err(why) = added {
-            eprintln!("makiniri: the lights of a new keyboard may be wrong: {why}");
-        }
+        kept(added, "the lights of a new keyboard may be wrong");
     }
 
     /// A lock went on or off.

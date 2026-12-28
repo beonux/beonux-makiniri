@@ -180,7 +180,7 @@ impl Wm {
     /// computer, or a page of Settings that waits for new keys. Control, Alt
     /// and Delete stays ours, so nobody is locked in.
     fn wants_all_keys(&self) -> bool {
-        let focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
+        let focus = self.keyboard.current_focus();
         let asked = focus.and_then(|s| self.seat.keyboard_shortcuts_inhibitor_for_surface(&s));
         !self.locked.state.hides() && asked.is_some_and(|a| a.is_active())
     }
@@ -220,7 +220,7 @@ impl Wm {
 
     /// The app that has the keyboard; empty for the shell.
     pub fn app_in_use(&self) -> String {
-        let focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
+        let focus = self.keyboard.current_focus();
         let id = focus.and_then(|surface| self.window_of(&surface));
         let top = id.and_then(|id| self.windows.get(&id)?.toplevel().cloned());
         top.map(|top| self.told(&top).app).unwrap_or_default()
@@ -228,9 +228,7 @@ impl Wm {
 
     /// Press this key in the app as if these were held.
     pub fn lend(&mut self, key: Keycode, held: Held, time: InputTime) {
-        let Some(keyboard) = self.seat.get_keyboard() else {
-            return;
-        };
+        let keyboard = self.keyboard.clone();
         self.tell_held(instead(keyboard.modifier_state(), held));
         let serial = SERIAL_COUNTER.next_serial();
         keyboard.input_forward(self, key, KeyState::Pressed, serial, time, false);
@@ -241,14 +239,12 @@ impl Wm {
     pub fn take_back(&mut self, key: Keycode) {
         if self.ours.lent == Some(key) {
             self.ours.lent = None;
-            if let Some(keyboard) = self.seat.get_keyboard() {
-                self.tell_held(keyboard.modifier_state());
-            }
+            self.tell_held(self.keyboard.modifier_state());
         }
     }
 
     pub fn tell_held(&mut self, state: ModifiersState) {
-        let focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
+        let focus = self.keyboard.current_focus();
         if let Some(surface) = focus {
             let seat = self.seat.clone();
             surface.modifiers(&seat, self, state, SERIAL_COUNTER.next_serial());

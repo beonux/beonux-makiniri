@@ -4,6 +4,7 @@
 //! The bar, the dock, the wallpaper and everything else that is not a
 //! window: surfaces that hold on to an edge of the screen.
 
+use crate::kept::kept;
 use crate::{typing, wm::Wm};
 use smithay::{
     desktop::{LayerMap, LayerSurface, PopupKind, WindowSurfaceType, layer_map_for_output},
@@ -164,9 +165,7 @@ impl WlrLayerShellHandler for Wm {
             return;
         };
         let layer = LayerSurface::new(surface, namespace);
-        if let Err(why) = layer_map_for_output(&output).map_layer(&layer) {
-            eprintln!("makiniri: a bar has no place: {why}");
-        }
+        kept(layer_map_for_output(&output).map_layer(&layer), "a bar has no place");
     }
 
     fn new_popup(&mut self, _: WlrLayerSurface, popup: PopupSurface) {

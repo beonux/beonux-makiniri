@@ -42,7 +42,7 @@ impl Wm {
     /// A button went down here. With Super held it takes hold of the window
     /// under it.
     pub fn grip(&mut self, button: u32, at: Point<f64, Logical>, time: InputTime) {
-        let held = self.seat.get_keyboard().is_some_and(|k| k.modifier_state().logo);
+        let held = self.keyboard.modifier_state().logo;
         if !held || self.locked.state.hides() {
             return;
         }
@@ -66,9 +66,8 @@ impl Wm {
     /// A program says that a person drags its window. Only for the button
     /// that is down on it now, or for the finger.
     pub fn grip_for(&mut self, surface: &WlSurface, serial: Serial, edges: (i32, i32)) {
-        let (Some(pointer), Some(id)) = (self.seat.get_pointer(), self.window_of(surface)) else {
-            return;
-        };
+        let Some(id) = self.window_of(surface) else { return };
+        let pointer = self.mouse.clone();
         if self.seat.get_touch().is_some_and(|t| t.has_grab(serial)) {
             return self.finger_grips(surface, id, edges);
         }
@@ -188,11 +187,9 @@ impl Wm {
     }
 
     fn leave_all(&mut self, location: Point<f64, Logical>, time: InputTime) {
-        if let Some(pointer) = self.seat.get_pointer() {
-            let serial = SERIAL_COUNTER.next_serial();
-            pointer.motion(self, None, &MotionEvent { location, serial, time });
-            pointer.frame(self);
-        }
+        let (pointer, serial) = (self.mouse.clone(), SERIAL_COUNTER.next_serial());
+        pointer.motion(self, None, &MotionEvent { location, serial, time });
+        pointer.frame(self);
         self.dirty = true;
     }
 }

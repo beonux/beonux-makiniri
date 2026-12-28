@@ -20,6 +20,7 @@ mod hand;
 mod hold;
 mod idle;
 mod input;
+mod kept;
 mod lights;
 mod lock;
 mod night;

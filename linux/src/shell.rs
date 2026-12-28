@@ -3,6 +3,7 @@
 
 //! The socket on which the top bar and the dock ask and listen.
 
+use crate::kept::kept;
 use crate::wm::Wm;
 use makiniri_desk::{Desk, Effect};
 use makiniri_ipc::{Inbox, Key, Outbox, Request, State, chosen, failed, handled, shaped, shot};
@@ -92,9 +93,7 @@ impl Shell {
         println!("NIRI_SOCKET={}", path.display());
         events.insert_source(Generic::new(socket, Interest::READ, Mode::Level), |_, socket, wm| {
             while let Ok((stream, _)) = socket.accept() {
-                if let Err(why) = wm.joined(stream) {
-                    eprintln!("makiniri: a program could not ask: {why}");
-                }
+                kept(wm.joined(stream), "a program could not ask");
             }
             Ok(PostAction::Continue)
         })?;
@@ -220,10 +219,12 @@ impl Wm {
         match effect {
             Effect::Quit => self.running = false,
             Effect::Reload => self.reload(),
-            Effect::Shoot(id, path, pointer) => match self.shoot(*id, path, *pointer) {
-                Ok(()) => self.tell_all(&shot(path)),
-                Err(why) => eprintln!("makiniri: no picture of window {id}: {why}"),
-            },
+            Effect::Shoot(id, path, pointer) => {
+                let done = self.shoot(*id, path, *pointer);
+                if kept(done, format_args!("no picture of window {id}")).is_some() {
+                    self.tell_all(&shot(path));
+                }
+            }
             Effect::ShapeScreen(name, shape) => {
                 self.wishes.push((name.clone(), *shape));
                 self.shape_screens();

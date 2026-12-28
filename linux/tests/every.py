@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Run every test of the Linux part, and say which share of its lines ran.
 
-    python3 tests/every.py 93.5
+    python3 tests/every.py 96
 
 from the folder `linux`, on a test machine with `vkms` and `uinput`, as a
 person who may use `sudo`. The number is the least share, in per cent; raise
@@ -44,6 +44,30 @@ def built(*command):
     return [made["executable"] for made in map(json.loads, lines) if made.get("executable")]
 
 
+def ran(report):
+    """How often each line of each file ran, from the text that llvm-cov writes."""
+    files = {}
+    for line in report.splitlines():
+        what, _, rest = line.partition(":")
+        if what == "SF":
+            lines = files.setdefault(pathlib.Path(rest).name, {})
+        elif what == "DA":
+            number, times = map(int, rest.split(",")[:2])
+            lines[number] = lines.get(number, 0) + times
+    return files
+
+
+def spans(numbers):
+    """Line numbers as a person writes them: 3, 7-9."""
+    found = []
+    for number in sorted(numbers):
+        if found and found[-1][1] == number - 1:
+            found[-1][1] = number
+        else:
+            found.append([number, number])
+    return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in found)
+
+
 def main():
     """Build, test, count."""
     floor = float(sys.argv[1])
@@ -63,14 +87,15 @@ def main():
         raw = map(str, pathlib.Path(folder).glob("*.profraw"))
         out(str(tools() / "llvm-profdata"), "merge", "-sparse", *raw, "-o", merged)
         objects = [word for unit in units for word in ("-object", unit)]
-        report = [str(tools() / "llvm-cov"), "export", "-summary-only", program, *objects, f"-instr-profile={merged}"]
-        (data,) = json.loads(out(*report, str(HERE.parent / "src")))["data"]
-    for file in data["files"]:
-        lines = file["summary"]["lines"]
-        print(f"{lines['percent']:7.2f}%  {lines['count'] - lines['covered']:4} not run  {pathlib.Path(file['filename']).name}")
-    lines = data["totals"]["lines"]
-    print(f"[coverage] {lines['percent']:.2f}% of {lines['count']} lines, at least {floor}% needed")
-    if failed or lines["percent"] < floor:
+        report = [str(tools() / "llvm-cov"), "export", "-format=lcov", program, *objects, f"-instr-profile={merged}"]
+        files = ran(out(*report, str(HERE.parent / "src")))
+    for name, lines in files.items():
+        missed = [line for line, times in lines.items() if not times]
+        print(f"{100 - 100 * len(missed) / len(lines):7.2f}%  {name}  not run: {spans(missed) or 'none'}")
+    every = [times for lines in files.values() for times in lines.values()]
+    share = 100 * sum(map(bool, every)) / len(every)
+    print(f"[coverage] {share:.2f}% of {len(every)} lines, at least {floor}% needed")
+    if failed or share < floor:
         sys.exit(f"{len(failed)} of {len(runs)} test programs failed")
 
 

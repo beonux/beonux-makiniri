@@ -8,6 +8,7 @@
 //! memory of the program. A program in a sandbox does not get the offer. A
 //! picture of a locked screen shows the lock, as the screen does.
 
+use crate::kept::kept;
 use crate::{
     card::{Card, Head, pixels},
     draw::{Piece, window_pieces},
@@ -78,18 +79,13 @@ impl Wm {
         let mine = |s: &Shot| s.output == head.output && (changed || !s.waits);
         let (now, later) = std::mem::take(&mut self.shots).into_iter().partition(mine);
         self.shots = later;
-        for shot in Vec::<Shot>::from_iter(now) {
-            if !shot.frame.is_alive() {
-                continue;
-            }
+        for shot in Vec::<Shot>::from_iter(now).into_iter().filter(|s| s.frame.is_alive()) {
             let hidden = self.locked.state.hides();
             let pieces = self.pieces(renderer, shaders, head, (hidden, shot.pointer));
-            match shot.take(renderer, &pieces) {
-                Ok(()) => shot.done(self.start.elapsed()),
-                Err(why) => {
-                    eprintln!("makiniri: no picture of {}: {why}", head.output.name());
-                    shot.frame.failed();
-                }
+            let taken = shot.take(renderer, &pieces);
+            match kept(taken, format_args!("no picture of {}", head.output.name())) {
+                Some(()) => shot.done(self.start.elapsed()),
+                None => shot.frame.failed(),
             }
         }
     }

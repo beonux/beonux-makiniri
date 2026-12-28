@@ -135,7 +135,7 @@ jobs:
           }
           sudo modprobe uinput
           # The share may only rise.
-          python3 tests/every.py 93.5
+          python3 tests/every.py 96
 
   anneal:
     # It brings a compiler and Lean of its own, both of a fixed version.

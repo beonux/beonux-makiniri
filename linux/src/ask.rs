@@ -110,8 +110,8 @@ impl XdgActivationHandler for Wm {
             return true;
         }
         let Some((serial, _)) = data.serial else { return false };
-        let keys = self.seat.get_keyboard().and_then(|k| k.last_enter());
-        let mouse = self.seat.get_pointer().and_then(|p| p.last_enter());
+        let keys = self.keyboard.last_enter();
+        let mouse = self.mouse.last_enter();
         [keys, mouse].iter().flatten().any(|s| serial.is_no_older_than(s))
     }
 

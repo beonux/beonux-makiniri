@@ -3,6 +3,7 @@
 
 //! The windows of programs, and their menus.
 
+use crate::kept::kept;
 use crate::{
     plain,
     wm::{Wm, surfaces_of},
@@ -131,13 +132,10 @@ impl Wm {
                     .open_floating(told, parent, size.unwrap_or((610, 377)), screen)
             }
         };
-        match opened {
-            Ok(id) => {
-                self.windows.insert(id, window);
-                self.sizeless.extend(sizeless.then_some(id));
-                self.place_windows();
-            }
-            Err(why) => eprintln!("makiniri: a window has no place: {why}"),
+        if let Some(id) = kept(opened, "a window has no place") {
+            self.windows.insert(id, window);
+            self.sizeless.extend(sizeless.then_some(id));
+            self.place_windows();
         }
         top.send_configure();
     }
@@ -358,9 +356,7 @@ impl XdgShellHandler for Wm {
         let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else {
             return;
         };
-        let (Some(keyboard), Some(pointer)) = (seat.get_keyboard(), seat.get_pointer()) else {
-            return;
-        };
+        let (keyboard, pointer) = (self.keyboard.clone(), self.mouse.clone());
         let before = grab.previous_serial().unwrap_or(serial);
         let other = |held: bool, ours: bool| held && !ours;
         if other(
@@ -382,17 +378,13 @@ impl XdgShellHandler for Wm {
 /// Close every menu, as when the screen locks.
 pub fn close_menus(wm: &mut Wm) {
     let serial = SERIAL_COUNTER.next_serial();
-    let (keyboard, pointer) = (wm.seat.get_keyboard(), wm.seat.get_pointer());
+    let (keyboard, pointer) = (wm.keyboard.clone(), wm.mouse.clone());
     for window in wm.windows.values() {
         let Some(top) = window.toplevel() else { continue };
         for (popup, _) in PopupManager::popups_for_surface(top.wl_surface()) {
             let _ = PopupManager::dismiss_popup(top.wl_surface(), &popup);
         }
     }
-    if let Some(keyboard) = keyboard {
-        keyboard.unset_grab(wm);
-    }
-    if let Some(pointer) = pointer {
-        pointer.unset_grab(wm, serial, smithay::backend::input::InputTime::from_millis(0));
-    }
+    keyboard.unset_grab(wm);
+    pointer.unset_grab(wm, serial, smithay::backend::input::InputTime::from_millis(0));
 }

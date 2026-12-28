@@ -66,9 +66,7 @@ impl Wm {
         let Some(at) = self.hands.rests.take().and_then(|rest| rest.asks(finger)) else {
             return false;
         };
-        let Some(pointer) = self.seat.get_pointer() else {
-            return false;
-        };
+        let pointer = self.mouse.clone();
         self.no_fingers(time);
         self.tell_place(self.under(at), at, time);
         for state in [ButtonState::Pressed, ButtonState::Released] {

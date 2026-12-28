@@ -8,6 +8,7 @@
 //! drawing and is in no screenshot. One program at a time has a screen; when
 //! it lets go or ends, the screen has its own colours again.
 
+use crate::kept::kept;
 use crate::{
     card::Head,
     plain::{self, Ramps},
@@ -115,13 +116,9 @@ impl Wm {
             light.ramps = Some(ramps);
         }
         // Another session has the card now; this one's colours return with it.
-        if card.active
-            && let Err(why) = apply(device, head)
-        {
-            eprintln!("makiniri: {} keeps its colours: {why}", head.output.name());
-            head.light = None;
-            control.failed();
-        }
+        let wrong = format_args!("{} keeps its colours", head.output.name());
+        let done = !card.active || kept(apply(device, head), wrong).is_some();
+        head.light.take_if(|_| !done).iter().for_each(Light::end);
     }
 
     /// It lets go.
@@ -131,10 +128,9 @@ impl Wm {
             return;
         };
         head.light = None;
-        if card.active
-            && let Err(why) = apply(card.manager.device(), head)
-        {
-            eprintln!("makiniri: {} keeps the night light: {why}", head.output.name());
+        if card.active {
+            let done = apply(card.manager.device(), head);
+            kept(done, format_args!("{} keeps the night light", head.output.name()));
         }
     }
 }

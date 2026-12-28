@@ -3,6 +3,7 @@
 
 //! The keyboard, the pointer, and who gets them.
 
+use crate::kept::kept;
 use crate::{bars::in_front, hand::Pressed, plain, wm::Wm};
 use makiniri_desk::{
     Way,
@@ -74,9 +75,7 @@ pub fn start(events: &LoopHandle<'static, Wm>) -> Result<LibSeatSession, Box<dyn
 impl Wm {
     /// Where the pointer is.
     pub fn pointer(&self) -> (f64, f64) {
-        self.seat
-            .get_pointer()
-            .map_or((0.0, 0.0), |p| p.current_location().into())
+        self.mouse.current_location().into()
     }
 
     fn plugged_in(&mut self, device: Device) {
@@ -122,9 +121,7 @@ impl Wm {
     }
 
     fn key<B: InputBackend>(&mut self, event: &B::KeyboardKeyEvent) {
-        let Some(keyboard) = self.seat.get_keyboard() else {
-            return;
-        };
+        let keyboard = self.keyboard.clone();
         self.held.take().into_iter().for_each(|t| self.events.remove(t));
         let (serial, down) = (SERIAL_COUNTER.next_serial(), event.state() == KeyState::Pressed);
         let pressed = keyboard.input(
@@ -150,9 +147,7 @@ impl Wm {
         }
         match pressed {
             Some(Pressed::Console(n)) => {
-                if let Err(why) = self.session.change_vt(n.cast_signed()) {
-                    eprintln!("makiniri: no other session: {why}");
-                }
+                kept(self.session.change_vt(n.cast_signed()), "no other session");
             }
             Some(Pressed::Offer(id, name)) => self.choose(id, name),
             Some(Pressed::Does(does, goes_on)) => {
@@ -202,7 +197,7 @@ impl Wm {
     }
 
     pub fn moved(&mut self, at: Point<f64, Logical>, time: InputTime) {
-        let Some(pointer) = self.seat.get_pointer() else { return };
+        let pointer = self.mouse.clone();
         let areas: Vec<_> = self.desk.screens().iter().map(|s| s.area).collect();
         let location = plain::on_screen(&areas, at.x, at.y).into();
         if self.dragged(location, time) {
@@ -223,7 +218,7 @@ impl Wm {
 
     /// The program below hears where the pointer is.
     pub fn tell_place(&mut self, under: Option<Under>, location: Point<f64, Logical>, time: InputTime) {
-        let Some(pointer) = self.seat.get_pointer() else { return };
+        let pointer = self.mouse.clone();
         self.clocks.below.clone_from(&under);
         let serial = SERIAL_COUNTER.next_serial();
         pointer.motion(self, under, &MotionEvent { location, serial, time });
@@ -233,7 +228,7 @@ impl Wm {
     /// Windows came, left or glide below a pointer that rests: without this
     /// a click would go to what was there before.
     pub fn look_below(&mut self) {
-        let Some(pointer) = self.seat.get_pointer() else { return };
+        let pointer = self.mouse.clone();
         let location = pointer.current_location();
         let under = self.under(location);
         if under != self.clocks.below && !pointer.is_grabbed() && self.drag.is_none() {
@@ -242,7 +237,7 @@ impl Wm {
     }
 
     fn button<B: InputBackend>(&mut self, event: &B::PointerButtonEvent) {
-        let Some(pointer) = self.seat.get_pointer() else { return };
+        let pointer = self.mouse.clone();
         if event.state() == ButtonState::Pressed && !pointer.is_grabbed() {
             self.clicked(pointer.current_location());
             self.grip(event.button_code(), pointer.current_location(), event.time());
@@ -334,7 +329,7 @@ impl Wm {
 
     #[allow(clippy::cast_possible_truncation)] // a wheel's steps fit an i32
     fn scrolled<B: InputBackend>(&mut self, event: &B::PointerAxisEvent) {
-        let Some(pointer) = self.seat.get_pointer() else { return };
+        let pointer = self.mouse.clone();
         let mut frame = AxisFrame::new(event.time()).source(event.source());
         for axis in [Axis::Horizontal, Axis::Vertical] {
             let steps = event.amount_v120(axis);
@@ -404,9 +399,7 @@ impl Wm {
     /// The keyboard goes to the lock, else to a bar that takes it, else to
     /// the window with the focus.
     pub fn give_focus(&mut self) {
-        let Some(keyboard) = self.seat.get_keyboard() else {
-            return;
-        };
+        let keyboard = self.keyboard.clone();
         let locked = self.locked.state.hides();
         let to = if locked {
             let outputs = self.outputs();

@@ -8,6 +8,7 @@
 //! program is told and the ones that still run, so that none that ended
 //! stays behind.
 
+use crate::kept::kept;
 use makiniri_desk::setup::Setup;
 use makiniri_ipc::client;
 use std::{
@@ -191,17 +192,11 @@ impl Programs {
     /// Start a program. It has a group of its own, so that a signal to us
     /// does not end it. Its process comes back.
     pub fn start(&mut self, words: &[String]) -> Option<i32> {
-        match self.command(words)?.process_group(0).spawn() {
-            Ok(child) => {
-                let pid = child.id().cast_signed();
-                self.running.push(child);
-                Some(pid)
-            }
-            Err(why) => {
-                eprintln!("makiniri: {} does not start: {why}", words[0]);
-                None
-            }
-        }
+        let started = self.command(words)?.process_group(0).spawn();
+        let child = kept(started, format_args!("{} does not start", words[0]))?;
+        let pid = child.id().cast_signed();
+        self.running.push(child);
+        Some(pid)
     }
 
     /// Let go of those that ended.

@@ -68,7 +68,7 @@ impl Wm {
         }
         let in_menu = root.is_some_and(|root| self.popups.find_popup(&root).is_some());
         if !in_menu {
-            if self.seat.get_keyboard().is_some_and(|k| k.is_grabbed()) {
+            if self.keyboard.is_grabbed() {
                 // As with a click beside a menu: it closes, and that is all.
                 close_menus(self);
                 under = None;

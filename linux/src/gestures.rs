@@ -71,7 +71,7 @@ impl Wm {
     }
 
     fn pinched<B: InputBackend>(&mut self, event: InputEvent<B>) {
-        let Some(pointer) = self.seat.get_pointer() else { return };
+        let pointer = self.mouse.clone();
         let serial = SERIAL_COUNTER.next_serial();
         match event {
             InputEvent::GesturePinchBegin { event } => {

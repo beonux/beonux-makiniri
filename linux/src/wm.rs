@@ -3,6 +3,7 @@
 
 //! Everything the window manager holds, and what it does after each event.
 
+use crate::kept::kept;
 use crate::{
     card::Card,
     copy::Shot,
@@ -26,8 +27,8 @@ use smithay::{
     desktop::{PopupManager, Window},
     input::{
         Seat, SeatHandler, SeatState,
-        keyboard::{LedState, XkbConfig},
-        pointer::CursorImageStatus,
+        keyboard::{KeyboardHandle, LedState, XkbConfig},
+        pointer::{CursorImageStatus, PointerHandle},
         tablet::TabletSeatHandler,
     },
     reexports::{
@@ -109,6 +110,8 @@ pub struct Wm {
     pub start: Instant,
     pub protocols: Protocols,
     pub seat: Seat<Wm>,
+    pub keyboard: KeyboardHandle<Wm>,
+    pub mouse: PointerHandle<Wm>,
     pub popups: PopupManager,
     pub cursor: CursorImageStatus,
     pub pointers: Pointers,
@@ -185,13 +188,11 @@ impl Wm {
     /// Start: the socket for programs, the seat, and the screens.
     pub fn new(events: &LoopHandle<'static, Self>, config: Option<PathBuf>) -> Result<Self, Box<dyn Error>> {
         let setup = session::setup(config.as_deref());
-        let watch = Watch::start(events, config.as_deref())?;
         let display: Display<Self> = Display::new()?;
         let handle = display.handle();
         let mut protocols = Self::protocols(&handle);
         let mut seat = protocols.seats.new_wl_seat(&handle, "seat0");
-        add_keyboard(&mut seat, &setup)?;
-        seat.add_pointer();
+        let (keyboard, mouse) = (add_keyboard(&mut seat, &setup)?, seat.add_pointer());
         let session = crate::input::start(events)?;
         let mut programs = Programs::default();
         for (name, value) in &setup.env {
@@ -211,6 +212,8 @@ impl Wm {
             start: Instant::now(),
             protocols,
             seat,
+            keyboard,
+            mouse,
             popups: PopupManager::default(),
             cursor: CursorImageStatus::default_named(),
             pointers,
@@ -228,7 +231,7 @@ impl Wm {
             clocks: Clocks::default(),
             shots: Vec::new(),
             setup,
-            watch,
+            watch: Watch::start(events, config.as_deref())?,
             wishes: Vec::new(),
             config,
             programs,
@@ -255,9 +258,7 @@ impl Wm {
         self.desk.set_agent(self.setup.agent.is_some());
         for line in &self.setup.layout {
             let words: Vec<&str> = line.iter().map(String::as_str).collect();
-            if let Err(why) = self.desk.command(&words) {
-                eprintln!("makiniri: {}: {why}", words[0]);
-            }
+            kept(self.desk.command(&words), words[0]);
         }
     }
 
@@ -273,18 +274,17 @@ impl Wm {
                 self.setup = setup;
                 self.set_layout();
                 self.set_pads();
-                if let Err(why) = self.desk.set_gap(self.setup.gap.unwrap_or(GAP)) {
-                    eprintln!("makiniri: the space between windows stays: {why}");
-                }
+                let gap = self.desk.set_gap(self.setup.gap.unwrap_or(GAP));
+                kept(gap, "the space between windows stays");
                 self.shape_screens();
-                if let Some(keyboard) = self.seat.get_keyboard() {
-                    let keys = self.setup.keyboard.clone();
-                    keyboard.change_repeat_info(keys.rate, keys.delay);
-                    if let Err(why) = keyboard.set_xkb_config(self, xkb(&keys)) {
-                        eprintln!("makiniri: the keyboard layout {:?} cannot be used: {why}", keys.layout);
-                    }
-                    self.hands.typing.forget();
-                }
+                let (keyboard, keys) = (self.keyboard.clone(), self.setup.keyboard.clone());
+                keyboard.change_repeat_info(keys.rate, keys.delay);
+                let set = keyboard.set_xkb_config(self, xkb(&keys));
+                kept(
+                    set,
+                    format_args!("the keyboard layout {:?} cannot be used", keys.layout),
+                );
+                self.hands.typing.forget();
             }
             Err(why) => eprintln!("makiniri: the config file stays as it was: {why}"),
         }
@@ -351,9 +351,7 @@ impl Wm {
             self.tell_sharers();
         }
         self.draw();
-        if let Err(why) = self.display.flush_clients() {
-            eprintln!("makiniri: a program could not be told: {why}");
-        }
+        kept(self.display.flush_clients(), "a program could not be told");
     }
 }
 
@@ -368,13 +366,14 @@ fn xkb(keys: &Keyboard) -> XkbConfig<'_> {
 
 /// The keyboard as the config file has it, or a plain one when it names a
 /// layout that does not exist: a person must be able to type.
-fn add_keyboard(seat: &mut Seat<Wm>, setup: &Setup) -> Result<(), Box<dyn Error>> {
+fn add_keyboard(seat: &mut Seat<Wm>, setup: &Setup) -> Result<KeyboardHandle<Wm>, Box<dyn Error>> {
     let keys = &setup.keyboard;
-    if let Err(why) = seat.add_keyboard(xkb(keys), keys.delay, keys.rate) {
-        eprintln!("makiniri: the keyboard layout {:?} cannot be used: {why}", keys.layout);
-        seat.add_keyboard(XkbConfig::default(), keys.delay, keys.rate)?;
+    let wished = seat.add_keyboard(xkb(keys), keys.delay, keys.rate);
+    let wrong = format_args!("the keyboard layout {:?} cannot be used", keys.layout);
+    if let Some(keyboard) = kept(wished, wrong) {
+        return Ok(keyboard);
     }
-    Ok(())
+    Ok(seat.add_keyboard(XkbConfig::default(), keys.delay, keys.rate)?)
 }
 
 /// Take programs that connect, and what they say. The name of the socket
@@ -413,9 +412,7 @@ impl SecurityContextHandler for Wm {
             };
             let _ = wm.display.insert_client(stream, Arc::new(program));
         });
-        if let Err(why) = added {
-            eprintln!("makiniri: a sandbox could not connect: {why}");
-        }
+        kept(added, "a sandbox could not connect");
     }
 }
 

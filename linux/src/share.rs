@@ -10,6 +10,7 @@
 //! before. While the screen is locked, a shared window stands still, and a
 //! shared screen shows the lock.
 
+use crate::kept::kept;
 use crate::{
     card::{Card, Head},
     copy::{paint, store},
@@ -169,15 +170,11 @@ impl Wm {
         }
         let Some(frame) = cast.waiting.take() else { return };
         let whole = Rectangle::from_size(size);
-        match fill(card, &frame, form, &pieces, whole) {
-            Ok(()) => {
-                cast.sent = Some(Instant::now());
-                frame.success(form.1, vec![whole], self.start.elapsed());
-            }
-            Err(why) => {
-                eprintln!("makiniri: no picture to share: {why}");
-                frame.fail(CaptureFailureReason::Unknown);
-            }
+        if kept(fill(card, &frame, form, &pieces, whole), "no picture to share").is_some() {
+            cast.sent = Some(Instant::now());
+            frame.success(form.1, vec![whole], self.start.elapsed());
+        } else {
+            frame.fail(CaptureFailureReason::Unknown);
         }
         self.keep_going(card, of);
     }

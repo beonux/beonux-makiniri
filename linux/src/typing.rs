@@ -129,7 +129,7 @@ impl Wm {
 
     /// The layout in use: its number, and what it says.
     fn layout(&mut self) -> Option<(u32, &xkb::Keymap)> {
-        let keyboard = self.seat.get_keyboard()?;
+        let keyboard = self.keyboard.clone();
         let (active, text) = keyboard.with_xkb_state(self, |context| {
             let xkb = context.xkb().lock().ok()?;
             Some((xkb.active_layout().0, xkb.keymap_as_string()))
@@ -162,9 +162,7 @@ impl Wm {
         // Of the ways to this sign the shortest, and never with Caps Lock.
         let ways = masks[..count].iter().filter(|m| *m & LOCK == 0);
         let shift = ways.min_by_key(|m| m.count_ones()).copied().unwrap_or(0);
-        let Some(keyboard) = self.seat.get_keyboard() else {
-            return;
-        };
+        let keyboard = self.keyboard.clone();
         let mut held = ModifiersState {
             ctrl,
             shift: shift & 1 != 0,
@@ -182,9 +180,8 @@ impl Wm {
 
     /// The next of the person's layouts.
     pub fn next_layout(&mut self) {
-        if let Some(keyboard) = self.seat.get_keyboard() {
-            keyboard.with_xkb_state(self, |mut context| context.cycle_next_layout());
-        }
+        let keyboard = self.keyboard.clone();
+        keyboard.with_xkb_state(self, |mut context| context.cycle_next_layout());
     }
 }
 

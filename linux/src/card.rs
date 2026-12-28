@@ -3,6 +3,7 @@
 
 //! The graphics card and the screens on it.
 
+use crate::kept::kept;
 use crate::{
     night::{self, Light},
     places,
@@ -63,9 +64,8 @@ impl Card {
     /// Give every screen its colours; another session may have changed them.
     fn colour(&self) {
         for head in &self.heads {
-            if let Err(why) = night::apply(self.manager.device(), head) {
-                eprintln!("makiniri: the colours of {}: {why}", head.output.name());
-            }
+            let done = night::apply(self.manager.device(), head);
+            kept(done, format_args!("the colours of {}", head.output.name()));
         }
     }
 }
@@ -159,8 +159,8 @@ impl Wm {
         let found = self.wanted(card.manager.device());
         let order: Vec<_> = found.iter().map(|(info, _)| info.handle()).collect();
         let stays = |h: &Head| found.iter().any(|(info, _)| info.handle() == h.connector);
-        let (kept, gone) = std::mem::take(&mut card.heads).into_iter().partition(stays);
-        card.heads = kept;
+        let (stay, gone) = std::mem::take(&mut card.heads).into_iter().partition(stays);
+        card.heads = stay;
         for head in gone {
             head.light.iter().for_each(Light::end);
             for layer in layer_map_for_output(&head.output).layers() {
@@ -170,13 +170,11 @@ impl Wm {
         }
         for (info, crtc) in found {
             if card.heads.iter().all(|h| h.connector != info.handle()) {
-                match self.light(&mut card, &info, crtc) {
-                    Ok(head) => {
-                        card.heads.push(head);
-                        // What ran before may have left its night light.
-                        card.colour();
-                    }
-                    Err(why) => eprintln!("makiniri: {} does not start: {why}", name(&info)),
+                let lit = self.light(&mut card, &info, crtc);
+                if let Some(head) = kept(lit, format_args!("{} does not start", name(&info))) {
+                    card.heads.push(head);
+                    // What ran before may have left its night light.
+                    card.colour();
                 }
             }
         }
@@ -226,10 +224,8 @@ impl Wm {
     /// A picture is on the screen.
     fn shown(&mut self, crtc: crtc::Handle) {
         let Some(head) = self.head(crtc) else { return };
-        match head.drm.frame_submitted() {
-            Ok(Some(hidden)) => head.covered = hidden,
-            Ok(None) => {}
-            Err(why) => eprintln!("makiniri: a picture was lost: {why}"),
+        if let Some(Some(hidden)) = kept(head.drm.frame_submitted(), "a picture was lost") {
+            head.covered = hidden;
         }
         self.ready(crtc);
     }
@@ -252,9 +248,7 @@ impl Wm {
     /// They are ours again.
     pub fn resume(&mut self) {
         if let Some(card) = &mut self.card {
-            if let Err(why) = card.manager.lock().activate(true) {
-                eprintln!("makiniri: the screens do not return: {why}");
-            }
+            kept(card.manager.lock().activate(true), "the screens do not return");
             card.active = true;
             card.colour();
             for head in &mut card.heads {
@@ -271,15 +265,14 @@ impl Wm {
     /// Switch every screen off, or on again.
     pub fn light_screens(&mut self, on: bool) {
         for head in self.card.iter_mut().flat_map(|c| &mut c.heads) {
-            if !on
-                && head.now != Now::Off
-                && let Err(why) = head.drm.with_compositor(DrmCompositor::clear)
-            {
-                eprintln!("makiniri: {} stays on: {why}", head.output.name());
-                continue;
+            let dark = || {
+                let done = head.drm.with_compositor(DrmCompositor::clear);
+                kept(done, format_args!("{} stays on", head.output.name())).is_some()
+            };
+            if on || head.now == Now::Off || dark() {
+                head.now = if on { Now::Ready } else { Now::Off };
+                head.stale = true;
             }
-            head.now = if on { Now::Ready } else { Now::Off };
-            head.stale = true;
         }
     }
 }
