@@ -3,8 +3,8 @@
 
 //! Screens and windows, and where each window goes.
 
-use crate::cluster::Kept;
-use makiniri_layout::{Layout, Rect, Strip, WindowId, actions};
+use crate::{Look, cluster::Kept, glide::Glide, pill::Asked};
+use makiniri_layout::{Layout, Rect, Strip, Width, WindowId, actions};
 use std::collections::BTreeMap;
 
 /// One screen, in the units windows are placed in.
@@ -16,14 +16,21 @@ pub struct Screen {
     pub make: String,
     /// Which one.
     pub model: String,
-    /// Width, height and rate, in pixels and thousandths of a hertz.
-    pub mode: (i32, i32, i32),
+    /// What tells it from another of the same kind.
+    pub serial: Option<String>,
+    /// What it can show: width, height and rate, in pixels and thousandths
+    /// of a hertz, and whether it prefers this.
+    pub modes: Vec<(i32, i32, i32, bool)>,
+    /// Which of them it shows; none while it is off.
+    pub mode: Option<usize>,
     /// Left, top, width and height among the screens.
     pub area: [i32; 4],
     /// The part of `area` that no bar and no dock takes.
     pub free: [i32; 4],
     /// Pixels to a unit.
     pub scale: f64,
+    /// How it is turned: a place in [`makiniri_ipc::TURNS`].
+    pub turn: u8,
 }
 
 /// What a window says of itself.
@@ -46,11 +53,28 @@ pub struct Desk {
     pub(crate) kept: BTreeMap<u32, Kept>,
     /// The person wants no movement.
     pub(crate) still: bool,
+    /// Windows on their way to a new place.
+    pub(crate) gliding: Glide,
     /// The name of every screen seen; its place here plus one is its key,
     /// so a screen that returns finds its workspaces again.
     names: Vec<String>,
     last: u32,
     gap: f64,
+    pub(crate) look: Look,
+    /// Screens that are off.
+    pub(crate) dark: Vec<Screen>,
+    /// All windows are shown, small.
+    pub(crate) overview: bool,
+    /// What a person does that shows a pill.
+    pub(crate) asked: Asked,
+    share: Option<f64>,
+    /// A person holds this window out of its column, so far down.
+    pub(crate) lifted: Option<(u32, i32)>,
+    /// There is a program to start as an agent.
+    pub(crate) agent: bool,
+    /// The processes of agents that have no window yet, and the window that
+    /// each was started for.
+    pub(crate) started: BTreeMap<i32, u32>,
 }
 
 fn rect(area: [i32; 4]) -> Rect {
@@ -61,7 +85,7 @@ fn rect(area: [i32; 4]) -> Rect {
 /// `rect` in whole units. Each edge is rounded, not the size, so that two
 /// windows that touch still touch.
 #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-fn whole(rect: Rect) -> [i32; 4] {
+pub(crate) fn whole(rect: Rect) -> [i32; 4] {
     let at = |v: f64| v.round() as i32;
     let (left, top) = (at(rect.x), at(rect.y));
     [left, top, at(rect.x + rect.w) - left, at(rect.y + rect.h) - top]
@@ -84,10 +108,50 @@ impl Desk {
             windows: BTreeMap::new(),
             kept: BTreeMap::new(),
             still: false,
+            gliding: Glide::default(),
             names: Vec::new(),
             last: 0,
             gap,
+            look: Look::default(),
+            dark: Vec::new(),
+            overview: false,
+            asked: Asked::default(),
+            share: None,
+            lifted: None,
+            agent: false,
+            started: BTreeMap::new(),
         }
+    }
+
+    /// Windows look like this from now on.
+    pub fn set_look(&mut self, look: Look) {
+        self.look = look;
+    }
+
+    /// The space between windows from now on, also between those that are
+    /// there.
+    ///
+    /// # Errors
+    ///
+    /// A space that leaves no room for windows; nothing changes then.
+    pub fn set_gap(&mut self, gap: f64) -> Result<(), String> {
+        let before = std::mem::replace(&mut self.gap, gap);
+        let done = self.set_screens(self.screens.clone());
+        if done.is_err() {
+            self.gap = before;
+        }
+        done
+    }
+
+    /// A new window takes this share of the screen from now on.
+    pub fn set_share(&mut self, share: Option<f64>) {
+        self.share = share;
+    }
+
+    /// The radius of a window's corners.
+    #[must_use]
+    pub fn radius(&self) -> i32 {
+        self.small_radius()
     }
 
     /// These are the screens now. Windows of one that left go to another
@@ -111,6 +175,11 @@ impl Desk {
         }
         self.screens = screens;
         Ok(())
+    }
+
+    /// These screens are there and off: the shell can turn them on.
+    pub fn set_dark(&mut self, dark: Vec<Screen>) {
+        self.dark = dark;
     }
 
     /// The screens, left to right.
@@ -137,6 +206,9 @@ impl Desk {
     pub fn open(&mut self, told: Told, at: usize) -> Result<u32, String> {
         let id = self.last + 1;
         self.layout.open(WindowId(id), at)?;
+        if let (Some(share), Some(strip)) = (self.share, self.layout.strip_of(WindowId(id))) {
+            strip.set_width(WindowId(id), Width::Proportion(share));
+        }
         Ok(self.added(told))
     }
 
@@ -162,6 +234,7 @@ impl Desk {
     }
 
     fn added(&mut self, told: Told) -> u32 {
+        self.overview = false;
         self.last += 1;
         self.windows.insert(self.last, told);
         self.keep(self.last);
@@ -219,11 +292,37 @@ impl Desk {
     /// height. The others are to be hidden.
     #[must_use]
     pub fn shown(&self) -> Vec<(u32, [i32; 4])> {
-        let mut all = Vec::new();
-        if !self.screens.is_empty() {
-            self.layout.each_shown(|w, r| all.push((w.0, whole(r))));
+        (0..self.screens.len()).flat_map(|at| self.shown_on(at)).collect()
+    }
+
+    /// The windows of screen `at`, as [`Desk::shown`] has them; one that
+    /// fills the screen is alone there. A window
+    /// that is scrolled out of view may have a place on the next screen;
+    /// it is not to be seen or clicked there.
+    #[must_use]
+    pub fn shown_on(&self, at: usize) -> Vec<(u32, [i32; 4])> {
+        if let (Some(screen), Some(id)) = (self.screens.get(at), self.full_on(at)) {
+            return vec![(id, screen.area)];
         }
+        let mut all = Vec::new();
+        self.layout.each_placed(|screen, window, place| {
+            let place = place.filter(|_| screen == at && at < self.screens.len());
+            let by = self.lifted.filter(|(id, _)| *id == window.0).map_or(0, |(_, by)| by);
+            all.extend(place.map(|r| {
+                let [x, y, w, h] = whole(r);
+                (window.0, [x, y + by, w, h])
+            }));
+        });
         all
+    }
+
+    /// The screen a window is on, and its place; none for one not shown.
+    #[must_use]
+    pub fn place_of(&self, id: u32) -> Option<(&Screen, [i32; 4])> {
+        self.screens.iter().enumerate().find_map(|(at, screen)| {
+            let found = self.shown_on(at).into_iter().find(|(other, _)| *other == id)?;
+            Some((screen, found.1))
+        })
     }
 
     /// The name of the screen with this key.

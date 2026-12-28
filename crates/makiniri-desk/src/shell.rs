@@ -4,18 +4,26 @@
 //! What the shell is told, and what it asks for.
 
 use crate::Desk;
-use makiniri_ipc::{Action, Output, State, Which, Window, Workspace};
+use makiniri_ipc::{Action, Output, Shape, State, Which, Window, Workspace};
 use std::collections::BTreeMap;
 
 /// What only the host can do.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
     /// End the session.
     Quit,
+    /// Read the config file again.
+    Reload,
     /// Turn every screen on, or off.
     Screens(bool),
+    /// Change a screen, by its name.
+    ShapeScreen(String, Shape),
+    /// Write a picture of a window to a new file, with the pointer or not.
+    Shoot(u32, String, bool),
     /// Ask these windows to close. Each may ask the person first.
     Close(Vec<u32>),
+    /// Start an agent beside this window.
+    Agent(u32),
     /// Tell the program of this window what a person chose.
     Tell(u32, &'static str),
     /// A person accepts what the lead of a cluster made: tell its program,
@@ -37,12 +45,23 @@ impl Desk {
     pub fn act(&mut self, action: &Action) -> Result<Option<Effect>, String> {
         match action {
             Action::Quit => return Ok(Some(Effect::Quit)),
+            Action::Reload => return Ok(Some(Effect::Reload)),
+            Action::ShapeScreen(name, shape) => return Ok(Some(Effect::ShapeScreen(name.clone(), *shape))),
             Action::Screens(on) => return Ok(Some(Effect::Screens(*on))),
-            Action::CloseWindow(id) => return self.to_close(*id).map(Some),
+            Action::CloseWindow(id) => return self.meant(*id).map(|id| Some(Effect::Close(vec![id]))),
+            Action::ShootWindow { id, path, pointer } => {
+                return self
+                    .meant(*id)
+                    .map(|id| Some(Effect::Shoot(id, path.clone(), *pointer)));
+            }
             Action::FocusWindow(id) => {
                 let id = self.window(*id)?;
                 self.focus(id);
             }
+            Action::Full(id) => self.fill(*id)?,
+            Action::Float(id) => self.pop_out(self.meant(*id)?),
+            Action::Overview(open) => self.overview = open.unwrap_or(!self.overview),
+            Action::StepWorkspace { up } => self.layout.switch_workspace(*up),
             Action::FocusColumn { left } => self.layout.focus_column(*left),
             Action::FocusWorkspace(which) => {
                 self.workspace(Some(which)).and_then(|n| self.layout.go_to(n))?;
@@ -78,17 +97,27 @@ impl Desk {
         Ok(None)
     }
 
+    /// Let this window, or the one in use, fill its screen, or no longer.
+    fn fill(&mut self, id: Option<u64>) -> Result<(), String> {
+        if let Some(id) = id {
+            let id = self.window(id)?;
+            self.focus(id);
+        }
+        self.toggle_full();
+        Ok(())
+    }
+
     fn window(&self, id: u64) -> Result<u32, String> {
         let known = u32::try_from(id).ok().filter(|id| self.windows.contains_key(id));
         known.ok_or_else(|| "no such window".into())
     }
 
-    fn to_close(&self, id: Option<u64>) -> Result<Effect, String> {
-        let id = match id {
-            Some(id) => self.window(id)?,
-            None => self.focused().ok_or("no window has the focus")?,
-        };
-        Ok(Effect::Close(vec![id]))
+    /// This window, or the one with the focus.
+    fn meant(&self, id: Option<u64>) -> Result<u32, String> {
+        match id {
+            Some(id) => self.window(id),
+            None => self.focused().ok_or_else(|| "no window has the focus".into()),
+        }
     }
 
     /// The number of the workspace meant, or of the one in use. A place
@@ -152,9 +181,11 @@ impl Desk {
     #[must_use]
     pub fn state(&self) -> State {
         State {
-            outputs: self.screens.iter().map(output).collect(),
+            outputs: self.screens.iter().chain(&self.dark).map(output).collect(),
             workspaces: self.told_workspaces(),
             windows: self.told_windows(),
+            overview: self.overview,
+            pill: self.pill(),
         }
     }
 
@@ -229,9 +260,12 @@ fn output(s: &crate::Screen) -> Output {
         name: s.name.clone(),
         make: s.make.clone(),
         model: s.model.clone(),
+        serial: s.serial.clone(),
+        modes: s.modes.clone(),
         mode: s.mode,
         area: s.area,
         scale: s.scale,
+        turn: s.turn,
     }
 }
 

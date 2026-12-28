@@ -16,7 +16,7 @@ use smithay::{
     },
     input::{Seat, pointer::Focus},
     reexports::{
-        wayland_protocols::xdg::shell::server::xdg_toplevel::State,
+        wayland_protocols::xdg::shell::server::xdg_toplevel::{ResizeEdge, State},
         wayland_server::{
             Client, Resource,
             protocol::{wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
@@ -35,7 +35,7 @@ use smithay::{
 };
 
 /// The surface that `surface` is part of.
-fn root(surface: &WlSurface) -> WlSurface {
+pub fn root(surface: &WlSurface) -> WlSurface {
     let mut root = surface.clone();
     while let Some(parent) = get_parent(&root) {
         root = parent;
@@ -110,13 +110,15 @@ impl Wm {
         let (x, y) = self.pointer();
         #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
         let screen = self.desk.screen_at(x as i32, y as i32);
+        let mut sizeless = false;
         let opened = match shape(&top) {
-            (None, None) => match self.desk.window_from(&parents(told.pid)) {
+            (None, None) => match self.desk.window_from(told.pid, &parents(told.pid)) {
                 Some(from) => self.desk.open_from(told, from, screen),
                 None => self.desk.open(told, screen),
             },
             (parent, size) => {
                 let parent = parent.and_then(|p| self.window_of(&p));
+                sizeless = size.is_none();
                 self.desk
                     .open_floating(told, parent, size.unwrap_or((610, 377)), screen)
             }
@@ -124,6 +126,7 @@ impl Wm {
         match opened {
             Ok(id) => {
                 self.windows.insert(id, window);
+                self.sizeless.extend(sizeless.then_some(id));
                 self.place_windows();
             }
             Err(why) => eprintln!("makiniri: a window has no place: {why}"),
@@ -131,22 +134,42 @@ impl Wm {
         top.send_configure();
     }
 
+    /// A window that chooses its size shows it with its first picture.
+    fn sized(&mut self, id: u32, size: (i32, i32)) {
+        if size.0 > 0 && size.1 > 0 && self.sizeless.contains(&id) {
+            self.sizeless.retain(|other| *other != id);
+            self.desk.fit(id, size);
+        }
+    }
+
     /// Tell every window its size and whether it has the focus.
     pub fn place_windows(&mut self) {
         let (shown, focused) = (self.desk.shown(), self.desk.focused());
+        let full: Vec<u32> = (0..self.desk.screens().len())
+            .filter_map(|at| self.desk.full_on(at))
+            .collect();
         for (id, [_, _, w, h]) in &shown {
+            let wide = self.desk.is_wide(*id);
+            let bounds = self.desk.place_of(*id).map(|(s, _)| (s.free[2], s.free[3]).into());
             let Some(top) = self.windows.get(id).and_then(Window::toplevel) else {
                 continue;
             };
             top.with_pending_state(|state| {
-                state.size = Some((*w, *h).into());
+                state.size = (!self.sizeless.contains(id)).then_some((*w, *h).into());
+                state.bounds = bounds;
                 for tiled in [State::TiledLeft, State::TiledRight, State::TiledTop, State::TiledBottom] {
                     state.states.set(tiled);
                 }
-                if focused == Some(*id) {
-                    state.states.set(State::Activated);
-                } else {
-                    state.states.unset(State::Activated);
+                for (what, is) in [
+                    (State::Fullscreen, full.contains(id)),
+                    (State::Maximized, wide),
+                    (State::Activated, focused == Some(*id)),
+                ] {
+                    if is {
+                        state.states.set(what);
+                    } else {
+                        state.states.unset(what);
+                    }
                 }
             });
             if top.is_initial_configure_sent() {
@@ -155,13 +178,21 @@ impl Wm {
         }
     }
 
-    /// Run a command of the layout on one window.
-    fn on_window(&mut self, top: &ToplevelSurface, words: &[&str]) {
+    /// A program wants its window as wide as the screen, or no longer.
+    fn widen(&mut self, top: &ToplevelSurface, wide: bool) {
         if let Some(id) = self.window_of(top.wl_surface()) {
-            self.desk.focus(id);
-            if let Err(why) = self.desk.command(words) {
-                eprintln!("makiniri: {why}");
-            }
+            self.desk.set_wide(id, wide);
+            self.place_windows();
+            self.dirty = true;
+        }
+        top.send_configure();
+    }
+
+    /// A program wants its window on the whole screen, or no longer.
+    fn fill_screen(&mut self, top: &ToplevelSurface, full: bool) {
+        if let Some(id) = self.window_of(top.wl_surface()) {
+            self.desk.set_full(id, full);
+            self.place_windows();
             self.dirty = true;
         }
         top.send_configure();
@@ -173,20 +204,13 @@ impl Wm {
         let Ok(root) = find_popup_root_surface(&kind) else {
             return;
         };
-        let bar = self.bar_area(&root);
-        let window = || {
-            let id = self.window_of(&root)?;
-            self.desk
-                .shown()
-                .into_iter()
-                .find(|(w, _)| *w == id)
-                .map(|(_, area)| area)
+        let bar = || {
+            let area = self.bar_area(&root)?;
+            let screens = self.desk.screens();
+            Some((screens.get(self.desk.screen_at(area[0], area[1]))?, area))
         };
-        let Some([x, y, _, _]) = bar.or_else(window) else {
-            return;
-        };
-        let screens = self.desk.screens();
-        let Some(screen) = screens.get(self.desk.screen_at(x, y)) else {
+        let window = || self.desk.place_of(self.window_of(&root)?);
+        let Some((screen, [x, y, _, _])) = bar().or_else(window) else {
             return;
         };
         let [left, above, w, h] = screen.area;
@@ -218,8 +242,11 @@ impl CompositorHandler for Wm {
         on_commit_buffer_handler::<Self>(surface);
         if !is_sync_subsurface(surface) {
             let root = root(surface);
-            if let Some(window) = self.window_of(&root).and_then(|id| self.windows.get(&id)) {
+            if let Some(id) = self.window_of(&root)
+                && let Some(window) = self.windows.get(&id)
+            {
                 window.on_commit();
+                self.sized(id, window.geometry().size.into());
             }
         }
         self.arrive(surface);
@@ -242,6 +269,7 @@ impl XdgShellHandler for Wm {
         self.new.retain(|w| !is(w, top.wl_surface()));
         if let Some(id) = self.window_of(top.wl_surface()) {
             self.windows.remove(&id);
+            self.sizeless.retain(|other| *other != id);
             self.desk.close(id);
         }
         self.dirty = true;
@@ -259,20 +287,28 @@ impl XdgShellHandler for Wm {
         self.title_changed(top);
     }
 
+    fn move_request(&mut self, top: ToplevelSurface, _: WlSeat, serial: Serial) {
+        self.grip_for(top.wl_surface(), serial, (0, 0));
+    }
+
+    fn resize_request(&mut self, top: ToplevelSurface, _: WlSeat, serial: Serial, edge: ResizeEdge) {
+        self.grip_for(top.wl_surface(), serial, crate::drag::edges(edge));
+    }
+
     fn maximize_request(&mut self, top: ToplevelSurface) {
-        self.on_window(&top, &["toggle-full-width"]);
+        self.widen(&top, true);
     }
 
     fn unmaximize_request(&mut self, top: ToplevelSurface) {
-        self.on_window(&top, &["toggle-full-width"]);
+        self.widen(&top, false);
     }
 
     fn fullscreen_request(&mut self, top: ToplevelSurface, _: Option<WlOutput>) {
-        self.on_window(&top, &["toggle-full-width"]);
+        self.fill_screen(&top, true);
     }
 
     fn unfullscreen_request(&mut self, top: ToplevelSurface) {
-        self.on_window(&top, &["toggle-full-width"]);
+        self.fill_screen(&top, false);
     }
 
     fn minimize_request(&mut self, top: ToplevelSurface) {

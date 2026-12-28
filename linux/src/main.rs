@@ -8,23 +8,67 @@
 //! says it, on macOS and on Linux alike, and [`makiniri_rules`] says when a
 //! locked desktop may be seen again.
 
+mod ask;
 mod bars;
 mod card;
+mod copy;
+mod dock;
+mod drag;
 mod draw;
+mod gestures;
+mod hold;
+mod idle;
 mod input;
 mod lock;
+mod night;
+mod pill;
 mod plain;
+mod png;
+mod pointers;
 mod rings;
+mod round;
+mod scale;
+mod screens;
+mod session;
 mod shell;
+mod touch;
+mod watch;
 mod windows;
 mod wm;
 
+use session::Call;
 use smithay::reexports::calloop::EventLoop;
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let (config, session) = match Call::read(std::env::args().skip(1)) {
+        Call::Run { config, session } => (config, session),
+        Call::Ask(request) => {
+            let answer = session::ask(&request)?;
+            if !answer.is_empty() {
+                println!("{answer}");
+            }
+            return Ok(());
+        }
+        Call::Validate(config) => {
+            let (read, _) = session::read(&session::config_file(config.as_deref()));
+            // System Settings shows what follows the cross.
+            let setup = read.map_err(|why| format!("× {why}"))?;
+            // The file is good without these lines, but a key may do nothing.
+            setup.left.iter().for_each(|line| println!("{line}"));
+            return Ok(());
+        }
+        Call::Help => {
+            println!("{}", session::HELP);
+            return Ok(());
+        }
+    };
     let mut events = EventLoop::try_new()?;
-    let mut wm = wm::Wm::new(&events.handle())?;
+    let mut wm = wm::Wm::new(&events.handle(), config)?;
+    if session {
+        wm.programs.announce()?;
+    }
+    wm.start_programs();
     while wm.running {
         events.dispatch(wm.look_again(), &mut wm)?;
         wm.settle();

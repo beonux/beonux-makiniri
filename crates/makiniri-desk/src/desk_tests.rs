@@ -8,10 +8,13 @@ pub(crate) fn screen(name: &str, x: i32, w: i32) -> Screen {
         name: name.into(),
         make: "Maker".into(),
         model: "Model".into(),
-        mode: (w, 1080, 60_000),
+        serial: None,
+        modes: vec![(w, 1080, 60_000, true)],
+        mode: Some(0),
         area: [x, 0, w, 1080],
         free: [x, 39, w, 1041],
         scale: 1.0,
+        turn: 0,
     }
 }
 
@@ -62,6 +65,32 @@ fn windows_return_with_their_screen() {
     desk.set_screens(vec![screen("S1", 1920, 1920), screen("S0", 0, 1920)])
         .unwrap();
     assert_eq!(desk.shown(), before);
+}
+
+#[test]
+fn a_window_out_of_view_is_not_on_the_next_screen() {
+    let mut desk = desk(2);
+    for _ in 0..3 {
+        desk.open(told("more"), 0).unwrap();
+    }
+    desk.focus(1);
+    let beyond: Vec<u32> = desk
+        .shown()
+        .iter()
+        .filter(|(_, r)| r[0] >= 1920)
+        .map(|(id, _)| *id)
+        .collect();
+    assert!(beyond.len() > 1, "some lie where the next screen is: {beyond:?}");
+    let here = |desk: &Desk, at| desk.shown_on(at).into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+    assert_eq!(here(&desk, 1), [2]);
+    assert_eq!(here(&desk, 2), [], "no such screen");
+    let last = *here(&desk, 0).last().unwrap();
+    let (screen, place) = desk.place_of(last).unwrap();
+    assert_eq!(screen.name, "S0");
+    assert!(place[0] >= 1920);
+    assert_eq!(desk.place_of(2).unwrap().0.name, "S1");
+    desk.set_screens(vec![]).unwrap();
+    assert_eq!((here(&desk, 0), desk.place_of(1).is_none()), (vec![], true));
 }
 
 #[test]
@@ -142,4 +171,31 @@ fn a_key_runs_a_command_by_its_name() {
     for wrong in [&[][..], &["fly"], &["undo"], &["share", "nine"]] {
         assert!(desk.command(wrong).is_err(), "{wrong:?}");
     }
+}
+
+#[test]
+fn a_new_window_takes_the_share_asked_for() {
+    let mut desk = Desk::new(10.0);
+    desk.set_screens(vec![screen("A", 0, 1010)]).unwrap();
+    let half = desk.open(Told::default(), 0).unwrap();
+    desk.set_share(Some(0.8));
+    let wide = desk.open(Told::default(), 0).unwrap();
+    let width = |id| desk.shown().iter().find(|(w, _)| *w == id).map(|(_, a)| a[2]);
+    assert_eq!((width(half), width(wide)), (Some(490), Some(790)));
+}
+
+#[test]
+fn a_new_gap_moves_the_windows_that_are_there() {
+    let mut desk = Desk::new(10.0);
+    desk.set_gap(10.0).unwrap();
+    desk.set_screens(vec![screen("A", 0, 1010)]).unwrap();
+    let id = desk.open(Told::default(), 0).unwrap();
+    let place = |desk: &Desk| desk.shown().iter().find(|(w, _)| *w == id).unwrap().1;
+    let [left, top, wide, high] = place(&desk);
+    desk.set_gap(30.0).unwrap();
+    assert_eq!(place(&desk), [left + 20, top + 20, wide - 30, high - 40]);
+    let before = place(&desk);
+    assert!(desk.set_gap(5000.0).is_err());
+    assert_eq!(place(&desk), before);
+    assert_eq!(desk.set_gap(30.0), Ok(()));
 }

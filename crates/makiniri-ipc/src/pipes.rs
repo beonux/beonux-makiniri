@@ -86,10 +86,10 @@ mod tests {
     #[test]
     fn lines_come_out_whole_however_they_arrive() {
         let mut inbox = Inbox::default();
-        assert_eq!(inbox.push(b"\"Win"), Ok(vec![]));
+        assert_eq!(inbox.push(b"\"Out"), Ok(vec![]));
         assert_eq!(
-            inbox.push(b"dows\"\n\n1\n2"),
-            Ok(vec!["\"Windows\"".into(), String::new(), "1".into()])
+            inbox.push(b"puts\"\n\n1\n2"),
+            Ok(vec!["\"Outputs\"".into(), String::new(), "1".into()])
         );
         assert_eq!(inbox.push(b"\xff\n"), Ok(vec!["2\u{fffd}".into()]));
     }

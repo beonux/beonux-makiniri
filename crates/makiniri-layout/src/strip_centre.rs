@@ -42,7 +42,7 @@ impl Strip {
 
     /// An empty strip on the same display, centred the same way.
     pub(crate) fn empty_like(&self) -> Self {
-        let mut strip = Self::new(self.viewport, self.gap);
+        let mut strip = Self::new(self.viewport(), self.gap);
         strip.centre = self.centre;
         strip
     }

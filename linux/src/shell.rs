@@ -4,9 +4,12 @@
 //! The socket on which the top bar and the dock ask and listen.
 
 use crate::wm::Wm;
-use makiniri_desk::Effect;
-use makiniri_ipc::{Inbox, Outbox, Request, State, chosen, failed, handled};
-use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic};
+use makiniri_desk::{Desk, Effect};
+use makiniri_ipc::{Inbox, Outbox, Request, State, chosen, failed, handled, shaped, shot};
+use smithay::reexports::{
+    calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic},
+    rustix::net::sockopt::socket_peercred,
+};
 use std::{
     collections::BTreeMap,
     error::Error,
@@ -22,6 +25,8 @@ struct Asker {
     outbox: Outbox,
     /// It hears of every change.
     listens: bool,
+    /// The number of its process.
+    pid: Option<i32>,
 }
 
 /// All of them, and what they know.
@@ -29,7 +34,7 @@ pub struct Shell {
     askers: BTreeMap<u64, Asker>,
     last: u64,
     told: Option<State>,
-    path: PathBuf,
+    pub path: PathBuf,
 }
 
 impl Drop for Shell {
@@ -116,6 +121,7 @@ impl Wm {
                 })
             })?;
         let asker = Asker {
+            pid: socket_peercred(&stream).ok().map(|who| who.pid.as_raw_nonzero().get()),
             stream,
             inbox: Inbox::default(),
             outbox: Outbox::default(),
@@ -165,19 +171,25 @@ impl Wm {
         if self.locked.state.hides() && !matches!(action, makiniri_ipc::Action::Screens(_)) {
             return vec![failed("the screen is locked")];
         }
+        if Desk::needs_a_person(action) && !self.pill_clicked(asker.pid) {
+            return vec![failed("only a person can choose this, on the pill or with its keys")];
+        }
         self.dirty = true;
         vec![match self.desk.act(action) {
             Ok(effect) => {
-                if let Some(effect) = effect {
-                    self.carry_out(&effect);
+                if let Some(effect) = &effect {
+                    self.carry_out(effect);
                 }
-                handled()
+                match effect {
+                    Some(Effect::ShapeScreen(name, _)) => shaped(self.outputs().iter().any(|o| o.name() == name)),
+                    _ => handled(),
+                }
             }
             Err(why) => failed(&why),
         }]
     }
 
-    fn ask_to_close(&self, ids: &[u32]) {
+    pub fn ask_to_close(&self, ids: &[u32]) {
         let windows = ids.iter().filter_map(|id| self.windows.get(id));
         for top in windows.filter_map(|w| w.toplevel()) {
             top.send_close();
@@ -186,15 +198,35 @@ impl Wm {
 
     /// Those who listen hear what a person chose for a window.
     fn tell_choice(&mut self, id: u32, name: &str) {
-        let line = [chosen(id.into(), name)];
+        self.tell_all(&chosen(id.into(), name));
+    }
+
+    /// One line for all who listen.
+    pub fn tell_all(&mut self, line: &str) {
+        let line = [line.to_owned()];
         self.shell.askers.retain(|_, a| !a.listens || a.say(&line).is_ok());
     }
 
     pub fn carry_out(&mut self, effect: &Effect) {
         match effect {
             Effect::Quit => self.running = false,
+            Effect::Reload => self.reload(),
+            Effect::Shoot(id, path, pointer) => match self.shoot(*id, path, *pointer) {
+                Ok(()) => self.tell_all(&shot(path)),
+                Err(why) => eprintln!("makiniri: no picture of window {id}: {why}"),
+            },
+            Effect::ShapeScreen(name, shape) => {
+                self.wishes.push((name.clone(), *shape));
+                self.shape_screens();
+            }
             Effect::Screens(on) => self.light_screens(*on),
             Effect::Close(ids) => self.ask_to_close(ids),
+            Effect::Agent(id) => {
+                let words = self.setup.agent.clone().unwrap_or_default();
+                if let Some(pid) = self.programs.start(&words) {
+                    self.desk.agent_started(pid, *id);
+                }
+            }
             Effect::Tell(id, name) => self.tell_choice(*id, name),
             Effect::Commit { lead, close } => {
                 self.tell_choice(*lead, "commit");

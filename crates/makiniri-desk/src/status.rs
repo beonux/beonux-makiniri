@@ -113,8 +113,6 @@ pub enum By {
     Desk,
     /// The program, which hears of it.
     Program,
-    /// Nobody yet: it is planned, and is not offered.
-    Later,
 }
 
 /// One thing the pill can offer.
@@ -145,20 +143,24 @@ pub static YIELD: Offer = offer("yield", "Yield to Background", "Super+Alt+Y", B
 /// End the agent.
 pub static TERMINATE: Offer = offer("terminate", "Terminate", "Super+Alt+X", By::Desk);
 /// Stay in place while the strip scrolls.
-pub static PIN: Offer = offer("pin", "Pin to Strip", "Super+Alt+P", By::Later);
+pub static PIN: Offer = offer("pin", "Pin to Strip", "Super+Alt+P", By::Desk);
+/// Scroll with the strip again.
+pub static UNPIN: Offer = offer("pin", "Unpin", "Super+Alt+P", By::Desk);
 /// Float over the strip.
-pub static POP_OUT: Offer = offer("pop_out", "Pop Out", "Super+Alt+O", By::Later);
+pub static POP_OUT: Offer = offer("pop_out", "Pop Out", "Super+Alt+O", By::Desk);
+/// Back into the strip.
+pub static PUT_BACK: Offer = offer("pop_out", "Put Back", "Super+Alt+O", By::Desk);
 /// Close the window.
 pub static DISMISS: Offer = offer("dismiss", "Dismiss", "Super+Alt+W", By::Desk);
 /// Start an agent beside this window.
-pub static SPAWN: Offer = offer("spawn_agent", "Spawn Agent", "Super+Alt+N", By::Later);
+pub static SPAWN: Offer = offer("spawn_agent", "Spawn Agent", "Super+Alt+N", By::Desk);
 /// Stack this window with its neighbour, or take it out.
 pub static SPLIT: Offer = offer("split_column", "Split Column", "Super+Alt+S", By::Desk);
 /// Put this window and all that belong to it away.
 pub static ARCHIVE: Offer = offer("archive", "Archive Context", "Super+Alt+R", By::Desk);
 
 /// What the pill of a window offers now, the most likely first: two to
-/// four, and only what works.
+/// four.
 #[must_use]
 pub fn offers(role: Role, status: Status) -> Vec<&'static Offer> {
     let all: &[&'static Offer] = match (role, status) {
@@ -168,8 +170,7 @@ pub fn offers(role: Role, status: Status) -> Vec<&'static Offer> {
         (Role::Editor, _) => &[&SPAWN, &SPLIT, &ARCHIVE, &DISMISS],
     };
     let seen = (status == Status::Error).then_some(&ACKNOWLEDGE);
-    let works = all.iter().copied().filter(|o| o.by != By::Later);
-    seen.into_iter().chain(works).take(4).collect()
+    seen.into_iter().chain(all.iter().copied()).take(4).collect()
 }
 
 #[cfg(test)]
@@ -208,7 +209,6 @@ mod tests {
             for status in Status::ALL {
                 let offers = offers(role, status);
                 assert!((2..=4).contains(&offers.len()), "{role:?} {status:?}");
-                assert!(offers.iter().all(|o| o.by != By::Later));
                 let keys: BTreeSet<_> = offers.iter().map(|o| o.keys).collect();
                 assert_eq!(keys.len(), offers.len(), "each has keys of its own");
                 assert_eq!(offers[0] == &ACKNOWLEDGE, status == Status::Error);

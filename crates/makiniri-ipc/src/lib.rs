@@ -14,11 +14,12 @@
 //! in through an [`Inbox`], and lines come out into an [`Outbox`]. Both
 //! have a limit, because any program of the person can connect.
 
+pub mod client;
 pub mod json;
 mod pipes;
 mod request;
 mod state;
 
 pub use pipes::{Full, Inbox, MAX_LINE, MAX_WAITING, Outbox};
-pub use request::{Action, Request, Which};
-pub use state::{Mark, Output, State, Window, Workspace, chosen, failed, handled};
+pub use request::{Action, Request, Shape, TURNS, Which};
+pub use state::{Mark, Output, Pill, State, Window, Workspace, chosen, failed, handled, loaded, shaped, shot};

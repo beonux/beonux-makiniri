@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "compilation": {
+    "source_root": "../../src",
+    "crate_root": "lib.rs",
+    "crate_name": "makiniri_rules",
+    "edition": "2024",
+    "source_files": [
+      "lib.rs",
+      "lock.rs",
+      "pin.rs"
+    ]
+  },
+  "scope": {
+    "kind": "selected_unit",
+    "roots": [
+      "pin::length",
+      "pin::start",
+      "pin::rest"
+    ]
+  },
+  "proof": {
+    "source_root": "pin",
+    "sources": [
+      {
+        "module": "Spec",
+        "path": "Spec.lean",
+        "role": "specification"
+      },
+      {
+        "module": "Proof",
+        "path": "Proof.lean",
+        "role": "proof"
+      }
+    ]
+  }
+}

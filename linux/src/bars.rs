@@ -30,6 +30,31 @@ impl Wm {
             .collect()
     }
 
+    /// The windows of this screen, and where each is.
+    pub fn windows_on(&self, output: &Output) -> Vec<(u32, [i32; 4])> {
+        let name = output.name();
+        let at = self.desk.screens().iter().position(|s| s.name == name);
+        at.map(|at| self.desk.shown_on(at)).unwrap_or_default()
+    }
+
+    /// The windows of this screen as they are drawn: small in the
+    /// overview, or on their way to a new place.
+    pub fn drawn_on(&self, output: &Output) -> Vec<(u32, [i32; 4])> {
+        let name = output.name();
+        let at = self.desk.screens().iter().position(|s| s.name == name);
+        at.map(|at| self.desk.seen_on(at)).unwrap_or_default()
+    }
+
+    /// Whether one window fills this screen, over the bars.
+    pub fn is_full(&self, output: &Output) -> bool {
+        if self.desk.in_overview() {
+            return false;
+        }
+        let name = output.name();
+        let at = self.desk.screens().iter().position(|s| s.name == name);
+        at.is_some_and(|at| self.desk.full_on(at).is_some())
+    }
+
     /// Where the bar `surface` is: left, top, width and height.
     pub fn bar_area(&self, surface: &WlSurface) -> Option<[i32; 4]> {
         self.outputs().iter().find_map(|output| {

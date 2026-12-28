@@ -3,7 +3,12 @@
 
 //! The rings around windows, and the clock of those that move.
 
-use crate::{card::Card, draw::Piece, wm::Wm};
+use crate::{
+    card::Card,
+    draw::Piece,
+    round::{Drawn, Kept, Shaders},
+    wm::Wm,
+};
 use makiniri_desk::Line;
 use smithay::{
     backend::renderer::element::{
@@ -15,8 +20,13 @@ use smithay::{
 };
 use std::{collections::BTreeMap, time::Duration};
 
-/// A line, and where its corner is.
-type Placed = (Point<i32, Logical>, SolidColorBuffer);
+/// A line as it was last drawn: a straight one, or one with a form.
+#[derive(Default)]
+struct Placed {
+    at: Point<i32, Logical>,
+    straight: Option<SolidColorBuffer>,
+    round: Kept,
+}
 
 /// The rings as they are drawn now. A line that stays the same keeps its
 /// buffer, and so costs nothing in the next picture.
@@ -33,32 +43,53 @@ impl Rings {
         for (id, lines) in all {
             let kept = self.lines.entry(id).or_default();
             kept.resize_with(lines.len(), Default::default);
-            for ((place, buffer), ([x, y, w, h], colour)) in kept.iter_mut().zip(lines) {
-                *place = (x, y).into();
-                let [r, g, b] = colour.map(|c| f32::from(c) / 255.0);
-                buffer.update((w, h), [r, g, b, 1.0]);
+            for (placed, line) in kept.iter_mut().zip(lines) {
+                let [x, y, w, h] = line.area;
+                placed.at = (x, y).into();
+                if line.form.is_some() {
+                    placed.straight = None;
+                    placed.round.update(line);
+                } else {
+                    let colour = line.colour.map(|c| f32::from(c) / 255.0);
+                    placed.straight.get_or_insert_default().update((w, h), colour);
+                }
             }
         }
     }
 
     /// The ring of window `id` on the screen whose corner is `corner`.
-    pub fn pieces(&self, id: u32, corner: Point<i32, Logical>, scale: Scale<f64>) -> impl Iterator<Item = Piece> {
-        self.lines.get(&id).into_iter().flatten().map(move |(place, buffer)| {
-            let at = (*place - corner).to_physical_precise_round(scale);
-            SolidColorRenderElement::from_buffer(buffer, at, scale, 1.0, Kind::Unspecified).into()
+    pub fn pieces(
+        &self,
+        shaders: &Shaders,
+        id: u32,
+        corner: Point<i32, Logical>,
+        scale: Scale<f64>,
+    ) -> impl Iterator<Item = Piece> {
+        self.lines.get(&id).into_iter().flatten().filter_map(move |line| {
+            let at = (line.at - corner).to_physical_precise_round(scale);
+            match &line.straight {
+                Some(buffer) => {
+                    Some(SolidColorRenderElement::from_buffer(buffer, at, scale, 1.0, Kind::Unspecified).into())
+                }
+                None => Drawn::new(shaders, &line.round, at, scale).map(Piece::from),
+            }
         })
     }
 }
 
 impl Wm {
+    /// Milliseconds since the session began.
+    pub fn since_start(&self) -> u64 {
+        u64::try_from(self.start.elapsed().as_millis()).unwrap_or(0)
+    }
+
     /// Bring the rings up to date, and come back when the next one moves.
     /// Nothing runs while no ring moves or nobody can see one.
     pub fn turn_rings(&mut self) {
-        if !self.dirty || self.locked.state.hides() {
+        if self.locked.state.hides() {
             return;
         }
-        let ms = u64::try_from(self.start.elapsed().as_millis()).unwrap_or(0);
-        let (rings, next) = self.desk.rings(ms);
+        let (rings, next) = self.desk.rings(self.since_start());
         self.rings.set(rings);
         let lit = self.card.as_ref().is_some_and(Card::lit);
         let Some(next) = next.filter(|_| lit && !self.rings.ticks) else {

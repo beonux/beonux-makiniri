@@ -69,6 +69,19 @@ impl Value {
     }
 }
 
+impl Value {
+    /// The number, whole or not.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)] // no size or rate comes near 2^52
+    pub fn number(&self) -> Option<f64> {
+        match self {
+            Self::Whole(n) => Some(*n as f64),
+            Self::Real(n) => Some(*n),
+            _ => None,
+        }
+    }
+}
+
 impl From<bool> for Value {
     fn from(b: bool) -> Self {
         Self::Bool(b)

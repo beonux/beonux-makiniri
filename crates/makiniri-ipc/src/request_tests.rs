@@ -77,6 +77,7 @@ fn every_question_of_the_shell_is_understood() {
         ("Windows", Request::Windows),
         ("FocusedWindow", Request::FocusedWindow),
         ("FocusedOutput", Request::FocusedOutput),
+        ("OverviewState", Request::OverviewState),
         ("EventStream", Request::EventStream),
     ] {
         assert_eq!(Request::parse(&format!("\"{name}\"")), Ok(request));
@@ -88,6 +89,19 @@ fn every_action_of_the_shell_is_understood() {
     let named = |n: &str| Some(Which::Name(n.into()));
     for (words, action) in [
         ("{\"Quit\":{\"skip_confirmation\":true}}", Action::Quit),
+        ("{\"LoadConfigFile\":{}}", Action::Reload),
+        ("{\"FullscreenWindow\":{\"id\":null}}", Action::Full(None)),
+        ("{\"FullscreenWindow\":{\"id\":7}}", Action::Full(Some(7))),
+        ("{\"ToggleWindowFloating\":{\"id\":null}}", Action::Float(None)),
+        ("{\"ToggleWindowFloating\":{\"id\":7}}", Action::Float(Some(7))),
+        (
+            "{\"ScreenshotWindow\":{\"id\":null,\"path\":\"/tmp/a.png\",\"write_to_disk\":true}}",
+            Action::ShootWindow {
+                id: None,
+                path: "/tmp/a.png".into(),
+                pointer: false,
+            },
+        ),
         ("{\"PowerOnMonitors\":{}}", Action::Screens(true)),
         ("{\"PowerOffMonitors\":{}}", Action::Screens(false)),
         ("{\"FocusColumnLeft\":{}}", Action::FocusColumn { left: true }),
@@ -135,6 +149,19 @@ fn every_action_of_the_shell_is_understood() {
 }
 
 #[test]
+fn the_overview_and_the_ways_through_it_are_understood() {
+    for (words, action) in [
+        ("{\"ToggleOverview\":{}}", Action::Overview(None)),
+        ("{\"OpenOverview\":{}}", Action::Overview(Some(true))),
+        ("{\"CloseOverview\":{}}", Action::Overview(Some(false))),
+        ("{\"FocusWorkspaceUp\":{}}", Action::StepWorkspace { up: true }),
+        ("{\"FocusWorkspaceDown\":{}}", Action::StepWorkspace { up: false }),
+    ] {
+        assert_eq!(act(words), Ok(action), "{words}");
+    }
+}
+
+#[test]
 fn a_wrong_word_never_passes_for_the_window_or_workspace_in_use() {
     for words in [
         "{\"CloseWindow\":{\"id\":\"7\"}}",
@@ -143,6 +170,9 @@ fn a_wrong_word_never_passes_for_the_window_or_workspace_in_use() {
         "{\"FocusWorkspace\":{}}",
         "{\"FocusWorkspace\":{\"reference\":{\"Id\":-1}}}",
         "{\"FocusMonitor\":{}}",
+        "{\"FullscreenWindow\":{\"id\":\"a\"}}",
+        "{\"ScreenshotWindow\":{\"id\":1,\"path\":\"a.png\"}}",
+        "{\"Fly\":{\"id\":1}}",
         "{\"MoveWorkspaceToIndex\":{\"index\":1,\"reference\":7}}",
         "{\"MoveWorkspaceToIndex\":{}}",
         "{\"SetWorkspaceName\":{}}",
@@ -162,4 +192,66 @@ fn what_is_no_request_is_said() {
     assert_eq!(Request::parse("Windows").unwrap_err(), "not JSON: not a value");
     assert_eq!(Request::parse("\"Dance\"").unwrap_err(), "unknown request: Dance");
     assert_eq!(Request::parse("7").unwrap_err(), "unknown request");
+}
+
+#[test]
+fn a_screen_is_changed_only_as_far_as_makes_sense() {
+    for (action, why) in [
+        (r#"{"Mode":{"mode":{"Specific":{"width":0,"height":600}}}}"#, "no width"),
+        (r#"{"Mode":{"mode":{"Specific":{"width":800}}}}"#, "no height"),
+        (
+            r#"{"Mode":{"mode":{"Specific":{"width":"800","height":600}}}}"#,
+            "width is text",
+        ),
+        (r#"{"Mode":{"mode":"Wide"}}"#, "no such mode"),
+        (r#"{"Scale":{"scale":"Large"}}"#, "no such scale"),
+        (r#"{"Transform":{"transform":"45"}}"#, "no such turn"),
+        (r#"{"Position":{"position":"Left"}}"#, "no such place"),
+        (r#"{"Position":{"position":{"Specific":{"x":1}}}}"#, "half a place"),
+        (r#"{"Position":{"position":{"Specific":{"y":1}}}}"#, "the other half"),
+        (r#"{"Position":{"position":{"Specific":{"x":1,"y":99999}}}}"#, "too far"),
+        (
+            r#"{"Position":{"position":{"Specific":{"x":1,"y":"up"}}}}"#,
+            "no number",
+        ),
+        (r#"{"Scale":{"scale":{"Specific":99}}}"#, "too large"),
+        (r#"{"Scale":{"scale":{"Specific":"big"}}}"#, "no number"),
+        (r#"{"Off":{}}"#, "not here yet"),
+    ] {
+        let line = format!(r#"{{"Output":{{"output":"DP-1","action":{action}}}}}"#);
+        assert!(super::Request::parse(&line).is_err(), "{why}");
+    }
+    for line in [
+        r#"{"Output":{}}"#,
+        r#"{"Output":{"output":7}}"#,
+        r#"{"Output":{"output":"DP-1"}}"#,
+    ] {
+        assert!(super::Request::parse(line).is_err(), "{line}");
+    }
+    let line = r#"{"Output":{"output":"DP-1","action":{"Scale":{"scale":{"Specific":2}}}}}"#;
+    let scale = super::Action::ShapeScreen("DP-1".into(), super::Shape::Scale(Some(2.0)));
+    assert_eq!(super::Request::parse(line), Ok(super::Request::Act(scale)));
+}
+
+#[test]
+fn a_screen_is_turned_and_put_in_its_place() {
+    use super::Shape;
+    let shape = |action: &str| {
+        let line = format!(r#"{{"Output":{{"output":"DP-1","action":{action}}}}}"#);
+        match super::Request::parse(&line) {
+            Ok(super::Request::Act(super::Action::ShapeScreen(_, shape))) => Some(shape),
+            _ => None,
+        }
+    };
+    for (at, name) in super::TURNS.into_iter().enumerate() {
+        let turn = shape(&format!(r#"{{"Transform":{{"transform":"{name}"}}}}"#));
+        assert_eq!(turn, Some(Shape::Turn(u8::try_from(at).unwrap())));
+    }
+    let place = |at| shape(&format!(r#"{{"Position":{{"position":{at}}}}}"#));
+    assert_eq!(place(r#""Automatic""#), Some(Shape::Place(None)));
+    let exact = place(r#"{"Specific":{"x":1920,"y":-40}}"#);
+    assert_eq!(exact, Some(Shape::Place(Some((1920, -40)))));
+    assert_eq!(shape(r#""On""#), Some(Shape::On(true)));
+    assert_eq!(shape(r#""Off""#), Some(Shape::On(false)));
+    assert_eq!(shape(r#"{"Off":1}"#), None);
 }

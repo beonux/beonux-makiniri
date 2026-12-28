@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=The window manager of Beonux
+Documentation=https://github.com/beonux/beonux-makiniri
+# The session is there while the window manager is, as systemd.special(7) says.
+BindsTo=graphical-session.target
+Before=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/makiniri --session
+# A restart would find every window gone: the login screen is the better place.
+Restart=no
+Slice=session.slice

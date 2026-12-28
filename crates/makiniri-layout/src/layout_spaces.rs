@@ -5,7 +5,7 @@
 //! D35).
 
 use super::Layout;
-use crate::WindowId;
+use crate::{Rect, WindowId};
 
 /// One workspace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +27,12 @@ pub struct Space<'a> {
 }
 
 impl Layout {
+    /// Whether `window` stays at a side while its columns scroll.
+    #[must_use]
+    pub fn is_pinned(&self, window: WindowId) -> bool {
+        self.strips().any(|s| s.is_pinned(window))
+    }
+
     /// Every workspace, display by display, top to bottom.
     pub fn spaces(&self) -> impl Iterator<Item = Space<'_>> + '_ {
         self.displays.iter().enumerate().flat_map(move |(d, display)| {
@@ -41,6 +47,17 @@ impl Layout {
                 window: strip.focused(),
             })
         })
+    }
+
+    /// Call `each` with every window of every workspace: its display and
+    /// its workspace, both from 0, and the frame it has when that
+    /// workspace is shown. An overview draws them all.
+    pub fn each_everywhere(&self, mut each: impl FnMut(usize, usize, WindowId, Rect)) {
+        for (at, display) in self.displays.iter().enumerate() {
+            for (place, strip) in display.workspaces.iter().enumerate() {
+                strip.each_frame(|window, rect| each(at, place, window, rect));
+            }
+        }
     }
 
     /// Show the workspace with this number on its display, and focus it.

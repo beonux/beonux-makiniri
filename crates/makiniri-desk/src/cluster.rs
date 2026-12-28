@@ -7,11 +7,11 @@
 //! lead of the cluster; the others came for its sake and go with it.
 
 use crate::{
-    Desk, Effect, Line, Told, ring,
-    status::{By, Offer, Role, Signal, Status, offers},
+    Desk, Effect, Line, Told, ring, shadow,
+    status::{By, Offer, PIN, POP_OUT, PUT_BACK, Role, SPAWN, Signal, Status, UNPIN, offers},
     step_ms,
 };
-use makiniri_ipc::Mark;
+use makiniri_ipc::{Action, Mark};
 
 /// What the desk knows of a window beside its place.
 #[derive(Clone, Copy, Debug)]
@@ -20,13 +20,20 @@ pub(crate) struct Kept {
     role: Role,
     /// The window that leads its cluster: itself, when it came alone.
     lead: u32,
+    /// It takes the whole screen while it is in use.
+    pub(crate) full: bool,
 }
 
 impl Desk {
-    /// The window of the nearest of these processes, a program's own
-    /// parents, the nearest first.
+    /// The window that a new one belongs to: the one an agent was started
+    /// for, or else the window of the nearest of these processes, the new
+    /// program's `own` parents, the nearest first.
     #[must_use]
-    pub fn window_from(&self, parents: &[i32]) -> Option<u32> {
+    pub fn window_from(&self, own: Option<i32>, parents: &[i32]) -> Option<u32> {
+        let started = own.iter().chain(parents).find_map(|pid| self.started.get(pid));
+        if let Some(from) = started.filter(|id| self.windows.contains_key(id)) {
+            return Some(*from);
+        }
         let of = |pid: &i32| self.windows.iter().find(|(_, w)| w.pid == Some(*pid));
         parents.iter().find_map(of).map(|(id, _)| *id)
     }
@@ -46,8 +53,12 @@ impl Desk {
         if !here && !away {
             self.focus(from);
         }
+        let agent = told.pid.and_then(|pid| self.started.remove(&pid)).is_some();
         let id = self.open(told, on)?;
         self.join(id, from);
+        if agent {
+            self.kept.entry(id).and_modify(|k| k.role = Role::Agent);
+        }
         if away {
             self.put_away(id); // its cluster works in the background
         }
@@ -55,6 +66,16 @@ impl Desk {
             self.focus(before);
         }
         Ok(id)
+    }
+
+    /// Whether there is a program to start as an agent.
+    pub fn set_agent(&mut self, agent: bool) {
+        self.agent = agent;
+    }
+
+    /// The agent asked for beside this window runs as this process.
+    pub fn agent_started(&mut self, pid: i32, beside: u32) {
+        self.started.insert(pid, beside);
     }
 
     /// Which screen the workspace with this number is on.
@@ -67,7 +88,15 @@ impl Desk {
     /// Note a new window that came alone.
     pub(crate) fn keep(&mut self, id: u32) {
         let (signal, role) = (Signal::default(), Role::default());
-        self.kept.insert(id, Kept { signal, role, lead: id });
+        self.kept.insert(
+            id,
+            Kept {
+                signal,
+                role,
+                lead: id,
+                full: false,
+            },
+        );
     }
 
     /// `id` belongs to the cluster of `from`.
@@ -119,18 +148,48 @@ impl Desk {
         self.kept.entry(id).and_modify(|k| k.signal.acknowledge());
     }
 
+    /// Whether no other window belongs to this one.
+    pub(crate) fn is_alone(&self, id: u32) -> bool {
+        self.cluster(self.lead(id)).len() < 2
+    }
+
     fn offers(&self, id: u32) -> Vec<&'static Offer> {
         let role = self.kept.get(&id).map(|k| k.role).unwrap_or_default();
-        offers(role, self.status(id))
+        let mut offers = offers(role, self.status(id));
+        offers.retain(|o| self.agent || **o != SPAWN);
+        if self.is_pinned(id) {
+            offers.retain(|o| **o != POP_OUT);
+            let pin = offers.iter_mut().filter(|o| ***o == PIN);
+            pin.for_each(|o| *o = &UNPIN);
+        } else if self.floats(id) {
+            let out = offers.iter_mut().filter(|o| ***o == POP_OUT);
+            out.for_each(|o| *o = &PUT_BACK);
+        }
+        offers
+    }
+
+    /// Whether only a person may choose this: it accepts the work of a
+    /// program, so that program must not be able to say it for them.
+    #[must_use]
+    pub fn needs_a_person(action: &Action) -> bool {
+        match action {
+            Action::WindowAction { name, .. } => name == "approve",
+            Action::ClusterAction { name, .. } => name == "commit",
+            _ => false,
+        }
     }
 
     /// Do what the pill of a window offers.
     pub(crate) fn take(&mut self, id: u32, name: &str) -> Result<Option<Effect>, String> {
+        self.near_pill(None);
         let offers = self.offers(id);
         let offer = offers.iter().find(|o| o.name == name).ok_or("not offered now")?;
         match (offer.by, offer.name) {
             (By::Desk, "yield") => self.put_away(id),
             (By::Desk, "acknowledge") => self.acknowledge(id),
+            (By::Desk, "pop_out") => self.pop_out(id),
+            (By::Desk, "pin") => self.pin(id),
+            (By::Desk, "spawn_agent") => return Ok(Some(Effect::Agent(id))),
             (By::Desk, "archive") => self.park(id),
             (By::Desk, "split_column") => {
                 let first = self.places().get(&id).is_some_and(|(column, _)| *column == 1);
@@ -156,6 +215,7 @@ impl Desk {
 
     /// Do something with the whole cluster of a window.
     pub(crate) fn take_all(&mut self, id: u32, name: &str) -> Result<Option<Effect>, String> {
+        self.near_pill(None);
         let lead = self.lead(id);
         match name {
             "park" => self.park(id),
@@ -195,20 +255,34 @@ impl Desk {
 
     /// The rings to draw, for each window on a screen, the front first, at
     /// `ms` milliseconds since the start; and in how many a moving one
-    /// changes, when there is one.
+    /// changes, when there is one. What lies behind every window comes with
+    /// the number 0: the shadows, or the cards of the overview.
     #[must_use]
     pub fn rings(&self, ms: u64) -> (Vec<(u32, Vec<Line>)>, Option<u64>) {
         let (focused, mut next) = (self.focused(), None);
-        let rings = self.shown().into_iter().map(|(id, area)| {
-            let status = self.status(id);
-            let time = step_ms(status).filter(|_| !self.still).map(u64::from);
+        let full: Vec<u32> = (0..self.screens.len())
+            .filter(|_| !self.overview)
+            .filter_map(|at| self.full_on(at))
+            .collect();
+        let mut areas: Vec<_> = (0..self.screens.len()).flat_map(|at| self.seen_on(at)).collect();
+        areas.retain(|(id, _)| !full.contains(id));
+        let radius = self.small_radius();
+        let rings = areas.iter().map(|(id, area)| {
+            let status = self.status(*id);
+            let time = step_ms(status).filter(|_| !self.is_still()).map(u64::from);
             let left = time.map(|t| t - ms % t);
             next = [next, left].into_iter().flatten().min();
             // The count may start again after 27 years.
             let step = time.map(|t| u32::try_from(ms / t).unwrap_or(0));
-            (id, ring(area, status, focused == Some(id), step))
+            (*id, ring(*area, radius, status, focused == Some(*id), step))
         });
-        (rings.collect(), next)
+        let mut all: Vec<_> = rings.collect();
+        if self.overview {
+            all.push((0, self.cards()));
+        } else if self.look.shadow {
+            all.push((0, areas.iter().map(|(_, area)| shadow(*area, radius)).collect()));
+        }
+        (all, next)
     }
 
     /// What to tell the shell of a window beside its place.

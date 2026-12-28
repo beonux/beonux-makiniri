@@ -34,14 +34,27 @@ def virtual_card():
     raise unittest.SkipTest("the vkms module is not loaded")
 
 
-def colours(card):
-    """Every colour on the screen."""
-    _, _, pixels = screen.grab(card)
-    return {pixels[at : at + 3] for at in range(0, len(pixels), 3)}
+def colours(card, which=0, corner=0):
+    """Every colour on the screen; none while it is off.
+
+    Without a square of `corner` pixels at the top left: the pointer waits
+    there, and a card may draw it into the picture.
+    """
+    try:
+        width, _, pixels = screen.grab(card, which)
+    except LookupError:
+        return set()
+    top = corner * width * 3
+    rows = (pixels[at + corner * 3 : at + width * 3] for at in range(0, top, width * 3))
+    seen = b"".join(rows) + pixels[top:]
+    return {seen[at : at + 3] for at in range(0, len(seen), 3)}
 
 
 class Trial(unittest.TestCase):
     """One window manager for each test."""
+
+    # Whether it holds a real console, which another may take from it.
+    console = "0"
 
     def setUp(self):
         """Start it on the virtual card."""
@@ -52,10 +65,10 @@ class Trial(unittest.TestCase):
             os.environ,
             XDG_RUNTIME_DIR=self.folder.name,
             LIBSEAT_BACKEND="builtin",
-            SEATD_VTBOUND="0",
+            SEATD_VTBOUND=self.console,
             MAKINIRI_CARD=self.card,
         )
-        self.manager = self.start([PROGRAM])
+        self.manager = self.start(self.call())
         for _ in range(2):
             name, _, value = self.manager.stdout.readline().strip().partition("=")
             self.env[name] = value
@@ -64,6 +77,10 @@ class Trial(unittest.TestCase):
         )
         window.stdout.readline()
         self.sees(BLACK, WINDOW, ACCENT)
+
+    def call(self):
+        """How it is started."""
+        return [PROGRAM]
 
     def start(self, command):
         """A program that ends with the test."""
@@ -78,10 +95,10 @@ class Trial(unittest.TestCase):
         self.addCleanup(program.kill)
         return program
 
-    def sees(self, *wanted):
+    def sees(self, *wanted, corner=0):
         """The screen has these colours and no other, within two seconds."""
         for _ in range(20):
-            seen = colours(self.card)
+            seen = colours(self.card, corner=corner)
             if seen == {bytes(colour) for colour in wanted}:
                 return
             time.sleep(0.1)

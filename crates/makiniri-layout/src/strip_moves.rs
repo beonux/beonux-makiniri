@@ -8,12 +8,6 @@
 use super::{Column, Rect, Strip, WindowId, count};
 
 impl Strip {
-    /// The area the strip fills.
-    #[must_use]
-    pub fn viewport(&self) -> Rect {
-        self.viewport
-    }
-
     /// The gap around columns.
     #[must_use]
     pub fn gap(&self) -> f64 {
@@ -68,10 +62,14 @@ impl Strip {
     /// changed size or took this workspace in; the focused column stays
     /// in view.
     pub(crate) fn reframe(&mut self, viewport: Rect, gap: f64) {
+        self.gap = gap;
+        self.reframe_pin(viewport);
+    }
+
+    pub(super) fn reframe_columns(&mut self, viewport: Rect) {
         let (focused, on_loose) = (self.focused_tile(), self.on_loose);
         let old = std::mem::replace(&mut self.viewport, viewport);
         self.reframe_loose(old);
-        self.gap = gap;
         self.fit_rows();
         match focused {
             Some(window) => self.focus(window),

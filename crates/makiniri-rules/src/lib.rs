@@ -6,13 +6,15 @@
 //! Every length is a whole number of 1/256 of a point, so a sum is exact
 //! and a rule has one answer. The functions take and give plain numbers:
 //! no memory, no loops, no text. That is what Anneal can check. They are
-//! tested here; no proof exists yet.
+//! tested here, and `proofs/anneal` holds what Anneal has checked of the
+//! compiled functions.
 //!
 //! Each works along one direction, across or down.
 
 #![no_std]
 
 pub mod lock;
+pub mod pin;
 
 /// How many units make a point.
 pub const UNITS: i32 = 256;

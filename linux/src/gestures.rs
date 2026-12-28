@@ -1,0 +1,96 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Fingers on a touchpad. Three or four that move together are for the
+//! desk; two that pinch, and fingers that rest, are for the program under
+//! the pointer, which may make a map larger or stop a page that rolls.
+
+use crate::wm::Wm;
+use makiniri_desk::Swipe;
+use smithay::{
+    backend::input::{
+        Event, GestureBeginEvent, GestureEndEvent, GesturePinchUpdateEvent as _, GestureSwipeUpdateEvent as _,
+        InputBackend, InputEvent,
+    },
+    input::pointer::{
+        GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent,
+        GesturePinchUpdateEvent,
+    },
+    utils::SERIAL_COUNTER,
+};
+
+impl Wm {
+    /// Whatever fingers do that is not pointing, clicking or scrolling.
+    pub fn fingers<B: InputBackend>(&mut self, event: InputEvent<B>) {
+        match event {
+            InputEvent::GestureSwipeBegin { event } => {
+                self.swipe = Swipe::begin(event.fingers()).filter(|_| !self.locked.state.hides());
+            }
+            InputEvent::GestureSwipeUpdate { event } => self.swiped(event.delta().into()),
+            InputEvent::GestureSwipeEnd { .. } => self.swipe = None,
+            other @ (InputEvent::TouchDown { .. }
+            | InputEvent::TouchMotion { .. }
+            | InputEvent::TouchUp { .. }
+            | InputEvent::TouchFrame { .. }
+            | InputEvent::TouchCancel { .. }) => self.on_glass(other),
+            other => self.pinched(other),
+        }
+    }
+
+    fn swiped(&mut self, by: (f64, f64)) {
+        let action = self.swipe.as_mut().and_then(|swipe| swipe.moved(by));
+        if let Some(action) = action.filter(|_| !self.locked.state.hides()) {
+            // At the last window or workspace there is nowhere to go.
+            let _ = self.desk.act(&action);
+            self.give_focus();
+            self.dirty = true;
+        }
+    }
+
+    fn pinched<B: InputBackend>(&mut self, event: InputEvent<B>) {
+        let Some(pointer) = self.seat.get_pointer() else { return };
+        let serial = SERIAL_COUNTER.next_serial();
+        match event {
+            InputEvent::GesturePinchBegin { event } => {
+                let (time, fingers) = (event.time(), event.fingers());
+                pointer.gesture_pinch_begin(self, &GesturePinchBeginEvent { serial, time, fingers });
+            }
+            InputEvent::GesturePinchUpdate { event } => {
+                let update = GesturePinchUpdateEvent {
+                    time: event.time(),
+                    delta: event.delta(),
+                    scale: event.scale(),
+                    rotation: event.rotation(),
+                };
+                pointer.gesture_pinch_update(self, &update);
+            }
+            InputEvent::GesturePinchEnd { event } => {
+                let (time, cancelled) = (event.time(), event.cancelled());
+                pointer.gesture_pinch_end(
+                    self,
+                    &GesturePinchEndEvent {
+                        serial,
+                        time,
+                        cancelled,
+                    },
+                );
+            }
+            InputEvent::GestureHoldBegin { event } => {
+                let (time, fingers) = (event.time(), event.fingers());
+                pointer.gesture_hold_begin(self, &GestureHoldBeginEvent { serial, time, fingers });
+            }
+            InputEvent::GestureHoldEnd { event } => {
+                let (time, cancelled) = (event.time(), event.cancelled());
+                pointer.gesture_hold_end(
+                    self,
+                    &GestureHoldEndEvent {
+                        serial,
+                        time,
+                        cancelled,
+                    },
+                );
+            }
+            _ => {}
+        }
+    }
+}

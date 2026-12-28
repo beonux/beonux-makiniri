@@ -17,12 +17,25 @@
 //! [`Layout`]: makiniri_layout::Layout
 
 mod cluster;
+pub mod cursor;
 mod desk;
+mod dock;
+pub mod edid;
+mod float;
+mod full;
+mod glide;
+mod overview;
+mod pill;
 mod ring;
+pub mod setup;
 mod shell;
 mod status;
+mod swipe;
 
 pub use desk::{Desk, Screen, Told};
-pub use ring::{Line, ring, step_ms};
+pub use dock::Listed;
+pub use float::Drag;
+pub use ring::{Form, Line, Look, ring, shadow, step_ms};
 pub use shell::Effect;
 pub use status::{By, Offer, Role, Signal, Status, offers};
+pub use swipe::Swipe;

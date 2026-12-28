@@ -26,9 +26,82 @@ All notable changes are recorded here, in the form of
   windows of programs, and gives bars and docks their edges. A window can
   be put away. A locked screen stays locked when
   the program that locked it stops, and a test on a virtual screen shows
-  it. Missing: most key bindings, moving floating windows, real full screen,
-  screenshots, blur and shadows, gestures, input methods, and more than
-  one graphics card.
+  it. Missing: blur, animations, touch and gestures, input methods, X11
+  programs, screen sharing, and more than one graphics card.
+- The Linux window manager tells a dock which windows are open, also those
+  that were put away, and brings one back when the dock asks. A dialog has
+  the size it chose, and the first move after a menu closes counts.
+- Only a person accepts the work of a program: with the keys of the pill, or
+  with a click on it. Another program that sends the approval is refused.
+- Touch screens: a finger uses a window as a click does, also on a screen that
+  is turned, and one that rests on the top edge of a window shows its pill.
+- Another gap between windows, a tap that clicks and natural scrolling are used
+  as soon as the config file changes, not at the next sign-in.
+- Keys on Linux come from a config file in niri's format, the one Beonux
+  has already: they start programs, move the focus, close a window and end
+  the session. A locked screen takes only the keys that the file allows
+  there. The file also names programs that start with the session, the
+  keyboard's layout, and tapping and scrolling on a touchpad. A mistake in
+  it never keeps a person out: the desktop then starts with our own file,
+  and says why. A held key repeats its action. A changed file,
+  or one it includes, is used at once.
+- The pill of a window: what can be done with it now, at its top edge. The
+  desk says when it is seen and where, the shell draws it. It comes while
+  Super is held, when the pointer rests on the middle of a window's top
+  edge, and as long as the window in use waits for a person. Windows that
+  belong together have a second row, for all of them at once.
+- A window can pop out of its column, float at the golden share of the
+  screen, and go back: by the pill, by a key, or by niri's message. With
+  Super held, the left button moves a floating window and the right one
+  sizes it; in a column the right button changes the width. A program's own
+  title bar and edges do the same.
+- The overview on Linux: every workspace of a screen, small, one below the
+  other, with the one in use in the middle. Arrow keys move, Return and
+  Escape leave, and a click goes to a window or a workspace. Windows keep
+  their size; only their picture is small.
+- `linux/session/` runs the window manager as a service of the person who
+  signs in, and `makiniri msg` puts a request to the one that runs. No
+  image has them yet, and the service itself is not tested yet.
+- Windows glide to a new place in 233 milliseconds. They do not with
+  "Reduce motion", or with `animations { off }` in the config file.
+- A picture is shown once it is drawn to the end. With a driver that has no
+  signal for this, half-drawn ones were seen.
+- The pointer comes from the chosen theme, with every shape, at the size that
+  the screen's scale asks for. The file is read by our own code, and fuzzed.
+- The pill comes when the pointer rests anywhere from 8 points above a window
+  to 3 below its top edge. Under a bar, only 3 were left.
+- Three fingers on a touchpad go to the window or the workspace beside,
+  four open the overview or leave it. A pinch goes to the program.
+- Super and the left button take a window out of its column; 144 units up
+  or down puts it away, less puts it back.
+- `spawn-agent "program"` in the config file adds Spawn Agent to the pill of
+  an editor. The agent's window joins the editor's group.
+- A window can be pinned: it stays at the side it is nearer to while the
+  others scroll in the rest of the screen.
+- A person can choose the size, the rate, the scale, the turn and the place
+  of a screen, and switch it off, in the config file or by a message.
+  Screens that would overlap stand side by side, and one always stays on.
+- A window can fill its screen, over the bar and without a ring, when its
+  program asks or by a key. Another window that gets the focus is seen at
+  once; going back fills the screen again.
+- Windows have round corners, as the config file asks, and their rings go
+  round them. A window can cast a shadow, which falls behind every window.
+- Each program hears how large its screen draws things, before its new size.
+- A new window takes the share of the screen that the config file gives.
+- A key that does something for the desktop goes on while it is held, as for
+  the volume. `repeat=false` stops that.
+- The shell hears when nobody has used the keyboard or the mouse for a
+  while, so the screen locks and goes dark by itself. A film that is seen
+  keeps it on.
+- A program can hand over pictures made by the graphics card without a copy.
+- No window draws a title bar when the program lets the desktop decide.
+- A program can bring another window to the front after a key or a click,
+  and not without one.
+- A game can hold the mouse, or keep it inside its window. The lock and a
+  change of window always free it.
+- Programs outside a sandbox can take pictures of a screen or of a part of
+  it, now or when it changes next. A message writes a picture of one window
+  to a new file. A picture of a locked screen shows the lock.
 - A ring around each window says how the work in it stands: at rest, at
   work, waiting for a person, or failed until the person acknowledges it.
   Each has a form of its own and is seen on any wallpaper, and none moves
@@ -37,6 +110,16 @@ All notable changes are recorded here, in the form of
   another one's program opens joins it, and the group can be parked,
   brought back or finished as one. The bar that shows the actions is
   missing, and no program reports its work yet.
+- The night light works: the shell can set how much red, green and blue a
+  screen shows (`wlr-gamma-control`). One program at a time, none from a
+  sandbox, and the screen has its own colours again when that program ends.
+  Each step of a fade makes the window manager wait for the screen, up to
+  one picture, so motion is less smooth for the 2.5 seconds of a fade.
+- With two screens, a window scrolled out of view on one no longer shows,
+  or takes clicks, on the other; and a screen that is unplugged returns to
+  its place, not to the far right.
+- Screens say their maker, model and serial number, read from the screen
+  itself by a small reader with a fuzz target.
 - `makiniri-ipc`, a crate that answers the messages the Beonux shell sends
   to its window manager, with limits on what a program may send or leave
   unread. Nothing uses it yet.

@@ -6,7 +6,7 @@
 use crate::json::{Value, parse};
 
 /// One request, a line.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Request {
     /// The version of the window manager.
     Version,
@@ -20,11 +20,41 @@ pub enum Request {
     FocusedWindow,
     /// The output with the focus.
     FocusedOutput,
+    /// Whether all windows are shown.
+    OverviewState,
     /// All there is now, then every change.
     EventStream,
     /// Do something.
     Act(Action),
 }
+
+/// What a screen is to become. No value leaves the choice to us.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shape {
+    /// Width and height in pixels, and pictures in a second.
+    Mode(Option<(i32, i32, Option<f64>)>),
+    /// How much larger everything is drawn.
+    Scale(Option<f64>),
+    /// How it is turned: a place in [`TURNS`].
+    Turn(u8),
+    /// On, or dark while another one is on.
+    On(bool),
+    /// Where its corner is, in the units windows are placed in.
+    Place(Option<(i32, i32)>),
+}
+
+/// The ways to turn a screen, against the clock; the last four are
+/// mirrored too.
+pub const TURNS: [&str; 8] = [
+    "Normal",
+    "90",
+    "180",
+    "270",
+    "Flipped",
+    "Flipped90",
+    "Flipped180",
+    "Flipped270",
+];
 
 /// Which workspace is meant.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,10 +68,12 @@ pub enum Which {
 }
 
 /// What the shell and `niri msg action` ask for.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     /// End the session.
     Quit,
+    /// Read the config file again.
+    Reload,
     /// Turn every screen on, or off.
     Screens(bool),
     /// Focus a window.
@@ -53,6 +85,13 @@ pub enum Action {
         /// On the left.
         left: bool,
     },
+    /// Show all windows, or the desk; none is the other one.
+    Overview(Option<bool>),
+    /// Show the workspace above, or below.
+    StepWorkspace {
+        /// Above.
+        up: bool,
+    },
     /// Show a workspace.
     FocusWorkspace(Which),
     /// Focus an output, by name.
@@ -63,6 +102,22 @@ pub enum Action {
         index: u64,
         /// Which one.
         which: Option<Which>,
+    },
+    /// Change a screen, by its name.
+    ShapeScreen(String, Shape),
+    /// Let a window, or the one in use, fill its screen, or no longer.
+    Full(Option<u64>),
+    /// Let a window, or the one in use, float over the others, or put it
+    /// back into the strip.
+    Float(Option<u64>),
+    /// Write a picture of a window, or of the one in use, to a new file.
+    ShootWindow {
+        /// The window.
+        id: Option<u64>,
+        /// The file, from the root of the disk.
+        path: String,
+        /// With the pointer, when it is over the window.
+        pointer: bool,
     },
     /// Name a workspace, or the one shown; no name takes it away.
     NameWorkspace {
@@ -111,6 +166,12 @@ impl Request {
         if let Some(action) = value.get("Action") {
             return Action::read(action).map(Self::Act);
         }
+        if let Some(output) = value.get("Output") {
+            let shaped = Shape::read(output).map(|(name, shape)| Action::ShapeScreen(name, shape));
+            return shaped
+                .map(Self::Act)
+                .ok_or_else(|| "unknown change of an output".into());
+        }
         match value.text() {
             Some("Version") => Ok(Self::Version),
             Some("Outputs") => Ok(Self::Outputs),
@@ -118,10 +179,55 @@ impl Request {
             Some("Windows") => Ok(Self::Windows),
             Some("FocusedWindow") => Ok(Self::FocusedWindow),
             Some("FocusedOutput") => Ok(Self::FocusedOutput),
+            Some("OverviewState") => Ok(Self::OverviewState),
             Some("EventStream") => Ok(Self::EventStream),
             Some(name) => Err(format!("unknown request: {name}")),
             None => Err("unknown request".into()),
         }
+    }
+}
+
+impl Shape {
+    /// The screen meant, and what it is to become.
+    fn read(value: &Value) -> Option<(String, Self)> {
+        let name = value.get("output")?.text()?.to_owned();
+        let action = value.get("action")?;
+        if let Some(on @ ("On" | "Off")) = action.text() {
+            return Some((name, Self::On(on == "On")));
+        }
+        let to = |kind, member| action.get(kind)?.get(member);
+        let auto = |v: &Value| v.text() == Some("Automatic");
+        if let Some(mode) = to("Mode", "mode") {
+            if auto(mode) {
+                return Some((name, Self::Mode(None)));
+            }
+            let exact = mode.get("Specific")?;
+            let side = |member| i32::try_from(exact.get(member)?.count()?).ok().filter(|n| *n > 0);
+            let rate = exact.get("refresh").and_then(Value::number);
+            return Some((name, Self::Mode(Some((side("width")?, side("height")?, rate)))));
+        }
+        if let Some(turn) = to("Transform", "transform") {
+            let (at, _) = (0..).zip(TURNS).find(|(_, t)| Some(*t) == turn.text())?;
+            return Some((name, Self::Turn(at)));
+        }
+        if let Some(place) = to("Position", "position") {
+            if auto(place) {
+                return Some((name, Self::Place(None)));
+            }
+            let exact = place.get("Specific")?;
+            #[allow(clippy::cast_possible_truncation)] // the range is checked
+            let at = |member| {
+                let far = exact.get(member)?.number().filter(|n| n.abs() <= 65_536.0)?;
+                Some(far.round() as i32)
+            };
+            return Some((name, Self::Place(Some((at("x")?, at("y")?)))));
+        }
+        let scale = to("Scale", "scale")?;
+        if auto(scale) {
+            return Some((name, Self::Scale(None)));
+        }
+        let factor = scale.get("Specific")?.number().filter(|n| (0.5..=10.0).contains(n))?;
+        Some((name, Self::Scale(Some(factor))))
     }
 }
 
@@ -143,8 +249,14 @@ impl Action {
         match name {
             // The shell asks before it sends this one.
             "Quit" => Some(Self::Quit),
+            "LoadConfigFile" => Some(Self::Reload),
             "PowerOnMonitors" => Some(Self::Screens(true)),
             "PowerOffMonitors" => Some(Self::Screens(false)),
+            "ToggleOverview" => Some(Self::Overview(None)),
+            "OpenOverview" => Some(Self::Overview(Some(true))),
+            "CloseOverview" => Some(Self::Overview(Some(false))),
+            "FocusWorkspaceUp" => Some(Self::StepWorkspace { up: true }),
+            "FocusWorkspaceDown" => Some(Self::StepWorkspace { up: false }),
             "FocusColumnLeft" => Some(Self::FocusColumn { left: true }),
             "FocusColumnRight" => Some(Self::FocusColumn { left: false }),
             _ => None,
@@ -159,6 +271,17 @@ impl Action {
             "CloseWindow" => matches!(words.get("id"), None | Some(Value::Null))
                 .then_some(Self::CloseWindow(None))
                 .or(id.map(|id| Self::CloseWindow(Some(id)))),
+            "ScreenshotWindow" => Some(Self::ShootWindow {
+                id,
+                path: named("path").filter(|p| p.starts_with('/'))?,
+                pointer: words.get("show_pointer").and_then(Value::truth).unwrap_or(false),
+            }),
+            "FullscreenWindow" => matches!(words.get("id"), None | Some(Value::Null))
+                .then_some(Self::Full(None))
+                .or(id.map(|id| Self::Full(Some(id)))),
+            "ToggleWindowFloating" => matches!(words.get("id"), None | Some(Value::Null))
+                .then_some(Self::Float(None))
+                .or(id.map(|id| Self::Float(Some(id)))),
             "FocusWorkspace" => Which::read(words, "reference").ok()?.map(Self::FocusWorkspace),
             "ReduceMotion" => words.get("on").and_then(Value::truth).map(Self::ReduceMotion),
             "FocusMonitor" => named("output").map(Self::FocusMonitor),

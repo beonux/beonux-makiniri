@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Mark, Output, State, Window, Workspace, chosen, failed};
+use super::{Mark, Output, Pill, State, Window, Workspace, chosen, failed};
 use crate::json::{Value, parse};
 use crate::{Action, Request};
 
@@ -10,9 +10,12 @@ fn state() -> State {
         name: "eDP-1".into(),
         make: "Beonux".into(),
         model: "Test".into(),
-        mode: (2560, 1600, 60_000),
+        serial: Some("7".into()),
+        modes: vec![(2560, 1600, 60_000, true)],
+        mode: Some(0),
         area: [0, 0, 1280, 800],
         scale: 2.0,
+        turn: 0,
     };
     let workspace = |id, focused| Workspace {
         id,
@@ -47,6 +50,8 @@ fn state() -> State {
             window(8, None, Some(2)),
             window(9, None, None),
         ],
+        overview: false,
+        pill: None,
     }
 }
 
@@ -96,6 +101,11 @@ fn the_shell_finds_every_field_it_reads() {
     );
     let mode = "[{\"width\":2560,\"height\":1600,\"refresh_rate\":60000,\"is_preferred\":true}]";
     assert_eq!(member(screen, "modes"), mode);
+    let mut dark = state();
+    dark.outputs[0].mode = None;
+    let outputs = ask(&dark, &Request::Outputs, "Outputs");
+    let screen = outputs.get("eDP-1").unwrap();
+    assert_eq!(member(screen, "logical") + &member(screen, "current_mode"), "nullnull");
 
     let workspaces = list(ask(&s, &Request::Workspaces, "Workspaces"));
     let second = "{\"id\":2,\"idx\":2,\"name\":null,\"output\":\"eDP-1\",\"is_urgent\":false,\"is_active\":true,\"is_focused\":true,\"active_window_id\":8}";
@@ -154,7 +164,15 @@ fn a_listener_hears_all_at_first_and_then_only_what_changed() {
             .collect::<Vec<_>>()
     };
     let old = state();
-    assert_eq!(names(old.events(None)), ["WorkspacesChanged", "WindowsChanged"]);
+    assert_eq!(
+        names(old.events(None)),
+        [
+            "WorkspacesChanged",
+            "WindowsChanged",
+            "OverviewOpenedOrClosed",
+            "BeonuxPillChanged"
+        ]
+    );
     assert_eq!(old.events(Some(&old)), Vec::<String>::new());
     let mut new = state();
     new.windows[0].title = "Other".into();
@@ -162,4 +180,27 @@ fn a_listener_hears_all_at_first_and_then_only_what_changed() {
     new = state();
     new.workspaces[0].name = Some("mail".into());
     assert_eq!(names(new.events(Some(&old))), ["WorkspacesChanged"]);
+    new = state();
+    new.overview = true;
+    let told = r#"{"OverviewOpenedOrClosed":{"is_open":true}}"#;
+    assert_eq!(new.events(Some(&old)), [told]);
+    let answer = r#"{"Ok":{"OverviewState":{"is_open":true}}}"#;
+    assert_eq!(new.answer(&Request::OverviewState, ""), answer);
+}
+
+#[test]
+fn a_pill_is_told_when_it_comes_and_goes() {
+    let mut new = state();
+    new.pill = Some(Pill {
+        window: 7,
+        output: "eDP-1".into(),
+        x: 8,
+        y: 34,
+        width: 900,
+        height: 44,
+    });
+    let told = r#"{"BeonuxPillChanged":{"pill":{"window":7,"output":"eDP-1","x":8,"y":34,"width":900,"height":44}}}"#;
+    assert_eq!(new.events(Some(&state())), [told]);
+    let gone = state().events(Some(&new));
+    assert_eq!(gone, [r#"{"BeonuxPillChanged":{"pill":null}}"#]);
 }

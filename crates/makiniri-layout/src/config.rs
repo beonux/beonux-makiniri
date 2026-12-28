@@ -21,6 +21,7 @@
 //! - `workspace NAME`
 //! - `bind CHORD COMMAND [ARG]`
 
+pub use crate::config_binds::command;
 use crate::kdl::{Node, Value};
 
 /// What a config file says, for the app, and how each node was read.

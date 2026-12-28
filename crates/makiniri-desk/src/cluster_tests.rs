@@ -52,8 +52,8 @@ fn a_window_joins_the_one_whose_program_opened_it() {
     let mut desk = desk(3);
     desk.windows.get_mut(&1).unwrap().pid = Some(100);
     desk.windows.get_mut(&2).unwrap().pid = Some(200);
-    assert_eq!(desk.window_from(&[300, 200, 100, 1]), Some(2), "the nearest");
-    assert_eq!(desk.window_from(&[1]), None);
+    assert_eq!(desk.window_from(None, &[300, 200, 100, 1]), Some(2), "the nearest");
+    assert_eq!(desk.window_from(None, &[1]), None);
     desk.focus(3);
     let new = child(&mut desk, 1);
     assert_eq!(desk.focused(), Some(3), "nobody loses the window they work in");
@@ -144,7 +144,7 @@ fn a_dialog_belongs_to_its_window() {
 fn the_pill_does_what_it_offers_and_nothing_else() {
     let mut desk = desk(2);
     assert!(pill(&mut desk, 1, "approve").is_err(), "nothing to approve");
-    assert!(pill(&mut desk, 1, "pin").is_err(), "not built, so not offered");
+    assert!(pill(&mut desk, 1, "spawn_agent").is_err(), "not built, so not offered");
     assert_eq!(pill(&mut desk, 1, "dismiss"), Ok(Some(Effect::Close(vec![1]))));
     say(&mut desk, 1, "awaiting_approval", "agent");
     assert_eq!(pill(&mut desk, 1, "approve"), Ok(Some(Effect::Tell(1, "approve"))));
@@ -165,6 +165,30 @@ fn the_pill_does_what_it_offers_and_nothing_else() {
     }
     assert_eq!(pill(&mut desk, 2, "archive"), Ok(None));
     assert_eq!(desk.away(), [2]);
+}
+
+#[test]
+fn an_agent_starts_beside_the_window_it_is_for() {
+    let mut desk = desk(2);
+    say(&mut desk, 1, "idle", "editor");
+    let first = |desk: &Desk| desk.mark(1).offers[0][0];
+    assert_eq!(first(&desk), "split_column", "there is no agent to start");
+    desk.set_agent(true);
+    assert_eq!(first(&desk), "spawn_agent");
+    assert_eq!(pill(&mut desk, 1, "spawn_agent"), Ok(Some(Effect::Agent(1))));
+    desk.agent_started(700, 1);
+    let mut child = told("agent");
+    child.pid = Some(700);
+    assert_eq!(desk.window_from(Some(700), &[1]), Some(1));
+    assert_eq!(desk.window_from(Some(701), &[700]), Some(1), "started by it");
+    let id = desk.open_from(child, 1, 0).unwrap();
+    let mark = desk.mark(id);
+    assert_eq!((mark.role, mark.cluster), ("agent", 1));
+    // It has a window now. And nothing joins a window that is gone.
+    assert_eq!(desk.window_from(Some(700), &[]), None);
+    desk.agent_started(800, 2);
+    desk.close(2);
+    assert_eq!(desk.window_from(Some(800), &[]), None);
 }
 
 #[test]
@@ -201,4 +225,25 @@ fn what_is_not_there_is_an_error() {
     }
     let nowhere = Desk::new(13.0).open_from(told("child"), 1, 7);
     assert!(nowhere.is_err(), "no such screen");
+}
+
+#[test]
+fn only_a_person_accepts_work() {
+    let window = |name: &str| Action::WindowAction {
+        id: 1,
+        name: name.into(),
+    };
+    let cluster = |name: &str| Action::ClusterAction {
+        id: 1,
+        name: name.into(),
+    };
+    for (action, needs) in [
+        (window("approve"), true),
+        (window("dismiss"), false),
+        (cluster("commit"), true),
+        (cluster("park"), false),
+        (Action::Float(None), false),
+    ] {
+        assert_eq!(Desk::needs_a_person(&action), needs, "{action:?}");
+    }
 }

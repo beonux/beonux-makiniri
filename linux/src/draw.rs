@@ -5,31 +5,30 @@
 
 use crate::{
     card::{Head, Now},
-    plain,
+    round::{Drawn, Rounded, Shaders},
     wm::Wm,
 };
 use smithay::{
     backend::{
-        allocator::Fourcc,
-        drm::compositor::FrameFlags,
+        drm::compositor::{FrameFlags, PrimaryPlaneElement},
         renderer::{
             element::{
                 AsRenderElements, Kind,
-                memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
+                memory::MemoryRenderBufferRenderElement,
                 solid::SolidColorRenderElement,
                 surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
             },
             gles::GlesRenderer,
         },
     },
-    desktop::{layer_map_for_output, utils::send_frames_surface_tree},
-    input::pointer::{CursorImageStatus, CursorImageSurfaceData},
+    desktop::{PopupManager, Window, layer_map_for_output, utils::send_frames_surface_tree},
+    input::pointer::{CursorIcon, CursorImageStatus, CursorImageSurfaceData},
     output::Output,
     reexports::{
         calloop::timer::{TimeoutAction, Timer},
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{IsAlive, Logical, Physical, Point, Scale, Transform},
+    utils::{IsAlive, Logical, Physical, Point, Rectangle, Scale, Size},
     wayland::{compositor::with_states, shell::wlr_layer::Layer},
 };
 use std::time::Duration;
@@ -41,48 +40,57 @@ smithay::backend::renderer::element::render_elements! {
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
     /// What we drew: the pointer.
     Picture=MemoryRenderBufferRenderElement<GlesRenderer>,
-    /// A line of a ring.
+    /// A straight line of a ring.
     Line=SolidColorRenderElement,
-}
-
-/// The pointer's picture at `scale`.
-pub fn arrow(scale: f64) -> MemoryRenderBuffer {
-    #[allow(clippy::cast_possible_truncation)] // 24, 36 or 48
-    let side = (f64::from(plain::ARROW) * scale).round() as i32;
-    MemoryRenderBuffer::from_slice(
-        &plain::arrow(side),
-        Fourcc::Argb8888,
-        (side, side),
-        1,
-        Transform::Normal,
-        None,
-    )
+    /// A round one, or a shadow.
+    Form=Drawn,
+    /// A window without its corners.
+    Rounded=Rounded,
 }
 
 impl Wm {
     /// Draw every screen that changed and is ready for a new picture.
     pub fn draw(&mut self) {
-        self.turn_rings();
+        let changed = self.dirty || self.gliding;
+        if changed {
+            self.gliding = self.desk.glide(self.since_start(), self.drag.is_some());
+            self.look_below();
+            self.turn_rings();
+            self.read_pointer();
+        }
         let Some(mut card) = self.card.take() else { return };
         for head in &mut card.heads {
-            head.stale |= self.dirty;
+            if card.active {
+                self.take_shots(&mut card.renderer, &card.shaders, head, changed);
+            }
+            head.stale |= changed;
             if head.stale && head.now == Now::Ready && card.active {
                 head.stale = false;
-                self.draw_head(&mut card.renderer, head);
+                self.draw_head(&mut card.renderer, &card.shaders, head);
             }
         }
         self.dirty = false;
         self.card = Some(card);
     }
 
-    fn draw_head(&self, renderer: &mut GlesRenderer, head: &mut Head) {
+    fn draw_head(&self, renderer: &mut GlesRenderer, shaders: &Shaders, head: &mut Head) {
         let hidden = self.locked.state.hides();
-        let pieces = self.pieces(renderer, head, hidden);
+        let pieces = self.pieces(renderer, shaders, head, (hidden, true));
         let drawn = head
             .drm
             .render_frame(renderer, &pieces, [0.0, 0.0, 0.0, 1.0], FrameFlags::DEFAULT);
         let same = match drawn {
-            Ok(frame) => frame.is_empty,
+            Ok(frame) => {
+                // Not every card waits by itself until a picture is drawn;
+                // a half-drawn one would be seen.
+                if frame.needs_sync()
+                    && let PrimaryPlaneElement::Swapchain(picture) = &frame.primary_element
+                    && picture.sync.wait().is_err()
+                {
+                    head.stale = true;
+                }
+                frame.is_empty
+            }
             Err(why) => {
                 eprintln!("makiniri: {} was not drawn: {why}", head.output.name());
                 self.rest(head);
@@ -123,11 +131,22 @@ impl Wm {
     }
 
     /// Everything on this screen, the front first. `hidden` is a locked
-    /// desktop: then it is the lock's surface and nothing else.
-    fn pieces(&self, renderer: &mut GlesRenderer, head: &Head, hidden: bool) -> Vec<Piece> {
+    /// desktop: then it is the lock's surface and nothing else. A picture
+    /// may be without the `pointer`.
+    pub fn pieces(
+        &self,
+        renderer: &mut GlesRenderer,
+        shaders: &Shaders,
+        head: &Head,
+        (hidden, pointer): (bool, bool),
+    ) -> Vec<Piece> {
         let output = &head.output;
         let scale = Scale::from(output.current_scale().fractional_scale());
-        let mut pieces = self.pointer_pieces(renderer, head, scale);
+        let mut pieces = if pointer {
+            self.pointer_pieces(renderer, output.current_location(), scale)
+        } else {
+            Vec::new()
+        };
         if hidden {
             if let Some(lock) = self.lock_surface(output) {
                 pieces.extend(tree(
@@ -140,25 +159,38 @@ impl Wm {
             }
             return pieces;
         }
-        for layer in [Layer::Overlay, Layer::Top] {
-            pieces.extend(bars(renderer, output, layer, scale));
+        pieces.extend(bars(renderer, output, Layer::Overlay, scale));
+        if !self.is_full(output) {
+            pieces.extend(bars(renderer, output, Layer::Top, scale));
         }
         let corner = output.current_location();
-        for (id, [x, y, _, _]) in self.desk.shown().into_iter().rev() {
+        let radius = if self.is_full(output) { 0 } else { self.desk.radius() };
+        for (id, [x, y, w, h]) in self.drawn_on(output).into_iter().rev() {
             if let Some(window) = self.windows.get(&id) {
-                let at = Point::<i32, Logical>::from((x, y)) - corner - window.geometry().loc;
-                pieces.extend(window.render_elements(renderer, at.to_physical_precise_round(scale), scale, 1.0));
+                let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
+                pieces.extend(if self.desk.in_overview() {
+                    small_pieces(renderer, shaders, window, (area, radius), scale)
+                } else {
+                    window_pieces(renderer, shaders, window, (area, radius), scale)
+                });
             }
-            pieces.extend(self.rings.pieces(id, corner, scale));
+            pieces.extend(self.rings.pieces(shaders, id, corner, scale));
         }
+        pieces.extend(self.rings.pieces(shaders, 0, corner, scale)); // the shadows
         for layer in [Layer::Bottom, Layer::Background] {
             pieces.extend(bars(renderer, output, layer, scale));
         }
         pieces
     }
 
-    fn pointer_pieces(&self, renderer: &mut GlesRenderer, head: &Head, scale: Scale<f64>) -> Vec<Piece> {
-        let at = Point::<f64, Logical>::from(self.pointer()) - head.output.current_location().to_f64();
+    /// The pointer, as seen from `corner`.
+    pub fn pointer_pieces(
+        &self,
+        renderer: &mut GlesRenderer,
+        corner: Point<i32, Logical>,
+        scale: Scale<f64>,
+    ) -> Vec<Piece> {
+        let at = Point::<f64, Logical>::from(self.pointer()) - corner.to_f64();
         match &self.cursor {
             CursorImageStatus::Hidden => vec![],
             CursorImageStatus::Surface(surface) if surface.alive() => {
@@ -172,18 +204,13 @@ impl Wm {
                 let at = (at - spot.to_f64()).to_physical_precise_round(scale);
                 tree(renderer, surface, at, scale, Kind::Cursor)
             }
-            _ => {
-                let at = at.to_physical(scale);
-                let size = Some((plain::ARROW, plain::ARROW).into());
-                let drawn = MemoryRenderBufferRenderElement::from_buffer(
-                    renderer,
-                    at,
-                    &head.arrow,
-                    None,
-                    None,
-                    size,
-                    Kind::Cursor,
-                );
+            shape => {
+                // A program's own picture that is gone leaves the arrow.
+                let icon = match shape {
+                    CursorImageStatus::Named(icon) => *icon,
+                    _ => CursorIcon::Default,
+                };
+                let drawn = self.pointers.piece(renderer, icon, (at, scale), self.pointer_time());
                 drawn.map(Piece::from).into_iter().collect()
             }
         }
@@ -206,7 +233,7 @@ impl Wm {
         for layer in layer_map_for_output(output).layers() {
             layer.send_frame(output, time, None, on);
         }
-        for (id, _) in self.desk.shown() {
+        for (id, _) in self.drawn_on(output) {
             if let Some(window) = self.windows.get(&id) {
                 window.send_frame(output, time, None, on);
             }
@@ -223,6 +250,65 @@ fn tree(
     kind: Kind,
 ) -> Vec<Piece> {
     render_elements_from_surface_tree(renderer, surface, at, scale, 1.0, kind)
+}
+
+/// A window and its menus, the front first. The menus keep their corners.
+pub fn window_pieces(
+    renderer: &mut GlesRenderer,
+    shaders: &Shaders,
+    window: &Window,
+    (area, radius): (Rectangle<i32, Logical>, i32),
+    scale: Scale<f64>,
+) -> Vec<Piece> {
+    let at = area.loc - window.geometry().loc;
+    let Some(top) = window.toplevel().filter(|_| radius > 0) else {
+        return window.render_elements(renderer, at.to_physical_precise_round(scale), scale, 1.0);
+    };
+    let mut pieces = Vec::new();
+    for (menu, place) in PopupManager::popups_for_surface(top.wl_surface()) {
+        let at = (area.loc + place - menu.geometry().loc).to_physical_precise_round(scale);
+        pieces.extend(tree(renderer, menu.wl_surface(), at, scale, Kind::Unspecified));
+    }
+    let whole = area.to_physical_precise_round(scale);
+    let radius = Size::<i32, Logical>::from((radius, 0))
+        .to_physical_precise_round::<_, i32>(scale)
+        .w;
+    let at = at.to_physical_precise_round(scale);
+    let drawn: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+        render_elements_from_surface_tree(renderer, top.wl_surface(), at, scale, 1.0, Kind::Unspecified);
+    pieces.extend(
+        drawn
+            .into_iter()
+            .map(|d| Piece::from(Rounded::new(d, shaders, whole, radius))),
+    );
+    pieces
+}
+
+/// A window in the overview: as large as it was, drawn small into `area`.
+/// Its menus stay away.
+fn small_pieces(
+    renderer: &mut GlesRenderer,
+    shaders: &Shaders,
+    window: &Window,
+    (area, radius): (Rectangle<i32, Logical>, i32),
+    scale: Scale<f64>,
+) -> Vec<Piece> {
+    let own = window.geometry();
+    let Some(top) = window.toplevel().filter(|_| own.size.w > 0) else {
+        return Vec::new();
+    };
+    let whole: Rectangle<i32, Physical> = area.to_physical_precise_round(scale);
+    let radius = Size::<i32, Logical>::from((radius, 0))
+        .to_physical_precise_round::<_, i32>(scale)
+        .w;
+    let at = whole.loc - own.loc.to_physical_precise_round(scale);
+    let size = f64::from(area.size.w) / f64::from(own.size.w);
+    let drawn: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+        render_elements_from_surface_tree(renderer, top.wl_surface(), at, scale, 1.0, Kind::Unspecified);
+    drawn
+        .into_iter()
+        .map(|d| Piece::from(Rounded::new(d, shaders, whole, radius).drawn_at(size)))
+        .collect()
 }
 
 /// The bars of one layer, the front first.

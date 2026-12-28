@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A program that asks for one thing, for `guest_test.py`.
+
+Its first argument says what: "frame", "front", "scale", "idle", "film",
+"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "touch" or "asks". It prints what it is told. "front" waits for a line on its input
+between two tries.
+"""
+
+import os
+import socket
+import struct
+import sys
+import threading
+
+from locker import Wayland, paint
+
+COLOUR = 0x5A2D82
+
+
+def number(data):
+    """A number with 24 bits before the point and 8 after."""
+    return struct.unpack("<i", data)[0] / 256
+
+
+class Guest(Wayland):
+    """A program with one or two windows."""
+
+    def __init__(self):
+        super().__init__()
+        self.find()
+        self.compositor = self.bind("wl_compositor", 4)
+        self.shm, self.shell = self.bind("wl_shm"), self.bind("xdg_wm_base")
+        self.seat = self.bind("wl_seat")
+        self.windows, self.sizes = {}, {}
+
+    def open(self, frame=False, scales=None, parent=None):
+        """A window; it is drawn when its size comes. Its surface.
+
+        With the manager of `scales`, the next object tells its scale.
+        """
+        manager = self.bind("zxdg_decoration_manager_v1") if frame else None
+        surface, window, top = self.new(), self.new(), self.new()
+        self.send(self.compositor, 0, surface)
+        self.send(self.shell, 2, window, surface)
+        self.send(window, 1, top)
+        self.windows[window], self.sizes[top] = (surface, top), (0, 0)
+        if parent:
+            self.send(top, 1, parent)
+            self.sizes[top] = (300, 200)
+        if scales:
+            self.send(scales, 1, self.new(), surface)
+        if frame:
+            asked = self.new()
+            self.send(manager, 1, asked, top)
+            self.send(asked, 1, 1)  # it wants to draw its own
+            self.send(surface, 6)
+            print("frame", *struct.unpack("<I", self.until(asked, 0)), flush=True)
+        self.send(surface, 6)
+        return surface
+
+    def until(self, thing, *codes):
+        """The body of the next such event; the windows draw meanwhile."""
+        while True:
+            sender, code, body = self.next()
+            if sender == thing and code in codes:
+                return body
+            self.draw(sender, code, body)
+
+    def draw(self, sender, code, body):
+        """What every window must answer."""
+        if (sender, code) == (self.shell, 0):
+            self.send(self.shell, 3, *struct.unpack("<I", body))
+        if sender in self.sizes and code == 0:
+            told = struct.unpack_from("<ii", body)
+            self.sizes[sender] = told if told[0] else self.sizes[sender]
+        if sender in self.windows and code == 0:
+            surface, top = self.windows[sender]
+            self.send(sender, 4, *struct.unpack("<I", body))
+            paint(self, self.shm, surface, self.sizes[top], COLOUR)
+
+
+def front(way):
+    """Bring the first window back: with an old key press, then a new one."""
+    manager = way.bind("xdg_activation_v1")
+    keyboard = way.new()
+    way.send(way.seat, 1, keyboard)
+    serials = []
+    first = way.open()
+    serials.append(struct.unpack_from("<I", way.until(keyboard, 1))[0])
+    way.open()
+    serials.append(struct.unpack_from("<I", way.until(keyboard, 1))[0])
+    for serial in serials:
+        print("ready", flush=True)
+        sys.stdin.readline()
+        token = way.new()
+        way.send(manager, 1, token)
+        way.send(token, 0, serial, way.seat)
+        way.send(token, 3)
+        name = way.until(token, 0)[4:].rstrip(b"\0").decode()
+        way.send(manager, 2, name, first)
+        done = way.new()
+        way.send(1, 0, done)
+        way.until(done, 0)
+    print("ready", flush=True)
+    sys.stdin.readline()
+
+
+def idle(way, film):
+    """Say when nobody has been there for half a second."""
+    if film:
+        surface, manager = way.open(), way.bind("zwp_idle_inhibit_manager_v1")
+        way.send(manager, 1, way.new(), surface)
+    notifier = way.bind("ext_idle_notifier_v1")
+    notice = way.new()
+    way.send(notifier, 1, notice, 500, way.seat)
+    print("ready", flush=True)
+    while True:
+        sender, code, body = way.next()
+        if sender == notice:
+            print(["idle", "back"][code], flush=True)
+        way.draw(sender, code, body)
+
+
+def scale(way):
+    """Say the scale and the size, in the order they come."""
+    manager = way.bind("wp_fractional_scale_manager_v1")
+    way.open(scales=manager)
+    asked = way.last
+    while True:
+        sender, code, body = way.next()
+        if sender == asked:
+            print("scale", struct.unpack("<I", body)[0] / 120, flush=True)
+        if sender in way.sizes and code == 0:
+            print("size", struct.unpack_from("<i", body)[0], flush=True)
+        way.draw(sender, code, body)
+
+
+def hold(way, how):
+    """Hold the mouse, and say how it was pushed and where it is."""
+    relative = way.bind("zwp_relative_pointer_manager_v1")
+    constraints = way.bind("zwp_pointer_constraints_v1")
+    pointer, pushes = way.new(), way.new()
+    way.send(way.seat, 0, pointer)
+    way.send(relative, 1, pushes, pointer)
+    surface = way.open()
+    held = way.new()
+    way.send(constraints, ["still", "inside"].index(how) + 1, held, surface, pointer, 0, 2)
+    while True:
+        sender, code, body = way.next()
+        if sender == held:
+            print(["held", "free"][code], flush=True)
+        if (sender, code) == (pushes, 0):
+            print("push", number(body[16:20]), number(body[20:24]), flush=True)
+        if (sender, code) == (pointer, 2):
+            print("at", number(body[4:8]), number(body[8:12]), flush=True)
+        if (sender, code) == (pointer, 1):
+            print("left", flush=True)
+        way.draw(sender, code, body)
+
+
+def pinch(way):
+    """Say with how many fingers a pinch began, and what it made larger."""
+    gestures = way.bind("zwp_pointer_gestures_v1")
+    pointer, pinched, size = way.new(), way.new(), 1.0
+    way.send(way.seat, 0, pointer)
+    way.send(gestures, 1, pinched, pointer)
+    way.open()
+    while True:
+        sender, code, body = way.next()
+        if (sender, code) == (pointer, 0):
+            print("ready", flush=True)
+        if (sender, code) == (pinched, 0):
+            print("fingers", struct.unpack_from("<I", body, 12)[0], flush=True)
+        if (sender, code) == (pinched, 1):
+            size = number(body[12:16])
+        if (sender, code) == (pinched, 2):
+            print("larger" if size > 1 else "smaller", flush=True)
+        way.draw(sender, code, body)
+
+
+def shape(way):
+    """A window over which the pointer is a line for text."""
+    shapes = way.bind("wp_cursor_shape_manager_v1")
+    pointer, shaped = way.new(), way.new()
+    way.send(way.seat, 0, pointer)
+    way.send(shapes, 1, shaped, pointer)
+    way.open()
+    while True:
+        sender, code, body = way.next()
+        if (sender, code) == (pointer, 0):
+            way.send(shaped, 1, struct.unpack_from("<I", body)[0], 9)
+            print("ready", flush=True)
+        way.draw(sender, code, body)
+
+
+def bar(way, name="bar", keeps=39):
+    """A bar at the top that keeps 39 free and reaches 13 further down."""
+    shell = way.bind("zwlr_layer_shell_v1")
+    surface, layer = way.new(), way.new()
+    way.send(way.compositor, 0, surface)
+    way.send(shell, 0, layer, surface, 0, 2, name)
+    way.send(layer, 0, 0, 52)
+    way.send(layer, 1, 1 | 4 | 8)
+    way.send(layer, 2, keeps)
+    way.send(surface, 6)
+    size = struct.unpack("<III", way.until(layer, 0))
+    way.send(layer, 6, size[0])
+    paint(way, way.shm, surface, size[1:], COLOUR)
+    print("ready", flush=True)
+    way.until(0, 0)
+
+
+def pass_on():
+    """Ask what the input says, and print each answer."""
+    for line in sys.stdin:
+        with socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(os.environ["NIRI_SOCKET"])
+            shell.sendall(line.encode())
+            print(shell.makefile().readline(), end="", flush=True)
+
+
+def pill(way):
+    """A surface with the name of the pill, and as high as the bar. Each
+    line on its input goes to the window manager from here."""
+    threading.Thread(target=pass_on, daemon=True).start()
+    bar(way, "beonux:pill", -1)
+
+
+def touch(way):
+    """A window that says what each finger does on it."""
+    fingers = way.new()
+    way.send(way.seat, 2, fingers)
+    way.open()
+    while True:
+        sender, code, body = way.next()
+        way.draw(sender, code, body)
+        if sender == fingers and code in (0, 1, 2):
+            at = [n // 256 for n in struct.unpack("<2i", body[-8:])] if code != 1 else []
+            print(("down", "up", "move")[code], *at, flush=True)
+
+
+def dialog(way):
+    """A window, and one that belongs to it and chooses its own size."""
+    way.open()
+    way.open(parent=next(iter(way.sizes)))
+    way.until(0, 0)
+
+
+def menu(way):
+    """A click opens a menu, the next one closes it. Say each move."""
+    pointer = way.new()
+    way.send(way.seat, 0, pointer)
+    way.open()
+    (window,) = way.windows
+    menus = []
+    while True:
+        sender, code, body = way.next()
+        way.draw(sender, code, body)
+        if (sender, code) in ((pointer, 0), (pointer, 2)):
+            x, y = struct.unpack("<2i", body[-8:])
+            print("move", x // 256, y // 256, flush=True)
+        if (sender, code) != (pointer, 3) or struct.unpack("<4I", body)[3] != 1:
+            continue
+        if menus:
+            for thing in menus:
+                way.send(thing, 0)
+            print("closed", flush=True)
+            continue
+        place, surface, frame, popup = way.new(), way.new(), way.new(), way.new()
+        way.send(way.shell, 1, place)
+        way.send(place, 1, 90, 90)
+        way.send(place, 2, 100, 100, 1, 1)
+        way.send(way.compositor, 0, surface)
+        way.send(way.shell, 2, frame, surface)
+        way.send(frame, 2, popup, window, place)
+        way.send(popup, 1, way.seat, struct.unpack_from("<I", body)[0])
+        way.send(surface, 6)
+        way.windows[frame], way.sizes[popup] = (surface, popup), (90, 90)
+        menus = [popup, frame, surface]
+        print("open", flush=True)
+
+
+# What a window can ask for, by its number in xdg_toplevel.
+ASKS = {"title": 2, "app": 3, "wide": 9, "own": 10, "full": 11, "window": 12, "away": 13}
+EDGES = {"top": 1, "bottom": 2, "left": 4, "right": 8, "top-left": 5, "bottom-left": 6, "top-right": 9,
+         "bottom-right": 10}  # fmt: skip
+
+
+def asks(way):
+    """A window that asks for what its input says. "drag" and an edge wait
+    for the next press of a button. Say each new state."""
+    pointer, wish = way.new(), []
+    way.send(way.seat, 0, pointer)
+    way.open()
+    (top,) = way.sizes
+
+    def read():
+        for line in sys.stdin:
+            word, _, more = line.strip().partition(" ")
+            if word in ASKS:
+                way.send(top, ASKS[word], *([more] if more else [0] if word == "full" else []))
+            else:
+                wish.append(word)
+
+    threading.Thread(target=read, daemon=True).start()
+    while True:
+        sender, code, body = way.next()
+        way.draw(sender, code, body)
+        if (sender, code) == (top, 0):
+            states = struct.unpack(f"<{(len(body) - 12) // 4}I", body[12:])
+            print("states", *(n for n in states if n in (1, 2)), flush=True)
+        if (sender, code) == (pointer, 3) and struct.unpack("<4I", body)[3] == 1 and wish:
+            serial, word = struct.unpack_from("<I", body)[0], wish.pop()
+            way.send(top, *((5, way.seat, serial) if word == "drag" else (6, way.seat, serial, EDGES[word])))
+
+
+def main():
+    """Do what the first argument says."""
+    way, what = Guest(), sys.argv[1]
+    if what == "frame":
+        way.open(frame=True)
+        way.until(0, 0)
+    elif what == "front":
+        front(way)
+    elif what in ("idle", "film"):
+        idle(way, what == "film")
+    elif what not in ("still", "inside"):
+        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "touch": touch,
+                  "asks": asks}
+        others[what](way)
+    else:
+        hold(way, what)
+
+
+if __name__ == "__main__":
+    main()

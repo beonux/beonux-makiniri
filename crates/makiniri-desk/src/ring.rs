@@ -3,15 +3,91 @@
 
 //! The ring around a window, which says how the work in it stands.
 //!
-//! It is made of plain rectangles, so that any host can draw it at almost
-//! no cost. Each status has a form of its own, so that nobody has to tell
+//! It is made of rectangles and quarter circles, so that any host can draw
+//! it at almost no cost. Each status has a form of its own, so that nobody has to tell
 //! colours apart: a hairline, a light that travels, two lines, four
 //! corners.
 
 use crate::Status;
 
-/// A rectangle, `[x, y, width, height]`, and its colour, `[red, green, blue]`.
-pub type Line = ([i32; 4], [u8; 3]);
+/// How windows look.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Look {
+    /// The radius of a window's corners.
+    pub radius: i32,
+    /// Windows cast a shadow.
+    pub shadow: bool,
+}
+
+/// A part of a ring, or a shadow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Line {
+    /// Left, top, width and height. Nothing is drawn beyond it.
+    pub area: [i32; 4],
+    /// Red, green, blue and how much covers what is behind.
+    pub colour: [u8; 4],
+    /// What of `area` is drawn; none is all of it.
+    pub form: Option<Form>,
+}
+
+/// A form with round corners.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Form {
+    /// The rectangle it comes from: left, top, width and height.
+    pub frame: [i32; 4],
+    /// The radius of its corners.
+    pub radius: i32,
+    /// How wide its line is; none for one that is filled.
+    pub wide: Option<i32>,
+    /// How far its edge fades to either side. 0 is a sharp one.
+    pub soft: i32,
+}
+
+/// The shadow of a window: how far it fades, how much lower it is, and its
+/// colour.
+const SHADOW: (i32, i32, [u8; 4]) = (34, 13, [0x04, 0x04, 0x0C, 0x73]);
+
+/// The shadow of a window at `area`.
+#[must_use]
+pub fn shadow([x, y, w, h]: [i32; 4], radius: i32) -> Line {
+    let (soft, lower, colour) = SHADOW;
+    let form = Form {
+        frame: [x, y + lower, w, h],
+        radius: radius + soft,
+        wide: None,
+        soft,
+    };
+    Line {
+        area: [x - soft, y + lower - soft, w + 2 * soft, h + 2 * soft],
+        colour,
+        form: Some(form),
+    }
+}
+
+/// The colour behind the windows of a workspace in the overview.
+const CARD: [u8; 4] = [0x0D, 0x0D, 0x18, 0xB3];
+
+/// A workspace in the overview, the front first.
+pub(crate) fn card(area: [i32; 4], radius: i32, used: bool) -> Vec<Line> {
+    let form = Form {
+        frame: area,
+        radius,
+        wide: None,
+        soft: 0,
+    };
+    let fill = Line {
+        area,
+        colour: CARD,
+        form: Some(form),
+    };
+    let mut lines = if used {
+        frame(area, radius, 0, 1, ACCENT)
+    } else {
+        Vec::new()
+    };
+    lines.push(fill);
+    lines
+}
 
 /// The accent of Beonux.
 const ACCENT: [u8; 3] = [0x9C, 0xA2, 0xFF];
@@ -39,152 +115,122 @@ pub const fn step_ms(status: Status) -> Option<u32> {
     }
 }
 
-/// The ring of a window at `area`, the front first. `step` counts the
-/// steps of a moving one; none is for people who want no movement.
+/// The ring of a window at `area` whose corners have this radius, the front
+/// first. `step` counts the steps of a moving one; none is for people who
+/// want no movement.
 #[must_use]
-pub fn ring(area: [i32; 4], status: Status, focused: bool, step: Option<u32>) -> Vec<Line> {
+pub fn ring(area: [i32; 4], radius: i32, status: Status, focused: bool, step: Option<u32>) -> Vec<Line> {
+    let radius = radius.min(area[2] / 2).min(area[3] / 2).max(0);
+    let frame = |off, wide, colour| frame(area, radius, off, wide, colour);
     match status {
-        Status::Idle if focused => lined(&frame(area, 0, 2), &frame(area, 2, 1), ACCENT),
-        Status::Idle => paint(&frame(area, 0, 1), QUIET),
+        Status::Idle if focused => [frame(0, 2, ACCENT), frame(2, 1, EDGE)].concat(),
+        Status::Idle => frame(0, 1, QUIET),
         Status::Streaming => {
-            let mut all = paint(&[light(area, step.unwrap_or(0) % STEPS)], ACCENT);
-            all.extend(lined(&frame(area, 0, 1), &frame(area, 1, 2), ACCENT));
-            all
+            let light = plain(light(area, radius, step.unwrap_or(0) % STEPS), ACCENT);
+            [vec![light], frame(0, 1, ACCENT), frame(1, 2, EDGE)].concat()
         }
-        Status::Error => {
-            let mut all = lined(&frame(area, 0, 2), &frame(area, 2, 2), RED);
-            all.extend(paint(&frame(area, 4, 2), RED));
-            all
-        }
+        Status::Error => [frame(0, 2, RED), frame(2, 2, EDGE), frame(4, 2, RED)].concat(),
         Status::AwaitingApproval => {
             let wide = if step.is_some_and(|s| s % 2 == 1) { 3 } else { 5 };
-            let mut all = paint(&corners(area, wide), AMBER);
-            all.extend(lined(&frame(area, 0, 2), &frame(area, 2, 4), AMBER));
-            all
+            let corners = corners(area, radius, wide, AMBER);
+            [corners, frame(0, 2, AMBER), frame(2, 4, EDGE)].concat()
         }
     }
 }
 
-fn paint(rects: &[[i32; 4]], colour: [u8; 3]) -> Vec<Line> {
-    rects.iter().map(|r| (*r, colour)).collect()
+fn plain(area: [i32; 4], [r, g, b]: [u8; 3]) -> Line {
+    Line {
+        area,
+        colour: [r, g, b, 0xFF],
+        form: None,
+    }
 }
 
-fn lined(line: &[[i32; 4]], edge: &[[i32; 4]], colour: [u8; 3]) -> Vec<Line> {
-    let mut all = paint(line, colour);
-    all.extend(paint(edge, EDGE));
+/// A piece of a line, when corners leave room for one.
+fn straight(area: [i32; 4], colour: [u8; 3]) -> Option<Line> {
+    (area[2] > 0 && area[3] > 0).then(|| plain(area, colour))
+}
+
+/// The four sides of a frame `wide` thick, `off` away from `area`, and its
+/// corners when they are round. They touch and do not overlap.
+fn frame([x, y, w, h]: [i32; 4], radius: i32, off: i32, wide: i32, colour: [u8; 3]) -> Vec<Line> {
+    let out = off + wide;
+    let (left, top, across, down) = (x - out, y - out, w + 2 * out, h + 2 * out);
+    // Square corners belong to the upper and the lower side.
+    let (cut, side) = if radius > 0 {
+        (radius + out, radius + out)
+    } else {
+        (0, wide)
+    };
+    let mut all: Vec<Line> = [
+        [left + cut, top, across - 2 * cut, wide],
+        [left + cut, y + h + off, across - 2 * cut, wide],
+        [left, top + side, wide, down - 2 * side],
+        [x + w + off, top + side, wide, down - 2 * side],
+    ]
+    .into_iter()
+    .filter_map(|side| straight(side, colour))
+    .collect();
+    if radius > 0 {
+        all.extend(arcs([left, top, across, down], cut, wide, colour));
+    }
     all
 }
 
-/// The four sides of a frame `wide` thick, `off` away from `area`. They
-/// touch and do not overlap.
-fn frame([x, y, w, h]: [i32; 4], off: i32, wide: i32) -> [[i32; 4]; 4] {
-    let (left, top) = (x - off - wide, y - off - wide);
-    let (across, down) = (w + 2 * (off + wide), h + 2 * off);
-    [
-        [left, top, across, wide],
-        [left, y + h + off, across, wide],
-        [left, y - off, wide, down],
-        [x + w + off, y - off, wide, down],
-    ]
+/// The four round corners of the frame whose outer edge is `frame`.
+fn arcs(frame: [i32; 4], radius: i32, wide: i32, colour: [u8; 3]) -> impl Iterator<Item = Line> {
+    let [x, y, w, h] = frame;
+    let form = Form {
+        frame,
+        radius,
+        wide: Some(wide),
+        soft: 0,
+    };
+    let ends = [
+        (x, y),
+        (x + w - radius, y),
+        (x, y + h - radius),
+        (x + w - radius, y + h - radius),
+    ];
+    ends.into_iter().map(move |(x, y)| Line {
+        form: Some(form),
+        ..plain([x, y, radius, radius], colour)
+    })
 }
 
 /// Four corners, each side as long as 0.146 of the shorter side, which is
 /// the golden ratio's 0.382 squared.
-fn corners([x, y, w, h]: [i32; 4], wide: i32) -> Vec<[i32; 4]> {
-    let long = w.min(h) * 146 / 1000;
-    let ends = |from: i32, size: i32| [(from - wide, from - wide), (from + size, from + size + wide - long)];
+fn corners([x, y, w, h]: [i32; 4], radius: i32, wide: i32, colour: [u8; 3]) -> Vec<Line> {
+    let cut = if radius > 0 { radius + wide } else { 0 };
+    let long = (w.min(h) * 146 / 1000).max(cut);
+    // Along a side: where the first piece starts, and where the last one.
+    let ends = |from: i32, size: i32| [from - wide + cut, from + size + wide - long];
     let mut all = Vec::new();
-    for (left, flat) in ends(x, w) {
-        for (top, tall) in ends(y, h) {
-            all.extend([[flat, top, long, wide], [left, tall, wide, long]]);
-        }
+    for flat in ends(x, w) {
+        all.extend([y - wide, y + h].map(|top| [flat, top, long - cut, wide]));
+    }
+    for tall in ends(y, h) {
+        all.extend([x - wide, x + w].map(|left| [left, tall, wide, long - cut]));
+    }
+    let mut all: Vec<Line> = all.into_iter().filter_map(|r| straight(r, colour)).collect();
+    if cut > 0 {
+        all.extend(arcs(
+            [x - wide, y - wide, w + 2 * wide, h + 2 * wide],
+            cut,
+            wide,
+            colour,
+        ));
     }
     all
 }
 
-/// The light on the upper side, at place `step`.
-fn light([x, y, w, _]: [i32; 4], step: u32) -> [i32; 4] {
+/// The light on the upper side, between the corners, at place `step`.
+fn light([x, y, w, _]: [i32; 4], radius: i32, step: u32) -> [i32; 4] {
+    let (x, w) = (x + radius, w - 2 * radius);
     let at = |n: u32| i32::try_from(i64::from(w) * i64::from(n) / i64::from(STEPS)).unwrap_or(w);
     [x + at(step), y - 3, at(step + 1) - at(step), 3]
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const AREA: [i32; 4] = [100, 100, 610, 377];
-
-    /// The most a ring may reach out, so that it stays in the gap of 13
-    /// between two windows, and those of two neighbours do not meet.
-    const ROOM: i32 = 6;
-
-    fn luminance(colour: [u8; 3]) -> f64 {
-        let part = |c: u8| {
-            let c = f64::from(c) / 255.0;
-            // No colour here is so dark that the other formula applies.
-            ((c + 0.055) / 1.055).powf(2.4)
-        };
-        0.2126 * part(colour[0]) + 0.7152 * part(colour[1]) + 0.0722 * part(colour[2])
-    }
-
-    fn touches(a: [i32; 4], b: [i32; 4]) -> bool {
-        a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
-    }
-
-    fn inside(r: [i32; 4], room: [i32; 4]) -> bool {
-        r[0] >= room[0] && r[1] >= room[1] && r[0] + r[2] <= room[0] + room[2] && r[1] + r[3] <= room[1] + room[3]
-    }
-
-    #[test]
-    fn a_ring_covers_no_window() {
-        let [x, y, w, h] = AREA;
-        let room = [x - ROOM, y - ROOM, w + 2 * ROOM, h + 2 * ROOM];
-        for step in [None].into_iter().chain((0..=STEPS).map(Some)) {
-            for (status, focused) in Status::ALL.into_iter().flat_map(|s| [(s, false), (s, true)]) {
-                for (r, _) in ring(AREA, status, focused, step) {
-                    assert!(r[2] > 0 && r[3] > 0, "{status:?} {r:?}");
-                    assert!(!touches(r, AREA) && inside(r, room), "{status:?} {r:?}");
-                }
-            }
-        }
-    }
-
-    /// For colours with contrasts a and b to what is behind them, a times b
-    /// is at least their own contrast, so the better is its root or more.
-    #[test]
-    fn a_ring_is_seen_on_any_picture() {
-        for colour in [ACCENT, AMBER, RED] {
-            let own = (luminance(colour) + 0.05) / 0.05;
-            assert!(own >= 9.0, "{colour:?} beside black: {own}");
-        }
-    }
-
-    #[test]
-    fn each_status_has_a_form_of_its_own() {
-        for step in [None, Some(1)] {
-            let forms = Status::ALL.map(|s| {
-                let lines = ring(AREA, s, true, step);
-                let seen = lines.into_iter().filter(|(_, c)| *c != EDGE);
-                seen.map(|(r, _)| r).collect::<Vec<_>>()
-            });
-            for (at, form) in forms.iter().enumerate() {
-                assert!(!forms[at + 1..].contains(form), "{:?}", Status::ALL[at]);
-            }
-        }
-    }
-
-    #[test]
-    fn only_work_and_questions_move() {
-        for status in Status::ALL {
-            let still = ring(AREA, status, true, Some(0)) == ring(AREA, status, true, Some(1));
-            assert_eq!(still, step_ms(status).is_none(), "{status:?}");
-        }
-    }
-
-    #[test]
-    fn the_light_goes_from_end_to_end() {
-        let all: Vec<_> = (0..STEPS).map(|n| light(AREA, n)).collect();
-        assert!(all.windows(2).all(|p| p[0][0] + p[0][2] == p[1][0]), "no hole");
-        assert_eq!((all[0][0], all[12][0] + all[12][2]), (100, 710));
-    }
-}
+#[path = "ring_tests.rs"]
+mod tests;

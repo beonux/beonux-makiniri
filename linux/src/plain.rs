@@ -12,6 +12,18 @@ pub fn best_mode(modes: &[(i32, i32, i32, bool)]) -> Option<usize> {
     (0..modes.len()).max_by_key(|at| rank(&modes[*at]))
 }
 
+/// The mode a person asked for: its size exactly, and the rate nearest to
+/// theirs, or the fastest. None when the screen does not have that size.
+pub fn mode_like(modes: &[(i32, i32, i32, bool)], wish: (i32, i32, Option<f64>)) -> Option<usize> {
+    let (w, h, rate) = wish;
+    let far = |m: &(i32, i32, i32, bool)| match rate {
+        Some(rate) => (f64::from(m.2) - rate * 1000.0).abs(),
+        None => -f64::from(m.2),
+    };
+    let fits = (0..modes.len()).filter(|at| (modes[*at].0, modes[*at].1) == (w, h));
+    fits.min_by(|a, b| far(&modes[*a]).total_cmp(&far(&modes[*b])))
+}
+
 /// How large things are drawn on a screen of this many pixels and
 /// millimetres: 1, 1.5 or 2. A screen that does not know its size gets 1.
 pub fn scale(pixels: (i32, i32), millimetres: (i32, i32)) -> f64 {
@@ -24,6 +36,56 @@ pub fn scale(pixels: (i32, i32), millimetres: (i32, i32)) -> f64 {
         dots if dots >= 144.0 => 1.5,
         _ => 1.0,
     }
+}
+
+/// The parts of a window, `[x, y, width, height]`, that its round corners
+/// leave whole: three bars that lie over each other.
+pub fn cross([x, y, w, h]: [i32; 4], radius: i32) -> [[i32; 4]; 3] {
+    let cut = radius.min(w / 2).min(h / 2).max(0);
+    [
+        [x + cut, y, w - 2 * cut, cut],
+        [x, y + cut, w, h - 2 * cut],
+        [x + cut, y + h - cut, w - 2 * cut, cut],
+    ]
+}
+
+/// The corner of each screen, from its size and the place wished for it. If
+/// one has no wish or two would overlap, they stand side by side in order.
+pub fn corners(sizes: &[(i32, i32)], wishes: &[Option<(i32, i32)>]) -> Vec<(i32, i32)> {
+    let asked: Option<Vec<_>> = wishes.iter().copied().collect();
+    let apart = |all: &Vec<(i32, i32)>| {
+        let areas: Vec<_> = all.iter().zip(sizes).collect();
+        let clear = |((x, y), (w, h)): (&(i32, i32), &(i32, i32)), ((p, q), (v, z)): (&(i32, i32), &(i32, i32))| {
+            x + w <= *p || p + v <= *x || y + h <= *q || q + z <= *y
+        };
+        let pairs = |at: usize| areas[at + 1..].iter().all(|other| clear(areas[at], *other));
+        (0..areas.len()).all(pairs)
+    };
+    asked.filter(apart).unwrap_or_else(|| {
+        let side = |left: &mut i32, (w, _): &(i32, i32)| {
+            let at = *left;
+            *left += w;
+            Some((at, 0))
+        };
+        sizes.iter().scan(0, side).collect()
+    })
+}
+
+/// The pixels of a part of a screen, given in the units windows are placed
+/// in: left, top, width and height. None is all of it; what is beyond the
+/// screen is left out.
+#[allow(clippy::cast_possible_truncation)] // a screen's pixels fit an i32
+pub fn part(screen: [i32; 2], scale: f64, wish: Option<[i32; 4]>) -> Option<[i32; 4]> {
+    let [across, down] = screen;
+    let [x, y, w, h] = wish.map_or([0.0, 0.0, f64::from(across), f64::from(down)], |p| {
+        p.map(|n| f64::from(n) * scale)
+    });
+    let ends = |from: f64, long: f64, most: i32| {
+        let on = |n: f64| (n.round() as i32).clamp(0, most);
+        (on(from), on(from + long))
+    };
+    let ((left, right), (top, low)) = (ends(x, w, across), ends(y, h, down));
+    (right > left && low > top).then_some([left, top, right - left, low - top])
 }
 
 /// The parent in a line of `/proc/<pid>/stat`: number, name, state, parent.
@@ -43,6 +105,33 @@ pub fn on_screen(screens: &[[i32; 4]], x: f64, y: f64) -> (f64, f64) {
     let near = screens.iter().map(|[l, t, w, h]| (clamp(x, *l, *w), clamp(y, *t, *h)));
     let far = |(a, b): &(f64, f64)| (a - x).powi(2) + (b - y).powi(2);
     near.min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or((x, y))
+}
+
+/// Which of the screens fingers touch: the built-in one, or the first.
+pub fn with_glass(names: &[&str]) -> Option<usize> {
+    let built_in = |name: &&str| ["eDP", "LVDS", "DSI"].iter().any(|kind| name.starts_with(kind));
+    names.iter().position(built_in).or((!names.is_empty()).then_some(0))
+}
+
+/// How much of red, green and blue a screen shows, from dark to bright.
+pub type Ramps = [Vec<u16>; 3];
+
+/// A screen's own colours, in `steps` steps.
+pub fn own_colours(steps: u32) -> Ramps {
+    let last = steps.saturating_sub(1).max(1);
+    let level = |at| u16::try_from(u64::from(at) * 65535 / u64::from(last)).unwrap_or(u16::MAX);
+    let ramp: Vec<u16> = (0..steps).map(level).collect();
+    [ramp.clone(), ramp.clone(), ramp]
+}
+
+/// Three ramps of the same length, one after the other.
+pub fn ramps(bytes: &[u8]) -> Option<Ramps> {
+    if bytes.is_empty() || !bytes.len().is_multiple_of(6) {
+        return None;
+    }
+    let ramp = |part: &[u8]| part.as_chunks().0.iter().map(|two| u16::from_ne_bytes(*two)).collect();
+    let mut parts = bytes.chunks_exact(bytes.len() / 3).map(ramp);
+    Some([parts.next()?, parts.next()?, parts.next()?])
 }
 
 /// Side of the pointer's picture, in pixels at a scale of 1.
@@ -103,6 +192,19 @@ mod tests {
     }
 
     #[test]
+    fn a_person_chooses_the_size_and_the_rate() {
+        let modes = [
+            (1920, 1080, 59_940, true),
+            (1920, 1080, 144_000, false),
+            (1280, 720, 60_000, false),
+        ];
+        assert_eq!(mode_like(&modes, (1920, 1080, None)), Some(1), "the fastest");
+        assert_eq!(mode_like(&modes, (1920, 1080, Some(60.0))), Some(0), "the nearest");
+        assert_eq!(mode_like(&modes, (1280, 720, None)), Some(2));
+        assert_eq!(mode_like(&modes, (800, 600, None)), None);
+    }
+
+    #[test]
     #[allow(clippy::float_cmp)] // three exact values
     fn a_dense_screen_draws_larger() {
         assert_eq!(scale((2560, 1600), (286, 179)), 2.0, "a 13-inch laptop");
@@ -113,12 +215,76 @@ mod tests {
     }
 
     #[test]
+    fn corners_leave_the_rest_of_a_window_whole() {
+        let parts = cross([10, 20, 100, 50], 13);
+        let has = |x, y| {
+            parts
+                .iter()
+                .any(|[l, t, w, h]| (*l..l + w).contains(&x) && (*t..t + h).contains(&y))
+        };
+        for (x, y) in (10..110).flat_map(|x| (20..70).map(move |y| (x, y))) {
+            let corner = !(23..97).contains(&x) && !(33..57).contains(&y);
+            assert_eq!(has(x, y), !corner, "{x} {y}");
+        }
+        assert_eq!(cross([0, 0, 10, 10], 99)[1], [0, 5, 10, 0], "no more than there is");
+    }
+
+    #[test]
+    fn screens_stand_where_a_person_puts_them() {
+        let sizes = [(1920, 1080), (1080, 1920)];
+        let beside = vec![(0, 0), (1920, 0)];
+        assert_eq!(corners(&sizes, &[None, None]), beside);
+        assert_eq!(corners(&sizes, &[Some((0, 0)), None]), beside, "one has no wish");
+        let above = [Some((0, 1920)), Some((420, 0))];
+        assert_eq!(corners(&sizes, &above), [(0, 1920), (420, 0)]);
+        assert_eq!(
+            corners(&sizes, &[Some((0, 0)), Some((1919, 0))]),
+            beside,
+            "they overlap"
+        );
+        assert_eq!(corners(&[], &[]), []);
+    }
+
+    #[test]
+    fn a_picture_shows_no_more_than_the_screen() {
+        let of = |scale, wish| part([1920, 1080], scale, wish);
+        assert_eq!(of(1.5, None), Some([0, 0, 1920, 1080]));
+        assert_eq!(of(1.5, Some([10, 20, 100, 50])), Some([15, 30, 150, 75]));
+        assert_eq!(of(1.0, Some([-50, 1000, 100, 500])), Some([0, 1000, 50, 80]));
+        assert_eq!(of(1.0, Some([1920, 0, 10, 10])), None);
+        assert_eq!(of(1.0, Some([0, 0, 0, 10])), None);
+        let all = Some([i32::MIN, i32::MIN, i32::MAX, i32::MAX]);
+        assert_eq!(of(2.0, all), None);
+    }
+
+    #[test]
     fn the_pointer_stays_on_a_screen() {
         let two = [[0, 0, 100, 100], [100, 0, 50, 50]];
         assert_eq!(on_screen(&two, 30.0, 40.0), (30.0, 40.0));
         assert_eq!(on_screen(&two, -5.0, 200.0), (0.0, 99.0));
         assert_eq!(on_screen(&two, 140.0, 60.0), (140.0, 49.0));
         assert_eq!(on_screen(&[], 7.0, 8.0), (7.0, 8.0));
+    }
+
+    #[test]
+    fn fingers_touch_the_built_in_screen() {
+        assert_eq!(with_glass(&["DP-1", "eDP-1"]), Some(1));
+        assert_eq!(with_glass(&["DP-1", "HDMI-A-1"]), Some(0));
+        assert_eq!(with_glass(&[]), None);
+    }
+
+    #[test]
+    fn a_table_is_three_ramps() {
+        assert_eq!(
+            own_colours(3),
+            [vec![0, 32767, 65535], vec![0, 32767, 65535], vec![0, 32767, 65535]]
+        );
+        assert_eq!(own_colours(0), [vec![], vec![], vec![]]);
+        assert_eq!(own_colours(1), [vec![0], vec![0], vec![0]]);
+        let bytes: Vec<u8> = (1..=6_u16).flat_map(u16::to_ne_bytes).collect();
+        assert_eq!(ramps(&bytes), Some([vec![1, 2], vec![3, 4], vec![5, 6]]));
+        assert_eq!(ramps(&bytes[..11]), None);
+        assert_eq!(ramps(&[]), None);
     }
 
     #[test]

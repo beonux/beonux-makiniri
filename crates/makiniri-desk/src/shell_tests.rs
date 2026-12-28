@@ -24,6 +24,18 @@ fn some_things_only_the_host_can_do() {
     let mut asks = |line| act(&mut desk, line);
     assert!(asks("\"Version\"").is_err());
     assert_eq!(asks(r#"{"Action":{"Quit":{}}}"#), Ok(Some(Effect::Quit)));
+    let reload = asks(r#"{"Action":{"LoadConfigFile":{}}}"#);
+    assert_eq!(reload, Ok(Some(Effect::Reload)));
+    assert_eq!(asks(r#"{"Action":{"FullscreenWindow":{"id":1}}}"#), Ok(None));
+    assert!(asks(r#"{"Action":{"FullscreenWindow":{"id":99}}}"#).is_err());
+    assert_eq!(asks(r#"{"Action":{"FullscreenWindow":{"id":null}}}"#), Ok(None));
+    let shoot = asks(r#"{"Action":{"ScreenshotWindow":{"id":1,"path":"/a","show_pointer":true}}}"#);
+    assert_eq!(shoot, Ok(Some(Effect::Shoot(1, "/a".into(), true))));
+    assert!(asks(r#"{"Action":{"ScreenshotWindow":{"id":99,"path":"/a"}}}"#).is_err());
+    let shape = asks(r#"{"Output":{"output":"DP-1","action":{"Mode":{"mode":"Automatic"}}}}"#);
+    let auto = Effect::ShapeScreen("DP-1".into(), makiniri_ipc::Shape::Mode(None));
+    assert_eq!(shape, Ok(Some(auto)));
+    assert_eq!(makiniri_ipc::loaded(true), r#"{"ConfigLoaded":{"failed":true}}"#);
     assert_eq!(
         asks(r#"{"Action":{"PowerOffMonitors":{}}}"#),
         Ok(Some(Effect::Screens(false)))
@@ -186,4 +198,16 @@ fn no_workspace_is_told_of_a_screen_that_left() {
     desk.set_screens(vec![screen("S0", 0, 1920)]).unwrap();
     assert!(desk.state().workspaces.iter().all(|w| w.output == "S0"));
     assert_eq!(Desk::new(13.0).state().workspaces, vec![]);
+}
+
+#[test]
+fn the_shell_hears_of_a_screen_that_is_off() {
+    let mut desk = desk(1);
+    let mut dark = screen("S1", 0, 1920);
+    dark.mode = None;
+    desk.set_dark(vec![dark]);
+    let state = desk.state();
+    let told: Vec<_> = state.outputs.iter().map(|o| (o.name.as_str(), o.mode)).collect();
+    assert_eq!(told, [("S0", Some(0)), ("S1", None)]);
+    assert!(state.workspaces.iter().all(|w| w.output == "S0"));
 }

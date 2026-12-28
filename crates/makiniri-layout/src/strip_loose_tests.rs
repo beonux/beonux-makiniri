@@ -390,3 +390,23 @@ fn going_to_the_first_or_last_column_leaves_the_dialog() {
         assert_eq!(l.focused(), Some(WindowId(window)));
     }
 }
+
+#[test]
+fn on_a_screen_of_another_scale_a_window_in_the_middle_stays_there() {
+    let mut l = Layout::new(Strip::new(AREA, 12.0));
+    let key = l.keys().next().unwrap();
+    let area = |w, h| Rect { w, h, ..AREA };
+    l.float(WindowId(1), None, SIZE, 0).unwrap();
+    assert_eq!(frame(&l, 1), [450.0, 284.0, 300.0, 200.0]);
+    l.set_area(key, area(600.0, 350.0), 12.0).unwrap();
+    assert_eq!(frame(&l, 1), [150.0, 109.0, 300.0, 200.0]);
+    // Another height alone is a bar that came: nothing moves.
+    l.set_area(key, area(600.0, 340.0), 12.0).unwrap();
+    assert_eq!(frame(&l, 1), [150.0, 109.0, 300.0, 200.0]);
+    // Nothing is free on a small one: at its corner.
+    l.set_area(key, area(200.0, 100.0), 12.0).unwrap();
+    assert_eq!(frame(&l, 1)[..2], [0.0, 34.0]);
+    // At an edge it stays at the edge.
+    l.set_area(key, area(600.0, 350.0), 12.0).unwrap();
+    assert_eq!(frame(&l, 1)[..2], [0.0, 34.0]);
+}

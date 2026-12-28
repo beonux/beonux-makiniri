@@ -4,7 +4,7 @@
 //! What there is to tell, and the lines that tell it.
 
 use crate::json::{Value, map};
-use crate::request::Request;
+use crate::request::{Request, TURNS};
 
 /// A screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -15,12 +15,19 @@ pub struct Output {
     pub make: String,
     /// What it is called.
     pub model: String,
-    /// Width and height in pixels, and pictures per 1000 seconds.
-    pub mode: (i32, i32, i32),
+    /// Its serial number, when it says one.
+    pub serial: Option<String>,
+    /// What it can show: width and height in pixels, pictures per 1000
+    /// seconds, and whether it prefers this.
+    pub modes: Vec<(i32, i32, i32, bool)>,
+    /// Which of them it shows; none while it is off.
+    pub mode: Option<usize>,
     /// Its place and size in points: x, y, width, height.
     pub area: [i32; 4],
     /// Pixels per point.
     pub scale: f64,
+    /// How it is turned: a place in [`TURNS`].
+    pub turn: u8,
 }
 
 /// A workspace.
@@ -78,6 +85,24 @@ pub struct Mark {
     pub offers: Vec<[&'static str; 3]>,
 }
 
+/// Where the pill of a window is seen: in the middle of a window's top
+/// edge, in points from the corner of its screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pill {
+    /// The window it is for.
+    pub window: u64,
+    /// The screen it is on.
+    pub output: String,
+    /// The left edge of the window.
+    pub x: i32,
+    /// The top of the pill.
+    pub y: i32,
+    /// The width of the window.
+    pub width: i32,
+    /// The height of the pill: one row, or two with those of the cluster.
+    pub height: i32,
+}
+
 /// All there is to tell.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
@@ -87,6 +112,10 @@ pub struct State {
     pub workspaces: Vec<Workspace>,
     /// The windows.
     pub windows: Vec<Window>,
+    /// Whether all windows are shown.
+    pub overview: bool,
+    /// The pill that is seen, if there is one.
+    pub pill: Option<Pill>,
 }
 
 /// The answer to an action that was taken on.
@@ -100,6 +129,26 @@ pub fn handled() -> String {
 pub fn chosen(window: u64, action: &str) -> String {
     let words = map([("id", window.into()), ("action", action.into())]);
     map([("WindowActionChosen", words)]).to_string()
+}
+
+/// The answer to a change of a screen: whether there is one by that name.
+#[must_use]
+pub fn shaped(found: bool) -> String {
+    let how = if found { "Applied" } else { "OutputWasMissing" };
+    ok(map([("OutputConfigChanged", how.into())]))
+}
+
+/// The event that says that the config file was read again, or that it
+/// could not be and the old one stays.
+#[must_use]
+pub fn loaded(failed: bool) -> String {
+    map([("ConfigLoaded", map([("failed", failed.into())]))]).to_string()
+}
+
+/// The event that says that a picture is in its file.
+#[must_use]
+pub fn shot(path: &str) -> String {
+    map([("ScreenshotCaptured", map([("path", path.into())]))]).to_string()
 }
 
 /// The answer to a request that cannot be met.
@@ -123,6 +172,7 @@ impl State {
             Request::Outputs => ("Outputs", self.outputs()),
             Request::Workspaces => ("Workspaces", self.workspaces()),
             Request::Windows => ("Windows", self.windows()),
+            Request::OverviewState => ("OverviewState", self.overview()),
             Request::FocusedWindow => ("FocusedWindow", self.focused_window().map(window).into()),
             Request::FocusedOutput => ("FocusedOutput", self.focused_output().map(output).into()),
         };
@@ -143,7 +193,18 @@ impl State {
             let list = map([("windows", self.windows())]);
             lines.push(map([("WindowsChanged", list)]).to_string());
         }
+        if before.is_none_or(|b| b.overview != self.overview) {
+            lines.push(map([("OverviewOpenedOrClosed", self.overview())]).to_string());
+        }
+        if before.is_none_or(|b| b.pill != self.pill) {
+            let seen = map([("pill", self.pill.as_ref().map(pill).into())]);
+            lines.push(map([("BeonuxPillChanged", seen)]).to_string());
+        }
         lines
+    }
+
+    fn overview(&self) -> Value {
+        map([("is_open", self.overview.into())])
     }
 
     fn focused_window(&self) -> Option<&Window> {
@@ -168,35 +229,47 @@ impl State {
     }
 }
 
+fn pill(p: &Pill) -> Value {
+    map([
+        ("window", p.window.into()),
+        ("output", p.output.as_str().into()),
+        ("x", p.x.into()),
+        ("y", p.y.into()),
+        ("width", p.width.into()),
+        ("height", p.height.into()),
+    ])
+}
+
 fn output(o: &Output) -> Value {
-    let (width, height, rate) = o.mode;
     let [x, y, wide, high] = o.area;
-    let mode = map([
-        ("width", width.into()),
-        ("height", height.into()),
-        ("refresh_rate", rate.into()),
-        ("is_preferred", true.into()),
-    ]);
+    let modes = o.modes.iter().map(|(width, height, rate, best)| {
+        map([
+            ("width", (*width).into()),
+            ("height", (*height).into()),
+            ("refresh_rate", (*rate).into()),
+            ("is_preferred", (*best).into()),
+        ])
+    });
     let logical = map([
         ("x", x.into()),
         ("y", y.into()),
         ("width", wide.into()),
         ("height", high.into()),
         ("scale", o.scale.into()),
-        ("transform", "Normal".into()),
+        ("transform", TURNS.get(usize::from(o.turn)).copied().into()),
     ]);
     map([
         ("name", o.name.as_str().into()),
         ("make", o.make.as_str().into()),
         ("model", o.model.as_str().into()),
-        ("serial", Value::Null),
+        ("serial", o.serial.as_deref().into()),
         ("physical_size", Value::Null),
-        ("modes", Value::List(vec![mode])),
-        ("current_mode", 0.into()),
+        ("modes", Value::List(modes.collect())),
+        ("current_mode", o.mode.map(|m| m as u64).into()),
         ("is_custom_mode", false.into()),
         ("vrr_supported", false.into()),
         ("vrr_enabled", false.into()),
-        ("logical", logical),
+        ("logical", o.mode.map(|_| logical).into()),
     ])
 }
 
