@@ -31,6 +31,9 @@ All notable changes are recorded here, in the form of
   the window of a film takes the shape of the film.
 - On Linux, the shell hears which app keeps the screen awake
   (`BeonuxAwake`), so the bar can say it while a film plays.
+- On Linux, the portal of GTK answers for files, printing and the look of
+  the desktop. The one of GNOME is no longer asked: it speaks to GNOME's own
+  window manager.
 - A rule can keep one window of an app out of a shared screen, by its title.
 - The README has the form and the words of the other Beonux repositories.
   Its demo shows the Linux window manager, filmed with `make demo`. The
