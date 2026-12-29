@@ -53,6 +53,22 @@ class VeilTests(blur_test.Glass):
         time.sleep(1)
         self.assertIn(bytes(share_test.OTHER).hex(), self.next(self.caller("screen"))[2:])
 
+    def test_a_title_hides_one_window_of_an_app(self):
+        """The same app with another title is shared."""
+        rule = 'window-rule { match app-id="^shell$" title="^Demande d’accès$"; block-out-from "screencast"; }'
+        self.config.write_text(rule, encoding="utf-8")
+        time.sleep(1)
+        self.env.update(APP="shell", TITLE="Demande d’accès")
+        window = [sys.executable, str(HERE / "window.py")]
+        self.start([*window, bytes(share_test.OTHER).hex()]).stdout.readline()
+        time.sleep(0.5)
+        self.assertIn(bytes(share_test.OTHER), trial.colours(self.card), "the person sees it")
+        self.assertNotIn(bytes(share_test.OTHER).hex(), self.next(self.caller("screen"))[2:])
+        self.env["TITLE"] = "Another"
+        self.start([*window, bytes(share_test.OTHER).hex()]).stdout.readline()
+        time.sleep(0.5)
+        self.assertIn(bytes(share_test.OTHER).hex(), self.next(self.caller("screen"))[2:])
+
     def test_a_panel_is_seen_by_the_person_alone(self):
         """What lies under it is shared, as if it were not there."""
         colour = int.from_bytes(bytes(SHEET), "big") | 0xFF000000

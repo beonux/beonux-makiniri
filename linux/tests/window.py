@@ -4,7 +4,7 @@
 """A window for tests, filled with one colour (RRGGBB, the first argument).
 
 With a second colour, it starts another window of that colour. `APP` in its
-environment is the name of its app.
+environment is the name of its app, and `TITLE` its title.
 
 It prints its size each time it draws, and stays until it is asked to close.
 """
@@ -32,6 +32,8 @@ def main():
     way.send(window, 1, top)
     if os.environ.get("APP"):
         way.send(top, 3, os.environ["APP"])
+    if os.environ.get("TITLE"):
+        way.send(top, 2, os.environ["TITLE"])
     way.send(surface, 6)
     size, child = (0, 0), None
     while True:

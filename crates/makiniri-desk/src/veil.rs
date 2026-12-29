@@ -3,18 +3,19 @@
 
 //! What nobody else sees when a person shares the screen.
 //!
-//! **Data.** Two lists of plain names: of panels and of apps. The file says
+//! **Data.** A list of the plain names of panels, and one of apps, where an
+//! app can come with the title of its one window that is meant. The file says
 //! them as niri does, a `layer-rule` or a `window-rule` with
 //! `block-out-from "screencast"`. A rule that cannot be followed is told,
 //! because a person who hides something counts on it.
 
 use makiniri_layout::kdl::{Node, Value};
 
-/// The panels and apps that are left out of a shared screen.
+/// The panels and windows that are left out of a shared screen.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Veil {
     panels: Vec<String>,
-    apps: Vec<String>,
+    windows: Vec<(String, Option<String>)>,
 }
 
 impl Veil {
@@ -24,18 +25,19 @@ impl Veil {
         self.panels.iter().any(|p| p == name)
     }
 
-    /// Whether the windows of this app are left out.
+    /// Whether the window of this app with this title is left out.
     #[must_use]
-    pub fn hides_app(&self, name: &str) -> bool {
-        self.apps.iter().any(|a| a == name)
+    pub fn hides_window(&self, app: &str, title: &str) -> bool {
+        let same = |(a, t): &(String, Option<String>)| a == app && t.as_ref().is_none_or(|t| t == title);
+        self.windows.iter().any(same)
     }
 
     /// Take a rule that hides something. The answer is what of it cannot be
     /// followed, and why.
     pub(crate) fn read(&mut self, node: &Node) -> Vec<String> {
-        let (names, by) = match node.name.as_str() {
-            "layer-rule" => (&mut self.panels, "namespace"),
-            "window-rule" => (&mut self.apps, "app-id"),
+        let panel = match node.name.as_str() {
+            "layer-rule" => true,
+            "window-rule" => false,
             _ => return Vec::new(),
         };
         let Some(hides) = node.children.iter().find(|c| c.name == "block-out-from") else {
@@ -53,12 +55,8 @@ impl Veil {
             .filter(|c| matches!(c.name.as_str(), "match" | "exclude"))
         {
             any = true;
-            match child.props.as_slice() {
-                [(key, Value::Str(pattern))] if key == by && child.name == "match" => match plain(pattern) {
-                    Some(name) => names.push(name),
-                    None => left.push(why(child.line, "takes one plain name, such as ^dms:launcher$")),
-                },
-                _ => left.push(why(child.line, "takes match with one name alone")),
+            if let Err(wrong) = self.take(panel, child) {
+                left.push(why(child.line, wrong));
             }
         }
         if !any {
@@ -66,12 +64,33 @@ impl Veil {
         }
         left
     }
+
+    /// Take one `match`, or say why it cannot be followed.
+    fn take(&mut self, panel: bool, node: &Node) -> Result<(), &'static str> {
+        const PLAIN: &str = "takes one plain name, such as ^dms:launcher$";
+        let one = |key: &str| {
+            let found = node.props.iter().find(|(k, _)| k == key);
+            found.map(|(_, value)| match value {
+                Value::Str(pattern) => plain(pattern).ok_or(PLAIN),
+                _ => Err(PLAIN),
+            })
+        };
+        let known = node.name == "match" && node.args.is_empty();
+        match (panel, node.props.len(), one("namespace"), one("app-id"), one("title")) {
+            (true, 1, Some(name), ..) if known => self.panels.push(name?),
+            (false, 1, _, Some(app), _) if known => self.windows.push((app?, None)),
+            (false, 2, _, Some(app), Some(title)) if known => self.windows.push((app?, Some(title?))),
+            _ => return Err("takes match with one name alone, or app-id with title"),
+        }
+        Ok(())
+    }
 }
 
-/// A regular expression that is one whole name, as that name.
+/// A regular expression that is one whole name, as that name. A title can have
+/// spaces and the letters of any language.
 fn plain(pattern: &str) -> Option<String> {
     let name = pattern.strip_prefix('^')?.strip_suffix('$')?.replace("\\.", ".");
-    let fits = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':');
+    let fits = |c: char| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | ' ' | '\'' | '\u{2019}');
     (!name.is_empty() && name.chars().all(fits)).then_some(name)
 }
 
@@ -92,9 +111,43 @@ mod tests {
         assert_eq!(setup.left, Vec::<String>::new());
         let veil = &setup.veil;
         assert!(veil.hides_panel("dms:notification-popup") && veil.hides_panel("dms:clipboard"));
-        assert!(veil.hides_app("org.beonux.Security"));
+        assert!(veil.hides_window("org.beonux.Security", "") && veil.hides_window("org.beonux.Security", "Any"));
         assert!(!veil.hides_panel("dms:clipboard-more") && !veil.hides_panel("org.beonux.Security"));
-        assert!(!veil.hides_app("orgxbeonux.Security") && !veil.hides_app("dms:clipboard"));
+        assert!(!veil.hides_window("orgxbeonux.Security", "") && !veil.hides_window("dms:clipboard", ""));
+    }
+
+    #[test]
+    fn a_title_means_one_window_of_the_app() {
+        let setup = read(
+            "window-rule { match app-id=\"^shell$\" title=\"^Demande d\u{2019}accès$\"; match title=\"^Two words$\" app-id=\"^shell$\"; block-out-from \"screencast\"; }",
+        );
+        assert_eq!(setup.left, Vec::<String>::new());
+        let veil = &setup.veil;
+        assert!(veil.hides_window("shell", "Demande d\u{2019}accès") && veil.hides_window("shell", "Two words"));
+        assert!(
+            !veil.hides_window("shell", "Two")
+                && !veil.hides_window("shell", "")
+                && !veil.hides_window("other", "Two words")
+        );
+    }
+
+    #[test]
+    fn a_window_needs_its_app_and_plain_names() {
+        for (rule, why) in [
+            ("match title=\"^a$\"", "app-id with title"),
+            ("match app-id=\"^a$\" is-floating=true", "app-id with title"),
+            ("match app-id=\"^a$\" title=\"b\"", "plain name"),
+            ("match app-id=1", "plain name"),
+            ("match \"^a$\" app-id=\"^a$\"", "app-id with title"),
+        ] {
+            let setup = read(&format!("window-rule {{ {rule}; block-out-from \"screencast\"; }}"));
+            assert_eq!(setup.veil, super::Veil::default(), "{rule}");
+            assert!(
+                setup.left.len() == 1 && setup.left[0].contains(why),
+                "{rule}: {:?}",
+                setup.left
+            );
+        }
     }
 
     #[test]

@@ -11,6 +11,7 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- A rule can keep one window of an app out of a shared screen, by its title.
 - The README has the form and the words of the other Beonux repositories.
   Its demo shows the Linux window manager, filmed with `make demo`. The
   keys of the Mac app and its guide are in `docs/MAC.md`.

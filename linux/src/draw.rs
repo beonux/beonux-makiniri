@@ -232,7 +232,10 @@ impl Wm {
     /// Whether this window is left out when the screen is shared.
     pub fn is_veiled(&self, veil: &Veil, id: u32) -> bool {
         let top = self.windows.get(&id).and_then(Window::toplevel);
-        top.is_some_and(|top| veil.hides_app(&self.told(top).app))
+        top.is_some_and(|top| {
+            let told = self.told(top);
+            veil.hides_window(&told.app, &told.title)
+        })
     }
 
     /// The pointer, as seen from `corner`.
