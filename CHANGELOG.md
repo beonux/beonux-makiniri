@@ -11,6 +11,9 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- The README has the form and the words of the other Beonux repositories.
+  Its demo shows the Linux window manager, filmed with `make demo`. The
+  keys of the Mac app and its guide are in `docs/MAC.md`.
 - `--tile --latency` also reports, per app, how long each moved window
   took to show at its new frame on screen: from the layout's decision to
   the window server drawing it there, read without any permission and

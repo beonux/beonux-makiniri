@@ -4,7 +4,11 @@
 # Developer tasks. `make check` is the single gate: it runs
 # `cargo xtask ci`, which is every check CI runs.
 
-.PHONY: help check shared coverage bench anneal source swift standards bundle baseline install uninstall sbom soak perf clean
+.PHONY: help check shared coverage bench anneal source swift standards bundle baseline install uninstall sbom soak perf demo clean
+
+# The built window manager, and the picture behind its windows.
+DEMO_PROGRAM ?= linux/target/debug/makiniri
+DEMO_WALLPAPER ?= ../beonux-wallpapers/wallpapers/bay-dark.png
 
 help: ## List the tasks
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -54,6 +58,9 @@ install: bundle ## Install Makiniri.app into ~/Applications (PREFIX=... for anot
 
 uninstall: ## Remove Makiniri.app, its state, settings and Accessibility grant
 	scripts/install.sh uninstall
+
+demo: ## Film the demo of the README (a Linux test machine only)
+	sudo python3 linux/demo/make.py $(DEMO_PROGRAM) $(DEMO_WALLPAPER) .github/demo.gif
 
 clean: ## Remove build output
 	cargo clean
