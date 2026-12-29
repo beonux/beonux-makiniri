@@ -86,6 +86,13 @@ class ShareTests(Trial):
         self.act("FullscreenWindow", id=None)
         self.assertEqual(self.next(self.caller("0"))[2:], names(WINDOW), "it is out of sight now")
 
+    def test_each_window_has_its_number_in_the_list(self):
+        """Two windows may have one title, and the question must know which is which."""
+        self.second()
+        told = self.start([sys.executable, str(HERE / "caller.py"), "list"]).communicate(timeout=5)[0].split()
+        windows = self.ask("Windows")["Ok"]["Windows"]
+        self.assertEqual(sorted(told), sorted(f"window-{window['id']}" for window in windows))
+
     def test_a_still_window_is_sent_again(self):
         """Who joins a call late has missed the first picture. One each second is enough."""
         for what in ("0", "screen"):

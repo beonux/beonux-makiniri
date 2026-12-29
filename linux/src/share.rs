@@ -98,7 +98,12 @@ impl Share {
 
     fn tell(&mut self, window: &Listed) {
         let Some(told) = self.told.get(&window.id) else {
-            let handle = self.list.new_toplevel::<Wm>(window.title.as_str(), window.app.as_str());
+            let handle = self.list.new_toplevel_with_identifier::<Wm>(
+                window.title.as_str(),
+                window.app.as_str(),
+                // The shell asks which window this is; its number is never given again.
+                format!("window-{}", window.id),
+            );
             self.told.insert(window.id, handle);
             return;
         };

@@ -4,7 +4,7 @@
 """A program that shares the first screen or a window, for tests.
 
 Its argument is "screen", "pointer" (a screen, with the pointer) or the place
-of a window in the list. For each line of its input it asks for one picture and prints the
+of a window in the list; "list" prints what the windows are called there. For each line of its input it asks for one picture and prints the
 size and the colours of it, or "failed". When what it shares is gone, it
 prints "stopped".
 """
@@ -92,7 +92,23 @@ class Call:
         print(width, height, *sorted(seen), flush=True)
 
 
+def identifiers():
+    """What each window in the list is called for good."""
+    way, called = Wayland(), []
+    way.find()
+    way.bind("ext_foreign_toplevel_list_v1")
+    done = way.new()
+    way.send(1, 0, done)
+    while (event := way.next())[0] != done:
+        if event[1] == 4 and event[2][4:].startswith(b"window-"):
+            called.append(event[2][4:].rstrip(b"\0").decode())
+    return called
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "list":
+        print(*identifiers())
+        sys.exit()
     CALL = Call(sys.argv[1])
     print("shares", flush=True)
     for _ in sys.stdin:

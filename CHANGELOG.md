@@ -11,6 +11,8 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- Each window has its own number in the list that a program for sharing
+  the screen gets (`window-12`), so two of one title are told apart.
 - The layout core learns what a window manager on Linux needs (plan D35);
   the Mac app does not use it yet. A window can be put away and brought
   back to the workspace in use. Windows can float over the columns, and a
