@@ -248,7 +248,7 @@ impl Wm {
         let top = self.windows.get(&id).and_then(Window::toplevel);
         top.is_some_and(|top| {
             let told = self.told(top);
-            veil.hides_window(&told.app, &told.title)
+            veil.has_window(&told.app, &told.title)
         })
     }
 
@@ -431,7 +431,7 @@ fn bars(
     let map = layer_map_for_output(output);
     let mut pieces = Vec::new();
     let mut bars = in_front(&map, layer);
-    bars.retain(|bar| !veil.is_some_and(|veil| veil.hides_panel(bar.namespace())));
+    bars.retain(|bar| !veil.is_some_and(|veil| veil.has_panel(bar.namespace())));
     for bar in bars {
         if let Some(area) = map.layer_geometry(&bar) {
             pieces.extend(menu_pieces(renderer, shaders, bar.wl_surface(), area.loc, scale));

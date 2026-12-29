@@ -89,6 +89,19 @@ class VeilTests(blur_test.Glass):
         time.sleep(0.5)
         self.assertIn(bytes(share_test.OTHER).hex(), self.next(self.caller("screen"))[2:])
 
+    def test_a_rule_lets_a_window_float(self):
+        """A question without a parent, such as that of the keyring, stands over the others at its own size."""
+        for floats, size in ("true", [300, 200]), ("false", None):
+            self.config.write_text(f'window-rule {{ match app-id="^ask$"; open-floating {floats}; }}', encoding="utf-8")
+            time.sleep(1)
+            self.env["APP"] = "ask"
+            self.start([sys.executable, str(HERE / "window.py"), bytes(share_test.OTHER).hex()]).stdout.readline()
+            time.sleep(0.5)
+            newest = max(self.ask("Windows")["Ok"]["Windows"], key=lambda w: w["id"])
+            self.assertEqual((newest["app_id"], newest["is_floating"]), ("ask", size is not None))
+            if size:
+                self.assertEqual(newest["layout"]["window_size"], size)
+
     def test_a_panel_is_seen_by_the_person_alone(self):
         """What lies under it is shared, as if it were not there."""
         colour = int.from_bytes(bytes(SHEET), "big") | 0xFF000000

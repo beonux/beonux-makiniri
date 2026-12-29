@@ -11,7 +11,7 @@
 
 pub use crate::keyboard::Keyboard;
 use crate::{
-    Corners, Look, Veil,
+    Corners, Look, Names, Veil,
     cursor::is_name,
     hand::{After, chord},
 };
@@ -111,6 +111,8 @@ pub struct Setup {
     pub look: Look,
     /// What nobody else sees when the screen is shared.
     pub veil: Veil,
+    /// Windows that float from the start.
+    pub floats: Names,
     /// Lines that the desk cannot do, and why.
     pub left: Vec<String>,
     binds: Vec<Bind>,
@@ -159,7 +161,13 @@ impl Setup {
             "output" => self.screen(node),
             "layout" => self.shadow(node),
             "overview" => self.card(node),
-            "window-rule" => self.radius(node),
+            "window-rule" => {
+                self.radius(node);
+                let floats = |c: &Node| c.name == "open-floating" && c.args == [Value::Bool(true)];
+                if node.children.iter().any(floats) {
+                    self.floats.add(node);
+                }
+            }
             "input" => node.children.iter().for_each(|d| self.device(d)),
             _ => {}
         }

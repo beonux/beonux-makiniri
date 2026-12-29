@@ -42,6 +42,7 @@ def main():
             way.send(shell, 3, *struct.unpack("<I", body))
         if (thing, code) == (top, 0):
             size = struct.unpack_from("<ii", body)
+            size = size if all(size) else (300, 200)  # it may choose
         if (thing, code) == (top, 1):
             return  # asked to close
         if (thing, code) == (window, 0):

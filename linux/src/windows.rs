@@ -120,10 +120,12 @@ impl Wm {
         let screen = self.desk.screen_in_use();
         let mut sizeless = false;
         let opened = match shape(&top) {
-            (None, None) => match self.desk.window_from(told.pid, &parents(told.pid)) {
-                Some(from) => self.desk.open_from(told, from, screen),
-                None => self.desk.open(told, screen),
-            },
+            (None, None) if !self.setup.floats.has_window(&told.app, &told.title) => {
+                match self.desk.window_from(told.pid, &parents(told.pid)) {
+                    Some(from) => self.desk.open_from(told, from, screen),
+                    None => self.desk.open(told, screen),
+                }
+            }
             (parent, size) => {
                 let parent = parent.and_then(|p| self.window_of(&p));
                 sizeless = size.is_none();

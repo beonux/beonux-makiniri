@@ -30,17 +30,32 @@ pub struct Names {
 }
 
 impl Names {
-    /// Whether this panel is left out.
+    /// Whether this panel is one of them.
     #[must_use]
-    pub fn hides_panel(&self, name: &str) -> bool {
+    pub fn has_panel(&self, name: &str) -> bool {
         self.panels.iter().any(|p| p == name)
     }
 
-    /// Whether the window of this app with this title is left out.
+    /// Whether the window of this app with this title is one of them.
     #[must_use]
-    pub fn hides_window(&self, app: &str, title: &str) -> bool {
+    pub fn has_window(&self, app: &str, title: &str) -> bool {
         let same = |(a, t): &(String, Option<String>)| a == app && t.as_ref().is_none_or(|t| t == title);
         self.windows.iter().any(same)
+    }
+
+    /// Take the windows of a `window-rule`, all of them or, when one is not
+    /// plain, none.
+    pub(crate) fn add(&mut self, rule: &Node) {
+        let mut names = Self::default();
+        let matches = |c: &&Node| matches!(c.name.as_str(), "match" | "exclude");
+        if rule
+            .children
+            .iter()
+            .filter(matches)
+            .all(|c| names.take(false, c).is_ok())
+        {
+            self.extend(names);
+        }
     }
 
     fn extend(&mut self, more: Self) {
@@ -137,10 +152,10 @@ mod tests {
         );
         assert_eq!(setup.left, Vec::<String>::new());
         let veil = &setup.veil.shared;
-        assert!(veil.hides_panel("dms:notification-popup") && veil.hides_panel("dms:clipboard"));
-        assert!(veil.hides_window("org.beonux.Security", "") && veil.hides_window("org.beonux.Security", "Any"));
-        assert!(!veil.hides_panel("dms:clipboard-more") && !veil.hides_panel("org.beonux.Security"));
-        assert!(!veil.hides_window("orgxbeonux.Security", "") && !veil.hides_window("dms:clipboard", ""));
+        assert!(veil.has_panel("dms:notification-popup") && veil.has_panel("dms:clipboard"));
+        assert!(veil.has_window("org.beonux.Security", "") && veil.has_window("org.beonux.Security", "Any"));
+        assert!(!veil.has_panel("dms:clipboard-more") && !veil.has_panel("org.beonux.Security"));
+        assert!(!veil.has_window("orgxbeonux.Security", "") && !veil.has_window("dms:clipboard", ""));
     }
 
     #[test]
@@ -152,9 +167,9 @@ mod tests {
         );
         assert_eq!(setup.left, Vec::<String>::new());
         let veil = &setup.veil;
-        assert!(veil.shared.hides_window("a", "") && !veil.pictures.hides_window("a", ""));
-        assert!(veil.shared.hides_window("b", "") && veil.pictures.hides_window("b", ""));
-        assert!(veil.shared.hides_panel("c") && veil.pictures.hides_panel("c"));
+        assert!(veil.shared.has_window("a", "") && !veil.pictures.has_window("a", ""));
+        assert!(veil.shared.has_window("b", "") && veil.pictures.has_window("b", ""));
+        assert!(veil.shared.has_panel("c") && veil.pictures.has_panel("c"));
     }
 
     #[test]
@@ -165,7 +180,7 @@ mod tests {
             ));
             let veil = &setup.veil;
             assert!(
-                veil.shared.hides_window("a", "") && veil.pictures.hides_window("a", ""),
+                veil.shared.has_window("a", "") && veil.pictures.has_window("a", ""),
                 "{word}"
             );
             assert!(
@@ -183,11 +198,9 @@ mod tests {
         );
         assert_eq!(setup.left, Vec::<String>::new());
         let veil = &setup.veil.shared;
-        assert!(veil.hides_window("shell", "Demande d\u{2019}accès") && veil.hides_window("shell", "Two words"));
+        assert!(veil.has_window("shell", "Demande d\u{2019}accès") && veil.has_window("shell", "Two words"));
         assert!(
-            !veil.hides_window("shell", "Two")
-                && !veil.hides_window("shell", "")
-                && !veil.hides_window("other", "Two words")
+            !veil.has_window("shell", "Two") && !veil.has_window("shell", "") && !veil.has_window("other", "Two words")
         );
     }
 
@@ -215,9 +228,26 @@ mod tests {
     fn other_rules_hide_nothing() {
         let setup = read(
             "layer-rule { match namespace=\"^dms:wallpaper$\"; place-within-backdrop true; }\n\
-             window-rule { match app-id=\"^a$\"; open-floating true; }\nprefer-no-csd",
+             window-rule { match app-id=\"^a$\"; opacity 0.9; }\nprefer-no-csd",
         );
         assert_eq!(setup, Setup::default());
+    }
+
+    #[test]
+    fn a_rule_lets_the_windows_of_an_app_float() {
+        let setup = read(
+            "window-rule { match app-id=\"^a$\"; match app-id=\"^b$\" title=\"^Ask$\"; open-floating true; }\n\
+             window-rule { match app-id=\"^c$\"; open-floating false; }\n\
+             window-rule { match app-id=\"^d$\"; match app-id=\"e.*\"; open-floating true; }\n\
+             window-rule { match app-id=\"^f$\"; exclude app-id=\"^f$\" title=\"^No$\"; open-floating true; }\n\
+             window-rule { open-floating true; }",
+        );
+        let floats = &setup.floats;
+        assert!(floats.has_window("a", "") && floats.has_window("b", "Ask"));
+        for (app, title) in [("b", "Tell"), ("c", ""), ("d", ""), ("e.*", ""), ("f", ""), ("", "")] {
+            assert!(!floats.has_window(app, title), "{app}");
+        }
+        assert_eq!(setup.veil, super::Veil::default());
     }
 
     #[test]
