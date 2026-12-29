@@ -4,21 +4,39 @@
 //! The lights of the keyboards. All keyboards share one set of locks, so
 //! each of them shows the same.
 
+use crate::kept::kept;
 use crate::wm::Wm;
 use smithay::{
     input::keyboard::LedState,
-    reexports::input::{Device, DeviceCapability},
+    reexports::{
+        calloop::timer::{TimeoutAction, Timer},
+        input::{Device, DeviceCapability},
+    },
 };
+use std::time::Duration;
+
+/// The kernel names a new keyboard before it has set the lights itself, to
+/// those of the text console. Set ours once more when that is over.
+const SETTLED: Duration = Duration::from_millis(500);
 
 impl Wm {
     /// A keyboard that joins shows the locks that are on already.
     pub fn board_joined(&mut self, mut device: Device) {
         if device.has_capability(DeviceCapability::Keyboard) {
-            if let Some(keyboard) = self.seat.get_keyboard() {
-                device.led_update(keyboard.led_state().into());
-            }
+            device.led_update(self.keyboard.led_state().into());
             self.boards.push(device);
+            self.light_again();
         }
+    }
+
+    /// Set all lights after the kernel is done with a new keyboard. A light
+    /// that is right already stays as it is.
+    fn light_again(&mut self) {
+        let added = self.events.insert_source(Timer::from_duration(SETTLED), |_, (), wm| {
+            wm.light_boards(wm.keyboard.led_state());
+            TimeoutAction::Drop
+        });
+        kept(added, "the lights of a new keyboard may be wrong");
     }
 
     /// A lock went on or off.

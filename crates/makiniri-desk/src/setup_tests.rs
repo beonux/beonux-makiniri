@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{Does, Held, Keyboard, Setup, check};
-use crate::Desk;
+use crate::{Desk, hand::After};
 use makiniri_ipc::Shape;
 
 const LOGO: Held = Held {
@@ -28,6 +28,8 @@ fn a_key_starts_a_program_closes_a_window_or_moves_the_focus() {
             Super+Shift+E { quit; }
             F11 { fullscreen-window; }
             F10 { toggle-window-floating; }
+            Mod+M { minimize-window; }
+            Mod+minus { set-column-width "-10%"; }
             Mod+Q { close-window; }
             Ctrl+Alt+T { spawn-sh "kitty | cat"; }
             Mod+H { focus-column-left; }
@@ -42,6 +44,18 @@ fn a_key_starts_a_program_closes_a_window_or_moves_the_focus() {
     assert_eq!(setup.does(Held::default(), "F11", false), Some(&Does::Full));
     assert_eq!(setup.does(Held::default(), "F10", false), Some(&Does::Float));
     assert_eq!(setup.does(LOGO, "e", false), None);
+    assert_eq!(setup.does(LOGO, "m", false), Some(&Does::Away));
+    let less = Does::Command(list(&["width-by", "-0.1"]));
+    assert_eq!(setup.does(LOGO, "minus", false), Some(&less));
+    for wrong in ["", "\"10%\"", "\"+x%\"", "\"+900%\"", "5"] {
+        assert_eq!(
+            alone(&format!("binds {{ Mod+A {{ set-column-width {wrong}; }}; }}"))
+                .left
+                .len(),
+            1,
+            "{wrong}"
+        );
+    }
     let both = Held {
         ctrl: true,
         alt: true,
@@ -77,10 +91,12 @@ fn a_held_key_goes_on_unless_it_must_not() {
             Mod+H { focus-column-left; }
             Mod+T repeat=false { spawn "kitty"; }
             Mod+Q { close-window; }
+            Mod+S types-into=true { spawn "launcher"; }
         }"#,
     );
-    let goes_on = ["h", "t", "q", "x"].map(|key| setup.repeats(LOGO, key));
-    assert_eq!(goes_on, [true, false, false, false]);
+    let after = ["h", "t", "q", "x", "s"].map(|key| setup.after(LOGO, key));
+    let nothing = After::Nothing;
+    assert_eq!(after, [After::Again, nothing, nothing, nothing, After::Typing]);
 }
 
 #[test]
@@ -177,8 +193,11 @@ fn the_session_the_layout_and_the_devices_are_read() {
         options: Some("caps:escape".into()),
         delay: 250,
         rate: 40,
+        hands: false,
     };
     assert_eq!(setup.keyboard, keyboard);
+    assert!(alone("input { keyboard { super-for-apps; }; }").keyboard.hands);
+    assert!(!alone("input { keyboard { super-for-apps false; }; }").keyboard.hands);
     let mut desk = Desk::new(8.0);
     for line in &setup.layout {
         let words: Vec<&str> = line.iter().map(String::as_str).collect();
@@ -267,4 +286,63 @@ fn a_person_chooses_the_pointer() {
         pointer("cursor { xcursor-theme \"../x\"; xcursor-size 4; }"),
         (None, None)
     );
+}
+
+#[test]
+fn the_system_names_the_keyboard_when_the_file_does_not() {
+    let system = "KEYMAP=x\nXKBLAYOUT=\"us,ru\"\nXKBVARIANT=,phonetic\nXKBOPTIONS=grp:alt_shift_toggle\nnothing\n";
+    let keyboard = |text: &str| {
+        let mut keyboard = alone(text).keyboard;
+        keyboard.or_system(system);
+        (keyboard.layout, keyboard.variant, keyboard.options)
+    };
+    let theirs = ("us,ru".into(), ",phonetic".into(), Some("grp:alt_shift_toggle".into()));
+    assert_eq!(keyboard("input { keyboard { repeat-rate 40; }; }"), theirs);
+    let own = ("de".into(), String::new(), None);
+    assert_eq!(keyboard("input { keyboard { xkb { layout \"de\"; }; }; }"), own);
+}
+
+#[test]
+fn the_card_of_the_overview_has_the_colour_of_the_last_file() {
+    let card = |text: &str| Setup::read(text, &|_| None).unwrap().look.card;
+    assert_eq!(card("overview {\n zoom 0.4\n}"), None);
+    let dark = "overview { backdrop-color \"#0d0d18\"; }\n";
+    assert_eq!(card(dark), Some([0x0D, 0x0D, 0x18]));
+    let light = "overview { backdrop-color \"#F2ECE3\"; }\n";
+    assert_eq!(card(&[dark, light].concat()), Some([0xF2, 0xEC, 0xE3]));
+    for odd in ["\"red\"", "\"#12345\"", "\"#12345g\"", "\"#+12345\"", "7", ""] {
+        let text = format!("{dark}overview {{ backdrop-color {odd}; }}\n");
+        assert_eq!(card(&text), Some([0x0D, 0x0D, 0x18]), "{odd}");
+    }
+}
+
+#[test]
+fn a_key_says_what_it_does_in_the_words_of_the_file() {
+    let setup = alone(
+        r#"binds { Mod+Q hotkey-overlay-title="Close the window" { close-window; }
+        Mod+W hotkey-overlay-title=null { close-window; }; Mod+E { close-window; }; }"#,
+    );
+    let logo = Held {
+        logo: true,
+        ..Held::default()
+    };
+    let title = |key| setup.title(logo, key);
+    assert_eq!(
+        [title("q"), title("w"), title("e"), title("r")],
+        [Some("Close the window"), None, None, None]
+    );
+    assert_eq!(setup.title(Held::default(), "q"), None);
+}
+
+#[test]
+fn the_keys_do_what_the_corners_do() {
+    let setup = alone("binds { Mod+A { show-app-windows; }; Mod+D { show-desktop; }; }");
+    let logo = Held {
+        logo: true,
+        ..Held::default()
+    };
+    for (key, does) in [("a", Does::App), ("d", Does::Aside)] {
+        assert_eq!(setup.does(logo, key, false), Some(&does));
+        assert_eq!(setup.after(logo, key), After::Nothing);
+    }
 }

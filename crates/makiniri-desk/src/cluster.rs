@@ -22,6 +22,8 @@ pub(crate) struct Kept {
     lead: u32,
     /// It takes the whole screen while it is in use.
     pub(crate) full: bool,
+    /// How large it was when a window was last put away.
+    pub(crate) size: (i32, i32),
 }
 
 impl Desk {
@@ -95,6 +97,7 @@ impl Desk {
                 role,
                 lead: id,
                 full: false,
+                size: (0, 0),
             },
         );
     }
@@ -259,12 +262,13 @@ impl Desk {
     /// the number 0: the shadows, or the cards of the overview.
     #[must_use]
     pub fn rings(&self, ms: u64) -> (Vec<(u32, Vec<Line>)>, Option<u64>) {
-        let (focused, mut next) = (self.focused(), None);
+        // In the overview the keys can be on a window that was put away.
+        let (focused, mut next) = (self.marked.or(self.focused()), None);
         let full: Vec<u32> = (0..self.screens.len())
             .filter(|_| !self.overview)
             .filter_map(|at| self.full_on(at))
             .collect();
-        let mut areas: Vec<_> = (0..self.screens.len()).flat_map(|at| self.seen_on(at)).collect();
+        let mut areas: Vec<_> = (0..self.screens.len()).flat_map(|at| self.gliding_on(at)).collect();
         areas.retain(|(id, _)| !full.contains(id));
         let radius = self.small_radius();
         let rings = areas.iter().map(|(id, area)| {
@@ -277,7 +281,8 @@ impl Desk {
             (*id, ring(*area, radius, status, focused == Some(*id), step))
         });
         let mut all: Vec<_> = rings.collect();
-        if self.overview {
+        all.extend(self.part_lines());
+        if self.is_small() {
             all.push((0, self.cards()));
         } else if self.look.shadow {
             all.push((0, areas.iter().map(|(_, area)| shadow(*area, radius)).collect()));
@@ -293,6 +298,7 @@ impl Desk {
             status: self.status(id).name(),
             role: role.name(),
             cluster: u64::from(self.lead(id)),
+            away: self.is_away(id),
             offers: offers.iter().map(|o| [o.name, o.label, o.keys]).collect(),
         }
     }

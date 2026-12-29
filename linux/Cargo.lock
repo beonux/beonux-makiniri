@@ -410,6 +410,7 @@ version = "0.0.1"
 dependencies = [
  "makiniri-ipc",
  "makiniri-layout",
+ "makiniri-rules",
 ]
 
 [[package]]

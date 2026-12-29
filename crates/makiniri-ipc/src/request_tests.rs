@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Action, Request, Which};
+use super::{Action, Key, Request, Which};
 
 fn act(words: &str) -> Result<Action, String> {
     action(&format!("{{\"Action\":{words}}}"))
@@ -53,11 +53,31 @@ fn the_status_and_the_pill_of_a_window_are_understood() {
             name: "park".into()
         })
     );
+    for (words, code, level, ctrl) in [("", 16, 0, false), (r#","level":9,"ctrl":true"#, 111, 3, true)] {
+        let line = format!(r#"{{"TypeKey":{{"code":{code}{words}}}}}"#);
+        assert_eq!(act(&line), Ok(Action::Keyboard(Key::Type { code, level, ctrl })));
+    }
+    assert_eq!(
+        act(r#"{"SwitchLayout":{"layout":"Next"}}"#),
+        Ok(Action::Keyboard(Key::NextLayout))
+    );
     let still = r#"{"ReduceMotion":{"on":true}}"#;
     assert_eq!(act(still), Ok(Action::ReduceMotion(true)));
+}
+
+#[test]
+fn an_action_with_wrong_words_is_none() {
     for wrong in [
         r#"{"Explode":{"id":3}}"#,
         r#"{"ReduceMotion":{"on":1}}"#,
+        r#"{"TypeKey":{"level":1}}"#,
+        r#"{"TypeKey":{"code":0}}"#,
+        r#"{"TypeKey":{"code":116}}"#,
+        r#"{"TypeKey":{"code":4294967312}}"#,
+        r#"{"SwitchLayout":{"layout":"Prev"}}"#,
+        r#"{"SwitchLayout":{}}"#,
+        r#"{"SwitchLayout":{"layout":3}}"#,
+        r#"{"TypeKey":{"code":"a"}}"#,
         r#"{"SetStatus":{"status":"idle"}}"#,
         r#"{"SetStatus":{"id":3}}"#,
         r#"{"WindowAction":{"id":3}}"#,
@@ -156,6 +176,7 @@ fn the_overview_and_the_ways_through_it_are_understood() {
         ("{\"CloseOverview\":{}}", Action::Overview(Some(false))),
         ("{\"FocusWorkspaceUp\":{}}", Action::StepWorkspace { up: true }),
         ("{\"FocusWorkspaceDown\":{}}", Action::StepWorkspace { up: false }),
+        ("{\"FocusWorkspacePrevious\":{}}", Action::WorkspaceBefore),
     ] {
         assert_eq!(act(words), Ok(action), "{words}");
     }

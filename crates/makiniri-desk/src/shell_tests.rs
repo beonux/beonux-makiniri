@@ -40,6 +40,17 @@ fn some_things_only_the_host_can_do() {
         asks(r#"{"Action":{"PowerOffMonitors":{}}}"#),
         Ok(Some(Effect::Screens(false)))
     );
+    let key = asks(r#"{"Action":{"TypeKey":{"code":16,"level":2,"ctrl":true}}}"#);
+    assert_eq!(
+        key,
+        Ok(Some(Effect::Keyboard(Key::Type {
+            code: 16,
+            level: 2,
+            ctrl: true
+        })))
+    );
+    let next = asks(r#"{"Action":{"SwitchLayout":{"layout":"Next"}}}"#);
+    assert_eq!(next, Ok(Some(Effect::Keyboard(Key::NextLayout))));
     assert_eq!(
         asks(r#"{"Action":{"CloseWindow":{"id":1}}}"#),
         Ok(Some(Effect::Close(vec![1])))
@@ -183,7 +194,7 @@ fn the_shell_is_told_everything() {
     assert_eq!((window(1).place, window(3).place), (Some((1, 1)), Some((1, 2))));
     assert_eq!((window(dialog).place, window(dialog).size), (None, (400, 300)));
     assert_eq!(window(dialog).workspace, window(1).workspace);
-    assert_eq!((window(2).workspace, window(2).size), (None, (0, 0)), "put away");
+    assert_eq!((window(2).workspace, window(2).size), (None, (941, 1015)), "put away");
     assert_eq!(state.windows.iter().filter(|w| w.focused).count(), 1);
     assert_eq!(state.workspaces.iter().filter(|w| w.focused).count(), 1);
 }
@@ -210,4 +221,15 @@ fn the_shell_hears_of_a_screen_that_is_off() {
     let told: Vec<_> = state.outputs.iter().map(|o| (o.name.as_str(), o.mode)).collect();
     assert_eq!(told, [("S0", Some(0)), ("S1", None)]);
     assert!(state.workspaces.iter().all(|w| w.output == "S0"));
+}
+
+#[test]
+fn a_window_stands_somewhere_on_its_own_screen() {
+    let mut desk = desk(2);
+    let corners = desk.state().corners;
+    assert_eq!(corners[&1], (13, 52));
+    assert_eq!(corners[&2], corners[&1], "measured from its own screen");
+    let line = r#"{"Action":{"ToggleOverview":{}}}"#;
+    assert_eq!(act(&mut desk, line), Ok(None));
+    assert!(desk.state().corners.is_empty(), "all are small now");
 }

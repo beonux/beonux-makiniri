@@ -3,9 +3,10 @@
 
 //! The graphics card and the screens on it.
 
+use crate::kept::kept;
 use crate::{
     night::{self, Light},
-    plain,
+    places,
     round::Shaders,
     wm::Wm,
 };
@@ -63,9 +64,8 @@ impl Card {
     /// Give every screen its colours; another session may have changed them.
     fn colour(&self) {
         for head in &self.heads {
-            if let Err(why) = night::apply(self.manager.device(), head) {
-                eprintln!("makiniri: the colours of {}: {why}", head.output.name());
-            }
+            let done = night::apply(self.manager.device(), head);
+            kept(done, format_args!("the colours of {}", head.output.name()));
         }
     }
 }
@@ -118,10 +118,8 @@ impl Wm {
         let seat = self.session.seat();
         let chosen = std::env::var_os("MAKINIRI_CARD").map(PathBuf::from);
         let path = chosen.or(primary_gpu(&seat)?).ok_or("no graphics card on this seat")?;
-        let fd = self.session.open(
-            &path,
-            OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK,
-        )?;
+        let how = OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
+        let fd = self.session.open(&path, how)?;
         let fd = DrmDeviceFd::new(DeviceFd::from(fd));
         let (device, notifier) = DrmDevice::new(fd.clone(), true)?;
         let gbm = GbmDevice::new(fd)?;
@@ -159,8 +157,8 @@ impl Wm {
         let found = self.wanted(card.manager.device());
         let order: Vec<_> = found.iter().map(|(info, _)| info.handle()).collect();
         let stays = |h: &Head| found.iter().any(|(info, _)| info.handle() == h.connector);
-        let (kept, gone) = std::mem::take(&mut card.heads).into_iter().partition(stays);
-        card.heads = kept;
+        let (stay, gone) = std::mem::take(&mut card.heads).into_iter().partition(stays);
+        card.heads = stay;
         for head in gone {
             head.light.iter().for_each(Light::end);
             for layer in layer_map_for_output(&head.output).layers() {
@@ -170,13 +168,11 @@ impl Wm {
         }
         for (info, crtc) in found {
             if card.heads.iter().all(|h| h.connector != info.handle()) {
-                match self.light(&mut card, &info, crtc) {
-                    Ok(head) => {
-                        card.heads.push(head);
-                        // What ran before may have left its night light.
-                        card.colour();
-                    }
-                    Err(why) => eprintln!("makiniri: {} does not start: {why}", name(&info)),
+                let lit = self.light(&mut card, &info, crtc);
+                if let Some(head) = kept(lit, format_args!("{} does not start", name(&info))) {
+                    card.heads.push(head);
+                    // What ran before may have left its night light.
+                    card.colour();
                 }
             }
         }
@@ -185,7 +181,7 @@ impl Wm {
         let outputs: Vec<_> = card.heads.iter().map(|h| h.output.clone()).collect();
         let sizes: Vec<_> = outputs.iter().map(|o| (size(o).w, size(o).h)).collect();
         let wishes: Vec<_> = outputs.iter().map(|o| self.wished_place(o)).collect();
-        for (output, at) in outputs.iter().zip(plain::corners(&sizes, &wishes)) {
+        for (output, at) in outputs.iter().zip(places::corners(&sizes, &wishes)) {
             output.change_current_state(None, None, None, Some(at.into()));
         }
         self.card = Some(card);
@@ -197,15 +193,10 @@ impl Wm {
         let output = Output::new(name(info), properties(card.manager.device(), info));
         let mode = self.shape(&output, info).ok_or("it has no mode")?;
         let nothing = DrmOutputRenderElements::<GlesRenderer, crate::draw::Piece>::default();
-        let drm = card.manager.lock().initialize_output(
-            crtc,
-            mode,
-            &[info.handle()],
-            &output,
-            None,
-            &mut card.renderer,
-            &nothing,
-        )?;
+        let (card, renderer) = (&mut card.manager, &mut card.renderer);
+        let drm = card
+            .lock()
+            .initialize_output(crtc, mode, &[info.handle()], &output, None, renderer, &nothing)?;
         Ok(Head {
             global: output.create_global::<Self>(&self.display),
             connector: info.handle(),
@@ -226,10 +217,8 @@ impl Wm {
     /// A picture is on the screen.
     fn shown(&mut self, crtc: crtc::Handle) {
         let Some(head) = self.head(crtc) else { return };
-        match head.drm.frame_submitted() {
-            Ok(Some(hidden)) => head.covered = hidden,
-            Ok(None) => {}
-            Err(why) => eprintln!("makiniri: a picture was lost: {why}"),
+        if let Some(Some(hidden)) = kept(head.drm.frame_submitted(), "a picture was lost") {
+            head.covered = hidden;
         }
         self.ready(crtc);
     }
@@ -252,9 +241,7 @@ impl Wm {
     /// They are ours again.
     pub fn resume(&mut self) {
         if let Some(card) = &mut self.card {
-            if let Err(why) = card.manager.lock().activate(true) {
-                eprintln!("makiniri: the screens do not return: {why}");
-            }
+            kept(card.manager.lock().activate(true), "the screens do not return");
             card.active = true;
             card.colour();
             for head in &mut card.heads {
@@ -271,15 +258,14 @@ impl Wm {
     /// Switch every screen off, or on again.
     pub fn light_screens(&mut self, on: bool) {
         for head in self.card.iter_mut().flat_map(|c| &mut c.heads) {
-            if !on
-                && head.now != Now::Off
-                && let Err(why) = head.drm.with_compositor(DrmCompositor::clear)
-            {
-                eprintln!("makiniri: {} stays on: {why}", head.output.name());
-                continue;
+            let dark = || {
+                let done = head.drm.with_compositor(DrmCompositor::clear);
+                kept(done, format_args!("{} stays on", head.output.name())).is_some()
+            };
+            if on || head.now == Now::Off || dark() {
+                head.now = if on { Now::Ready } else { Now::Off };
+                head.stale = true;
             }
-            head.now = if on { Now::Ready } else { Now::Off };
-            head.stale = true;
         }
     }
 }

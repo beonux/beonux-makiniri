@@ -4,6 +4,7 @@
 //! What a person wishes of each screen, and what the desk hears of them:
 //! on or off, its size, scale, turn and place.
 
+use crate::kept::kept;
 use crate::{
     card::{UNKNOWN, connected, name, plain_mode, properties, size},
     plain,
@@ -20,7 +21,10 @@ use smithay::{
     output::{Mode, Output, PhysicalProperties, Scale},
     reexports::drm::control::{Mode as DrmMode, connector, crtc},
     utils::Transform,
+    wayland::output::OutputHandler,
 };
+
+impl OutputHandler for Wm {}
 
 /// The ways to turn a screen, in the order of `makiniri_ipc::TURNS`.
 const TURNS: [Transform; 8] = [
@@ -41,6 +45,15 @@ fn turned(turn: u8) -> Transform {
 fn turn(output: &Output) -> u8 {
     let at = TURNS.iter().position(|t| *t == output.current_transform());
     at.and_then(|at| u8::try_from(at).ok()).unwrap_or(0)
+}
+
+/// The size, the turn and the scale of an output.
+fn state(output: &Output) -> (Option<Mode>, Transform, Scale) {
+    (
+        output.current_mode(),
+        output.current_transform(),
+        output.current_scale(),
+    )
 }
 
 impl Wm {
@@ -136,24 +149,19 @@ impl Wm {
     pub fn shape_screens(&mut self) {
         let Some(mut card) = self.card.take() else { return };
         for (info, _) in connected(card.manager.device()) {
-            let Some(head) = card.heads.iter_mut().find(|h| h.connector == info.handle()) else {
+            let head = card.heads.iter_mut().find(|h| h.connector == info.handle());
+            let before = head.as_ref().map(|h| state(&h.output));
+            let shaped = head.and_then(|h| Some((self.shape(&h.output, &info)?, h)));
+            let (Some(before), Some((mode, head))) = (before, shaped) else {
                 continue;
             };
-            let before = (
-                head.output.current_mode(),
-                head.output.current_scale(),
-                head.output.current_transform(),
-            );
-            let Some(mode) = self.shape(&head.output, &info) else {
-                continue;
-            };
-            if before.0 != head.output.current_mode() {
+            let after = state(&head.output);
+            if before.0 != after.0 {
                 let nothing = DrmOutputRenderElements::<GlesRenderer, crate::draw::Piece>::default();
-                if let Err(why) = head.drm.use_mode(mode, &mut card.renderer, &nothing) {
-                    eprintln!("makiniri: {} keeps its size: {why}", head.output.name());
-                    head.output
-                        .change_current_state(before.0, Some(before.2), Some(before.1), None);
-                }
+                let used = head.drm.use_mode(mode, &mut card.renderer, &nothing);
+                let used = kept(used, format_args!("{} keeps its size", head.output.name()));
+                let (mode, turn, scale) = used.map_or(before, |()| after);
+                head.output.change_current_state(mode, Some(turn), Some(scale), None);
             }
             head.stale = true;
             crate::scale::tell_bars(&head.output);
@@ -188,9 +196,10 @@ impl Wm {
                 turn: turn(output),
             }
         });
-        if let Err(why) = self.desk.set_screens(screens.collect()) {
-            eprintln!("makiniri: the screens stay as they were: {why}");
-        }
+        kept(
+            self.desk.set_screens(screens.collect()),
+            "the screens stay as they were",
+        );
         self.dirty = true;
     }
 }

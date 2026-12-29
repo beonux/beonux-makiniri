@@ -8,7 +8,7 @@
 //! colours apart: a hairline, a light that travels, two lines, four
 //! corners.
 
-use crate::Status;
+use crate::{Status, spring::FULL};
 
 /// How windows look.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -17,6 +17,9 @@ pub struct Look {
     pub radius: i32,
     /// Windows cast a shadow.
     pub shadow: bool,
+    /// The colour behind the windows of a workspace in the overview: red,
+    /// green and blue. None is the dark one of Beonux.
+    pub card: Option<[u8; 3]>,
 }
 
 /// A part of a ring, or a shadow.
@@ -41,6 +44,9 @@ pub struct Form {
     pub wide: Option<i32>,
     /// How far its edge fades to either side. 0 is a sharp one.
     pub soft: i32,
+    /// Where it leans around its middle: the cosine and the sine of its
+    /// angle, in thousandths. None stands straight.
+    pub lean: Option<(i32, i32)>,
 }
 
 /// The shadow of a window: how far it fades, how much lower it is, and its
@@ -56,6 +62,7 @@ pub fn shadow([x, y, w, h]: [i32; 4], radius: i32) -> Line {
         radius: radius + soft,
         wide: None,
         soft,
+        lean: None,
     };
     Line {
         area: [x - soft, y + lower - soft, w + 2 * soft, h + 2 * soft],
@@ -64,24 +71,28 @@ pub fn shadow([x, y, w, h]: [i32; 4], radius: i32) -> Line {
     }
 }
 
-/// The colour behind the windows of a workspace in the overview.
-const CARD: [u8; 4] = [0x0D, 0x0D, 0x18, 0xB3];
+/// The colour behind the windows of a workspace in the overview, when none
+/// is chosen, and how much it covers the picture behind it.
+const CARD: ([u8; 3], u8) = ([0x0D, 0x0D, 0x18], 0xB3);
 
-/// A workspace in the overview, the front first.
-pub(crate) fn card(area: [i32; 4], radius: i32, used: bool) -> Vec<Line> {
+/// A workspace in the overview, the front first. `far` of [`FULL`] while the
+/// overview opens.
+pub(crate) fn card(area: [i32; 4], radius: i32, used: bool, colour: Option<[u8; 3]>, far: i32) -> Vec<Line> {
+    let [r, g, b] = colour.unwrap_or(CARD.0);
     let form = Form {
         frame: area,
         radius,
         wide: None,
         soft: 0,
+        lean: None,
     };
     let fill = Line {
         area,
-        colour: CARD,
+        colour: [r, g, b, u8::try_from(i32::from(CARD.1) * far / FULL).unwrap_or(0)],
         form: Some(form),
     };
-    let mut lines = if used {
-        frame(area, radius, 0, 1, ACCENT)
+    let mut lines = if used && far > FULL / 2 {
+        [frame(area, radius, 0, 1, ACCENT), frame(area, radius, 1, 1, EDGE)].concat()
     } else {
         Vec::new()
     };
@@ -90,7 +101,7 @@ pub(crate) fn card(area: [i32; 4], radius: i32, used: bool) -> Vec<Line> {
 }
 
 /// The accent of Beonux.
-const ACCENT: [u8; 3] = [0x9C, 0xA2, 0xFF];
+pub(crate) const ACCENT: [u8; 3] = [0x9C, 0xA2, 0xFF];
 /// Amber, for a question.
 const AMBER: [u8; 3] = [0xF2, 0xB4, 0x51];
 /// Red, for an error.
@@ -185,6 +196,7 @@ fn arcs(frame: [i32; 4], radius: i32, wide: i32, colour: [u8; 3]) -> impl Iterat
         radius,
         wide: Some(wide),
         soft: 0,
+        lean: None,
     };
     let ends = [
         (x, y),

@@ -227,7 +227,8 @@ impl Layout {
             .find(|s| s.contains(window))
     }
 
-    /// Focus the next column, or past the strip's end the display beside;
+    /// Focus the next column, or past the strip's end the nearest one of
+    /// the display beside;
     /// from a floating window, the column focused before. A pinned window
     /// is past the end of its side.
     pub fn focus_column(&mut self, left: bool) {
@@ -242,7 +243,7 @@ impl Layout {
             return self.current_mut().focus(window);
         }
         match beside {
-            Some(next) if on_pin || self.current().at_end(left) => self.focus = next,
+            Some(next) if on_pin || self.current().at_end(left) => self.enter(next, left),
             _ if left => self.current_mut().focus_left(),
             _ => self.current_mut().focus_right(),
         }
@@ -296,6 +297,12 @@ impl Layout {
             return;
         }
         display.take_along(to);
+    }
+
+    /// Which display has the focus, also when nothing is open there.
+    #[must_use]
+    pub fn display_in_use(&self) -> usize {
+        self.focus
     }
 
     /// Focus the display left or right of this one.

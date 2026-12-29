@@ -11,6 +11,18 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- The shell hears of a shortcut after the work of it is done, so its sign
+  stands on the screen that a window or the focus went to.
+- The answer to `Windows` says where each window that is seen stands on its
+  screen (`tile_pos_in_workspace_view`), so a tap can choose one for a
+  picture. Events do not say it.
+- On Linux, what lies behind a bar, a menu or a window is soft where its
+  program asks for it (`ext-background-effect-v1`). It is worked out again
+  only when something behind it changes, from a copy an eighth as wide and
+  as high. In the overview, and while the windows move to the corners,
+  they are drawn without it.
+- Each window has its own number in the list that a program for sharing
+  the screen gets (`window-12`), so two of one title are told apart.
 - The layout core learns what a window manager on Linux needs (plan D35);
   the Mac app does not use it yet. A window can be put away and brought
   back to the workspace in use. Windows can float over the columns, and a
@@ -18,6 +30,55 @@ All notable changes are recorded here, in the form of
   put away, together. The free space of one screen can change on its own,
   as when a bar appears. A bar can ask for every workspace, by a number
   that stays the same when screens change, and go to one of them.
+- The focus, and a column moved left or right, go over the end of a row to
+  the next display and arrive at the edge they crossed.
+- On Linux, `super-for-apps` in the `input` section hands a letter pressed
+  with Super to apps as one with Control: Super and C copies. Terminals get
+  Control and Shift, and apps that show another computer get the key as it is.
+  A terminal hears only of the letters it has a use for (C, V, T, N, W and the
+  size of its letters); any other one it wrote out as signs. Kitty also gets
+  A, F, S, X and Z, for the text editor that runs in it.
+- On Linux, `types-into=true` on a key says that it opens something to type
+  into, as a launcher. What is typed before that is on the screen waits for
+  it, one second at most, and no longer goes to the window in use.
+- On Linux, a touch into a field for text that is already in use, or into a
+  terminal, asks for the keyboard on the screen again after it was closed.
+- On Linux, a corner of the screen shows all windows, those of the app in use,
+  or the desktop: then the picture of the windows parts in four along the arms
+  of the X, and a small piece stays in each corner. The overview opens and
+  closes with the same movement, where it used to jump.
+- On Linux, a touch screen does what a touchpad does: three fingers go along
+  the strip and to the workspaces, four show all windows. One finger moves and
+  sizes a window by the bar and the edges that its program draws.
+- On Linux, the keyboard on the screen stays in front of a launcher, so that a
+  person with only a finger can type into it.
+- On Linux, a finger holds the rim of a window: 22 beside it, and its two lower
+  corners. The edge that programs draw is 9 to 16 wide.
+- The answer to `BeonuxKeys` says which signs are accents that wait for a letter.
+- The Linux part holds its keyboard and pointer from the start, and tells every error that does not stop it in one way. The report of its tests names each line that did not run.
+- The shell hears when a person who uses a finger is in a field for text (`text-input-v3`), so its keyboard opens by itself. With a mouse and real keys apps are asked nothing.
+- A key with Super that is bound to nothing writes no signs into a terminal.
+- Moving one of two screens is enough. Its place was ignored until the other had one too.
+- The shell stays when it locks the screen of a computer without 3D graphics.
+- `msg output` takes `position set X Y`, `position auto` and `transform`, which
+  the shell sends and which were refused.
+- On Linux, a finger that rests on a part of the shell, such as an icon in the
+  dock, and leaves without having moved opens the menu of the right button.
+- On Linux, screens never stand apart, so that the mouse can always cross, and
+  a click reaches the window below it whichever screen was connected first.
+- On Linux, the shell can draw a keyboard on the screen: the window manager
+  tells what each key says in the layout in use, and types for it while a
+  finger is on it. It also says which screen is used with a finger.
+- The shell hears which shortcut was used, with Super or with Control and Alt,
+  so that it can show it for a moment. It never hears of what is typed.
+- `minimize-window` puts the window in use into the dock, and
+  `set-column-width "+10%"` makes it wider or narrower. Numbers and brackets
+  are known by their place, so they work on French and German keyboards.
+- An app can ask for every key, as Settings does for a new shortcut. Control,
+  Alt and Delete stays the desktop's.
+- An open menu lies over the window beside its own.
+- The pill's Pop Out is Super+Alt+U and Archive Context is Super+Alt+B; O and
+  R are the overview and the width, as in the Mac app.
 - `makiniri-desk`, a crate that joins the layout and the shell's messages:
   a host says what happens, the desk decides, and the host reads where each
   window goes. It needs no system, so macOS and Linux can both use it.
@@ -26,8 +87,8 @@ All notable changes are recorded here, in the form of
   windows of programs, and gives bars and docks their edges. A window can
   be put away. A locked screen stays locked when
   the program that locked it stops, and a test on a virtual screen shows
-  it. Missing: blur, animations, touch and gestures, input methods, X11
-  programs, screen sharing, and more than one graphics card.
+  it. Missing: input methods, X11 programs, and more than one graphics
+  card.
 - The Linux window manager tells a dock which windows are open, also those
   that were put away, and brings one back when the dock asks. A dialog has
   the size it chose, and the first move after a menu closes counts.
@@ -37,6 +98,10 @@ All notable changes are recorded here, in the form of
   is turned, and one that rests on the top edge of a window shows its pill.
 - Another gap between windows, a tap that clicks and natural scrolling are used
   as soon as the config file changes, not at the next sign-in.
+- A new window opens on the screen in use, not on the one of the pointer, so
+  it has the keyboard. A click on a bar or the wallpaper chooses the screen.
+- A screen that lent its place to windows of another one shows a window of its
+  own when they go home, not an empty workspace.
 - Keys on Linux come from a config file in niri's format, the one Beonux
   has already: they start programs, move the focus, close a window and end
   the session. A locked screen takes only the keys that the file allows
@@ -55,10 +120,17 @@ All notable changes are recorded here, in the form of
   Super held, the left button moves a floating window and the right one
   sizes it; in a column the right button changes the width. A program's own
   title bar and edges do the same.
+- A window in a column that is dragged by its own title bar floats where it is
+  let go. Only Super puts a window away.
+- A floating window in the middle of its screen stays in the middle when a bar
+  takes its space, so one that opens before the bars is not off by half a bar.
 - The overview on Linux: every workspace of a screen, small, one below the
   other, with the one in use in the middle. Arrow keys move, Return and
   Escape leave, and a click goes to a window or a workspace. Windows keep
   their size; only their picture is small.
+- The overview shows the windows that were put away, right of the
+  workspaces, and a click brings one back. The list of windows says
+  `away` for each, with the size it had.
 - `linux/session/` runs the window manager as a service of the person who
   signs in, and `makiniri msg` puts a request to the one that runs. No
   image has them yet, and the service itself is not tested yet.
@@ -92,6 +164,10 @@ All notable changes are recorded here, in the form of
   the volume. `repeat=false` stops that.
 - The Caps Lock, Num Lock and Scroll Lock lights of every keyboard show
   the locks, also on a keyboard that is plugged in later.
+- A click on a menu that takes no keys, as the Dock's is, no longer takes
+  the keyboard from its bar, so the menu closes at the first click. The
+  wallpaper and a bar without keys still give the keyboard back to the
+  window.
 - The shell hears when nobody has used the keyboard or the mouse for a
   while, so the screen locks and goes dark by itself. A film that is seen
   keeps it on.
@@ -101,6 +177,12 @@ All notable changes are recorded here, in the form of
   and not without one.
 - A game can hold the mouse, or keep it inside its window. The lock and a
   change of window always free it.
+- Another keyboard layout of the system (`/etc/vconsole.conf`) is in use at
+  once, not only after the next sign-in.
+- A screen or one window can be shared in a call or recorded
+  (`ext-image-copy-capture`). A picture is sent when something changed. While
+  the screen is locked, a shared window stands still and a shared screen shows
+  the lock.
 - Programs outside a sandbox can take pictures of a screen or of a part of
   it, now or when it changes next. A message writes a picture of one window
   to a new file. A picture of a locked screen shows the lock.
@@ -518,7 +600,7 @@ All notable changes are recorded here, in the form of
 - Pause Tiling and Find Window are gone: the switch (with or without
   Option) and Undo Layout cover the first, the overview the second.
 
-- A new logo and app icon, drawn to the beonux icon guidelines: a
+- A new logo and app icon, drawn to the Beonux icon guidelines: a
   neutral-dark tile, as for a system tool, with white ink in place of
   the navy and teal, and every column an outline glazed at 18%; the
   focused column is the wider one. The app icon keeps macOS's glass
@@ -526,7 +608,7 @@ All notable changes are recorded here, in the form of
   logo. The logo is published as `makiniri-0.0.2.svg`; the earlier
   `makiniri.svg` stays as it was.
 
-- Makiniri's icons follow the beonux icon guidelines where they apply on
+- Makiniri's icons follow the Beonux icon guidelines where they apply on
   macOS. State is told by shape as well as colour: the tab showing in a
   tabbed column has a full-width segment and the others half, and the
   welcome's example strip rings its focused window. The menu-bar icons
@@ -554,6 +636,11 @@ All notable changes are recorded here, in the form of
 
 ### Fixed
 
+- On Linux, a touch opened the keyboard on the screen in any window of a
+  Qt app, with a field for text or without one. A field counts now when
+  the app says what is written in it.
+- The Caps Lock light of a keyboard that joins could stay dark: the kernel
+  sets the lights of a new keyboard itself, at times after us.
 - Undo no longer forgets a window that was set aside after the step it
   goes back to. The Mac app never met this, because it starts its undo
   history again when a window is set aside.

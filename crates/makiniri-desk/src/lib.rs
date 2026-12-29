@@ -17,25 +17,38 @@
 //! [`Layout`]: makiniri_layout::Layout
 
 mod cluster;
+mod corners;
 pub mod cursor;
 mod desk;
 mod dock;
 pub mod edid;
 mod float;
 mod full;
+mod glass;
 mod glide;
+pub mod hand;
+mod one_app;
 mod overview;
+mod part;
 mod pill;
+mod rim;
 mod ring;
 pub mod setup;
+mod shelf;
 mod shell;
+mod spring;
 mod status;
 mod swipe;
 
+pub use corners::Corners;
 pub use desk::{Desk, Screen, Told};
 pub use dock::Listed;
 pub use float::Drag;
+pub use glass::Glass;
+pub use part::{ARMS, EDGES, Part};
+pub use rim::Edges;
 pub use ring::{Form, Line, Look, ring, shadow, step_ms};
+pub use shelf::Way;
 pub use shell::Effect;
 pub use status::{By, Offer, Role, Signal, Status, offers};
 pub use swipe::Swipe;

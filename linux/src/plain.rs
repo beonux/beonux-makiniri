@@ -49,28 +49,6 @@ pub fn cross([x, y, w, h]: [i32; 4], radius: i32) -> [[i32; 4]; 3] {
     ]
 }
 
-/// The corner of each screen, from its size and the place wished for it. If
-/// one has no wish or two would overlap, they stand side by side in order.
-pub fn corners(sizes: &[(i32, i32)], wishes: &[Option<(i32, i32)>]) -> Vec<(i32, i32)> {
-    let asked: Option<Vec<_>> = wishes.iter().copied().collect();
-    let apart = |all: &Vec<(i32, i32)>| {
-        let areas: Vec<_> = all.iter().zip(sizes).collect();
-        let clear = |((x, y), (w, h)): (&(i32, i32), &(i32, i32)), ((p, q), (v, z)): (&(i32, i32), &(i32, i32))| {
-            x + w <= *p || p + v <= *x || y + h <= *q || q + z <= *y
-        };
-        let pairs = |at: usize| areas[at + 1..].iter().all(|other| clear(areas[at], *other));
-        (0..areas.len()).all(pairs)
-    };
-    asked.filter(apart).unwrap_or_else(|| {
-        let side = |left: &mut i32, (w, _): &(i32, i32)| {
-            let at = *left;
-            *left += w;
-            Some((at, 0))
-        };
-        sizes.iter().scan(0, side).collect()
-    })
-}
-
 /// The pixels of a part of a screen, given in the units windows are placed
 /// in: left, top, width and height. None is all of it; what is beyond the
 /// screen is left out.
@@ -93,6 +71,15 @@ pub fn part(screen: [i32; 2], scale: f64, wish: Option<[i32; 4]>) -> Option<[i32
 pub fn parent(stat: &str) -> Option<i32> {
     let (_, rest) = stat.rsplit_once(") ")?;
     rest.split(' ').nth(1)?.parse().ok()
+}
+
+/// The app in `/proc/<pid>/cgroup`, for a program that Flatpak started: it
+/// runs in `app-flatpak-<app>-<number>.scope`, a hyphen written as `\x2d`.
+pub fn flatpak(cgroup: &str) -> Option<String> {
+    let units = cgroup.lines().filter_map(|line| line.trim_end().rsplit('/').next());
+    let mut names = units.filter_map(|unit| unit.strip_prefix("app-flatpak-")?.strip_suffix(".scope"));
+    let (app, _) = names.next()?.rsplit_once('-')?;
+    (!app.is_empty()).then(|| app.replace("\\x2d", "-"))
 }
 
 /// The nearest point to `(x, y)` that is on one of the screens, each left,
@@ -176,6 +163,26 @@ mod tests {
     }
 
     #[test]
+    fn flatpak_says_whose_program_it_is() {
+        let of = |unit: &str| flatpak(&format!("0::/user.slice/user@1000.service/app.slice/{unit}\n"));
+        assert_eq!(
+            of("app-flatpak-com.google.Chrome-4242.scope").unwrap(),
+            "com.google.Chrome"
+        );
+        assert_eq!(of("app-flatpak-org.a\\x2db.C-7.scope").unwrap(), "org.a-b.C");
+        for other in [
+            "foot.service",
+            "app-flatpak-.scope",
+            "app-flatpak--7.scope",
+            "app-flatpak-a-7.service",
+            "",
+        ] {
+            assert_eq!(of(other), None, "{other}");
+        }
+        assert_eq!(flatpak(""), None);
+    }
+
+    #[test]
     fn a_screen_starts_with_the_mode_it_prefers() {
         let modes = [
             (1920, 1080, 60_000, false),
@@ -227,22 +234,6 @@ mod tests {
             assert_eq!(has(x, y), !corner, "{x} {y}");
         }
         assert_eq!(cross([0, 0, 10, 10], 99)[1], [0, 5, 10, 0], "no more than there is");
-    }
-
-    #[test]
-    fn screens_stand_where_a_person_puts_them() {
-        let sizes = [(1920, 1080), (1080, 1920)];
-        let beside = vec![(0, 0), (1920, 0)];
-        assert_eq!(corners(&sizes, &[None, None]), beside);
-        assert_eq!(corners(&sizes, &[Some((0, 0)), None]), beside, "one has no wish");
-        let above = [Some((0, 1920)), Some((420, 0))];
-        assert_eq!(corners(&sizes, &above), [(0, 1920), (420, 0)]);
-        assert_eq!(
-            corners(&sizes, &[Some((0, 0)), Some((1919, 0))]),
-            beside,
-            "they overlap"
-        );
-        assert_eq!(corners(&[], &[]), []);
     }
 
     #[test]

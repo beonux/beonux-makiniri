@@ -8,6 +8,7 @@
 //! program is told and the ones that still run, so that none that ended
 //! stays behind.
 
+use crate::kept::kept;
 use makiniri_desk::setup::Setup;
 use makiniri_ipc::client;
 use std::{
@@ -38,6 +39,8 @@ pub const HELP: &str = "usage: makiniri [-c FILE] [--session]
 /// Where the config file is, under a folder of the person, and ours.
 const OWN: &str = "niri/config.kdl";
 const OURS: &str = "/usr/share/beonux/niri/config.kdl";
+/// Where the system keeps the keyboard layout that a person chose.
+const SYSTEM: &str = "/etc/vconsole.conf";
 /// What the session's other programs need to know of a login.
 const LOGIN: [&str; 4] = ["XDG_SESSION_ID", "XDG_SEAT", "XDG_VTNR", "XDG_SESSION_CLASS"];
 
@@ -138,6 +141,12 @@ pub fn read(path: &Path) -> (Result<Setup, String>, Files) {
     let folder = path.parent().unwrap_or(Path::new("/"));
     let text = open(path.to_owned()).map_err(|e| e.to_string());
     let setup = text.and_then(|text| Setup::read(&text, &|other| open(folder.join(other)).ok()));
+    // One of the files, so that another keyboard is in use as soon as it is chosen.
+    let system = open(SYSTEM.into()).unwrap_or_default();
+    let setup = setup.map(|mut setup| {
+        setup.keyboard.or_system(&system);
+        setup
+    });
     (setup, files.into_inner())
 }
 
@@ -183,17 +192,11 @@ impl Programs {
     /// Start a program. It has a group of its own, so that a signal to us
     /// does not end it. Its process comes back.
     pub fn start(&mut self, words: &[String]) -> Option<i32> {
-        match self.command(words)?.process_group(0).spawn() {
-            Ok(child) => {
-                let pid = child.id().cast_signed();
-                self.running.push(child);
-                Some(pid)
-            }
-            Err(why) => {
-                eprintln!("makiniri: {} does not start: {why}", words[0]);
-                None
-            }
-        }
+        let started = self.command(words)?.process_group(0).spawn();
+        let child = kept(started, format_args!("{} does not start", words[0]))?;
+        let pid = child.id().cast_signed();
+        self.running.push(child);
+        Some(pid)
     }
 
     /// Let go of those that ended.
@@ -230,7 +233,7 @@ impl Programs {
 
 #[cfg(test)]
 mod tests {
-    use super::{Call, Programs};
+    use super::{Call, Programs, SYSTEM, read_now};
 
     fn call(line: &str) -> Call {
         Call::read(line.split_whitespace().map(str::to_owned))
@@ -251,6 +254,20 @@ mod tests {
         for wrong in ["-c", "--fast", "-c a -c b", "--session msg x", "validate --session"] {
             assert_eq!(call(wrong), Call::Help, "{wrong}");
         }
+    }
+
+    #[test]
+    fn the_keyboard_of_the_system_is_among_the_files() {
+        let path = std::env::temp_dir().join(format!("makiniri-{}.kdl", std::process::id()));
+        std::fs::write(&path, "input { keyboard { xkb { layout \"gb\"; }; }; }").unwrap();
+        let (setup, files) = read_now(Some(&path));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(setup.unwrap().keyboard.layout, "gb");
+        assert!(
+            files
+                .iter()
+                .any(|(file, _)| file.as_path() == std::path::Path::new(SYSTEM))
+        );
     }
 
     #[test]

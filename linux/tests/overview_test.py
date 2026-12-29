@@ -51,6 +51,14 @@ class OverviewTests(Trial):
         left, top = min(across), min(down)
         return left, top, max(across) - left + 1, max(down) - top + 1
 
+    def click_on(self, area):
+        """Click in the middle of this part of the screen."""
+        width, _, pixels = screen.grab(self.card)
+        height = len(pixels) // 3 // width
+        with pointer() as click:
+            click((area[0] + area[2] / 2) / width, (area[1] + area[3] / 2) / height)
+            time.sleep(0.3)
+
     def is_open(self):
         """What the shell hears."""
         return self.ask("OverviewState")["Ok"]["OverviewState"]["is_open"]
@@ -89,14 +97,42 @@ class OverviewTests(Trial):
         self.assertEqual((self.place(), self.place(OTHER)), (first, None))
         self.press("super+tab")
         below = self.place(OTHER)
-        width, _, pixels = screen.grab(self.card)
-        height = len(pixels) // 3 // width
-        with pointer() as click:
-            click((below[0] + below[2] / 2) / width, (below[1] + below[3] / 2) / height)
-            time.sleep(0.3)
+        self.click_on(below)
         self.assertFalse(self.is_open())
         self.assertEqual(self.place(), None)
         self.assertIsNotNone(self.place(OTHER))
+
+    def test_a_window_put_away_is_seen_beside_the_others(self):
+        """Smaller than they are, and a click brings it back."""
+        first = self.place()
+        window = self.start([sys.executable, str(HERE / "window.py"), bytes(OTHER).hex()])
+        window.stdout.readline()
+        other = self.place(OTHER)
+        self.press("super+alt+y")
+        self.assertIsNone(self.place(OTHER))
+        self.press("super+tab")
+        small, others = self.place(OTHER), self.place()
+        self.assertGreater(small[0], others[0] + others[2])
+        self.assertAlmostEqual(small[2], other[2] * SMALL * 0.618034, delta=2)
+        self.assertEqual([w["beonux"]["away"] for w in self.ask("Windows")["Ok"]["Windows"]], [False, True])
+        self.click_on(small)
+        self.assertFalse(self.is_open())
+        self.assertIsNotNone(self.place(OTHER))
+        self.assertIsNotNone(first)
+
+    def test_the_keys_bring_a_window_back_that_was_put_away(self):
+        """Right of the last window, and Return."""
+        window = self.start([sys.executable, str(HERE / "window.py"), bytes(OTHER).hex()])
+        window.stdout.readline()
+        for keys, back in ((("right", "esc"), False), (("right", "right", "return"), True)):
+            if self.place(OTHER):
+                self.press("super+alt+y")
+            self.press("super+tab")
+            for key in keys:
+                self.press(key)
+            self.assertFalse(self.is_open())
+            self.assertEqual(self.place(OTHER) is not None, back, keys)
+        self.assertEqual([w["is_focused"] for w in self.ask("Windows")["Ok"]["Windows"]], [False, True])
 
 
 if __name__ == "__main__":

@@ -53,6 +53,21 @@ fn windows_wait_for_the_first_screen() {
     assert!(x + w <= 1920 - 13, "inside the screen: {w}");
 }
 
+/// A bar or a sign that comes sets the screens again, with the same ones.
+#[test]
+fn the_workspace_before_is_known_after_the_screens_are_set_again() {
+    let mut desk = desk(1);
+    let first = desk.shown();
+    desk.command(&["workspace", "2"]).unwrap();
+    assert_eq!(desk.shown(), vec![]);
+    desk.set_screens(desk.screens().to_vec()).unwrap();
+    desk.command(&["workspace-previous"]).unwrap();
+    assert_eq!(desk.shown(), first);
+    desk.set_screens(desk.screens().to_vec()).unwrap();
+    desk.act(&makiniri_ipc::Action::WorkspaceBefore).unwrap();
+    assert_eq!(desk.shown(), vec![]);
+}
+
 #[test]
 fn windows_return_with_their_screen() {
     let mut desk = desk(2);
@@ -113,6 +128,16 @@ fn a_point_is_on_one_screen() {
     let at = |x, y| desk.screen_at(x, y);
     assert_eq!([at(0, 0), at(1919, 1079), at(1920, 0), at(3839, 5)], [0, 0, 1, 1]);
     assert_eq!([at(-1, 0), at(3840, 0), at(5, 1080)], [0, 0, 0], "none: the first");
+}
+
+#[test]
+fn a_click_beside_the_windows_chooses_the_screen() {
+    let mut desk = desk(2);
+    assert_eq!(desk.screen_in_use(), 0);
+    desk.use_screen_at(1920, 5);
+    assert_eq!(desk.screen_in_use(), 1);
+    desk.use_screen_at(5, 5);
+    assert_eq!(desk.screen_in_use(), 0);
 }
 
 #[test]

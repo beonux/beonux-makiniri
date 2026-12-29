@@ -3,9 +3,10 @@
 
 //! The socket on which the top bar and the dock ask and listen.
 
+use crate::kept::kept;
 use crate::wm::Wm;
 use makiniri_desk::{Desk, Effect};
-use makiniri_ipc::{Inbox, Outbox, Request, State, chosen, failed, handled, shaped, shot};
+use makiniri_ipc::{Inbox, Key, Outbox, Request, State, chosen, failed, handled, shaped, shot};
 use smithay::reexports::{
     calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic},
     rustix::net::sockopt::socket_peercred,
@@ -34,6 +35,8 @@ pub struct Shell {
     askers: BTreeMap<u64, Asker>,
     last: u64,
     told: Option<State>,
+    /// The shortcuts that were used and that it has not heard of yet.
+    pub signs: Vec<String>,
     pub path: PathBuf,
 }
 
@@ -92,9 +95,7 @@ impl Shell {
         println!("NIRI_SOCKET={}", path.display());
         events.insert_source(Generic::new(socket, Interest::READ, Mode::Level), |_, socket, wm| {
             while let Ok((stream, _)) = socket.accept() {
-                if let Err(why) = wm.joined(stream) {
-                    eprintln!("makiniri: a program could not ask: {why}");
-                }
+                kept(wm.joined(stream), "a program could not ask");
             }
             Ok(PostAction::Continue)
         })?;
@@ -102,6 +103,7 @@ impl Shell {
             askers: BTreeMap::new(),
             last: 0,
             told: None,
+            signs: Vec::new(),
             path,
         })
     }
@@ -155,6 +157,9 @@ impl Wm {
             Ok(request) => request,
             Err(why) => return vec![failed(&why)],
         };
+        if request == Request::Keys {
+            return vec![self.tell_signs()];
+        }
         let Request::Act(action) = &request else {
             let state = self.desk.state();
             let mut lines = vec![state.answer(&request, env!("CARGO_PKG_VERSION"))];
@@ -164,6 +169,7 @@ impl Wm {
                 // everyone's next news starts from the same one.
                 self.tell_shell();
                 lines.extend(state.events(None));
+                lines.push(self.touch_used());
             }
             return lines;
         };
@@ -173,6 +179,11 @@ impl Wm {
         }
         if Desk::needs_a_person(action) && !self.pill_clicked(asker.pid) {
             return vec![failed("only a person can choose this, on the pill or with its keys")];
+        }
+        if matches!(action, makiniri_ipc::Action::Keyboard(Key::Type { .. })) && !self.may_type(asker.pid) {
+            return vec![failed(
+                "only the keyboard on the screen types, while a person touches it",
+            )];
         }
         self.dirty = true;
         vec![match self.desk.act(action) {
@@ -207,20 +218,31 @@ impl Wm {
         self.shell.askers.retain(|_, a| !a.listens || a.say(&line).is_ok());
     }
 
+    /// The shortcuts of this turn, after all that they changed.
+    pub fn tell_signs_used(&mut self) {
+        for line in std::mem::take(&mut self.shell.signs) {
+            self.tell_all(&line);
+        }
+    }
+
     pub fn carry_out(&mut self, effect: &Effect) {
         match effect {
             Effect::Quit => self.running = false,
             Effect::Reload => self.reload(),
-            Effect::Shoot(id, path, pointer) => match self.shoot(*id, path, *pointer) {
-                Ok(()) => self.tell_all(&shot(path)),
-                Err(why) => eprintln!("makiniri: no picture of window {id}: {why}"),
-            },
+            Effect::Shoot(id, path, pointer) => {
+                let done = self.shoot(*id, path, *pointer);
+                if kept(done, format_args!("no picture of window {id}")).is_some() {
+                    self.tell_all(&shot(path));
+                }
+            }
             Effect::ShapeScreen(name, shape) => {
                 self.wishes.push((name.clone(), *shape));
                 self.shape_screens();
             }
             Effect::Screens(on) => self.light_screens(*on),
             Effect::Close(ids) => self.ask_to_close(ids),
+            Effect::Keyboard(Key::Type { code, level, ctrl }) => self.type_key(*code, *level, *ctrl),
+            Effect::Keyboard(Key::NextLayout) => self.next_layout(),
             Effect::Agent(id) => {
                 let words = self.setup.agent.clone().unwrap_or_default();
                 if let Some(pid) = self.programs.start(&words) {

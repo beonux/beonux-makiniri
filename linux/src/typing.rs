@@ -1,0 +1,243 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The keyboard on the screen, for a person with no other one at hand. The
+//! shell draws it; what its keys say, and that they are pressed, is decided
+//! here. Only while a person touches it does it type, and only the program
+//! that drew it can ask: another one could write into any window.
+
+use crate::{plain, windows::root, wm::Wm};
+use makiniri_desk::hand;
+use makiniri_ipc::{failed, keys, text_wanted, touched};
+use smithay::{
+    backend::input::{InputTime, KeyState},
+    input::keyboard::{Keycode, ModifiersState, xkb},
+    reexports::{
+        wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3::ZwpTextInputV3,
+        wayland_server::{Resource, backend::ObjectId},
+    },
+    utils::{Logical, Point, SERIAL_COUNTER},
+    wayland::text_input::{TextInputActivation, TextInputSeat},
+};
+use std::time::{Duration, Instant};
+
+/// The name that the shell gives this keyboard.
+pub const NAME: &str = "beonux:keyboard";
+/// How long after the finger left a key may still be asked for.
+const LEFT: Duration = Duration::from_secs(1);
+const LOCK: u32 = 1 << 1;
+const CONTROL: u32 = 1 << 2;
+
+/// A person at the keyboard on the screen.
+#[derive(Default)]
+pub struct Typing {
+    /// The process that drew it, while it is touched or just was.
+    owner: Option<i32>,
+    /// When the finger left.
+    left: Option<Instant>,
+    /// What it came down on: a window, a bar or a menu.
+    place: Option<ObjectId>,
+    /// A finger was used last, and no key and no mouse.
+    touch: bool,
+    /// That person is in a field for text.
+    text: bool,
+    /// The app in use has such a field in use, touched or not.
+    field: bool,
+    /// The one that said what is written in it, until it has said all.
+    kind: Option<ObjectId>,
+    /// The layout in use, to read what a key says.
+    map: Option<xkb::Keymap>,
+}
+
+impl Typing {
+    /// The keyboard has another layout now.
+    pub fn forget(&mut self) {
+        self.map = None;
+    }
+
+    /// Whether a person touches the keyboard that this process drew.
+    fn by(&self, asker: Option<i32>) -> bool {
+        self.owner.is_some() && self.owner == asker && self.is_near()
+    }
+
+    /// Whether the finger is on the screen, or just was.
+    fn is_near(&self) -> bool {
+        self.left.is_none_or(|left| left.elapsed() < LEFT)
+    }
+}
+
+/// What this key says there: a sign, the accent it waits with, or nothing.
+/// And whether it waits.
+fn says(map: &xkb::Keymap, code: u32, layout: u32, level: u32) -> (String, bool) {
+    let [sym] = map.key_get_syms_by_level(Keycode::new(code + 8), layout, level) else {
+        return (String::new(), false);
+    };
+    let sign = xkb::keysym_to_utf8(*sym);
+    let sign = sign.trim_end_matches('\0');
+    if sign.chars().any(|c| !c.is_control()) {
+        return (sign.to_owned(), false);
+    }
+    let accent = hand::accent(&xkb::keysym_get_name(*sym));
+    (accent.unwrap_or_default().to_owned(), accent.is_some())
+}
+
+impl Wm {
+    /// A finger, or a button of the mouse, goes down here.
+    pub fn note_typing(&mut self, at: Point<f64, Logical>) {
+        let under = self.under(at).map(|(surface, _)| root(&surface));
+        self.hands.typing.place = under.as_ref().map(Resource::id);
+        let keyboard = under.filter(|s| self.layer_of(s).is_some_and(|l| l.namespace() == NAME));
+        let owner = keyboard.and_then(|s| s.client());
+        let owner = owner.and_then(|client| client.get_credentials(&self.display).ok());
+        self.hands.typing.owner = owner.map(|o| o.pid);
+        self.hands.typing.left = None;
+    }
+
+    /// It goes up again.
+    pub fn end_typing(&mut self) {
+        self.hands.typing.left = Some(Instant::now());
+    }
+
+    /// The shell offers its keyboard while a person uses the screen itself.
+    pub fn with_finger(&mut self, on: bool) {
+        if std::mem::replace(&mut self.hands.typing.touch, on) != on {
+            self.tell_all(&self.touch_used());
+            // Apps say that they want text only to somebody who writes it. For a
+            // person with real keys nobody does, and all stays as it is.
+            let seat = self.seat.clone();
+            seat.text_input().set_compositor_input_method(on);
+            self.no_field();
+        }
+    }
+
+    /// The app in use has a field for text in use now, or no more. One that
+    /// was not touched, such as the search of a window that opens, does not
+    /// count; one that is touched again does, as its keyboard may be closed.
+    pub fn with_text(&mut self, on: bool) {
+        let typing = &mut self.hands.typing;
+        let on = on && typing.touch && typing.is_near();
+        if on || typing.text {
+            typing.text = on;
+            self.tell_all(&text_wanted(on));
+        }
+    }
+
+    /// The app in use has no field for text in use any more, or is another one.
+    pub fn no_field(&mut self) {
+        self.hands.typing.field = false;
+        self.with_text(false);
+    }
+
+    /// A field says what is written in it.
+    pub fn hears_kind(&mut self, field: &ZwpTextInputV3) {
+        self.hands.typing.kind = Some(field.id());
+    }
+
+    /// It has said all. In use it counts, once: it speaks at every letter.
+    /// The finger must have been there, or on a key of ours: a window that is
+    /// in use again because a panel closed did not ask for anything.
+    pub fn hears_field(&mut self, field: &ZwpTextInputV3) {
+        let said = self.hands.typing.kind.take() == Some(field.id());
+        let mut used = false;
+        let texts = self.seat.text_input().clone();
+        texts.with_active_text_input(|active, _| used = active == field);
+        let new = said && used && !std::mem::replace(&mut self.hands.typing.field, true);
+        let typing = &self.hands.typing;
+        let there = texts.focus().map(|surface| root(&surface).id());
+        if new && (typing.owner.is_some() || typing.place == there) {
+            self.with_text(true);
+        }
+    }
+
+    /// A finger left without having moved. An app may say only once that a
+    /// field is in use, so a touch into its window asks for the keyboard again,
+    /// which may be closed. A terminal is such a field, whatever it says.
+    pub fn tapped(&mut self) {
+        let at = self.hands.tap.take().and_then(|tap| self.under(tap.at()));
+        let Some(touched) = at.map(|(surface, _)| root(&surface)) else {
+            return;
+        };
+        let used = self.seat.text_input().focus().map(|surface| root(&surface));
+        let window = self.window_of(&touched);
+        let terminal = hand::is_terminal(&self.app_in_use()) && window.is_some() && window == self.desk.focused();
+        if terminal || (self.hands.typing.field && used == Some(touched)) {
+            self.with_text(true);
+        }
+    }
+
+    /// Which screen a person uses with a finger now.
+    pub fn touch_used(&self) -> String {
+        let names: Vec<_> = self.desk.screens().iter().map(|s| s.name.as_str()).collect();
+        let glass = plain::with_glass(&names).filter(|_| self.hands.typing.touch);
+        touched(glass.map(|at| names[at]))
+    }
+
+    /// Whether this program may press keys now.
+    pub fn may_type(&self, asker: Option<i32>) -> bool {
+        self.hands.typing.by(asker)
+    }
+
+    /// The layout in use: its number, and what it says.
+    fn layout(&mut self) -> Option<(u32, &xkb::Keymap)> {
+        let keyboard = self.keyboard.clone();
+        let (active, text) = keyboard.with_xkb_state(self, |context| {
+            let xkb = context.xkb().lock().ok()?;
+            Some((xkb.active_layout().0, xkb.keymap_as_string()))
+        })?;
+        let map = &mut self.hands.typing.map;
+        if map.is_none() {
+            let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+            *map = xkb::Keymap::new_from_string(&context, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::COMPILE_NO_FLAGS);
+        }
+        map.as_ref().map(|map| (active, map))
+    }
+
+    /// The answer to a program that wants to draw the keys.
+    pub fn tell_signs(&mut self) -> String {
+        let used = self.layout();
+        let Some((layout, map)) = used else {
+            return failed("no keyboard");
+        };
+        let all = hand::signs().map(|code| (code, (0..4).map(|level| says(map, code, layout, level)).collect()));
+        keys(map.layout_get_name(layout), map.num_layouts(), &all.collect::<Vec<_>>())
+    }
+
+    /// Press a key in the app in use, and let it go.
+    pub fn type_key(&mut self, code: u32, level: u32, ctrl: bool) {
+        let key = Keycode::new(code + 8);
+        let Some((layout, map)) = self.layout() else { return };
+        let mut masks = [0; 8];
+        let count = map
+            .key_get_mods_for_level(key, layout, level, &mut masks)
+            .min(masks.len());
+        // Of the ways to this sign the shortest, and never with Caps Lock.
+        let ways = masks[..count].iter().filter(|m| *m & LOCK == 0);
+        let shift = ways.min_by_key(|m| m.count_ones()).copied().unwrap_or(0);
+        let keyboard = self.keyboard.clone();
+        let mut held = ModifiersState {
+            ctrl,
+            shift: shift & 1 != 0,
+            ..ModifiersState::default()
+        };
+        held.serialized.depressed = shift | if ctrl { CONTROL } else { 0 };
+        held.serialized.layout_effective = layout;
+        self.tell_held(held);
+        for state in [KeyState::Pressed, KeyState::Released] {
+            let serial = SERIAL_COUNTER.next_serial();
+            keyboard.input_forward(self, key, state, serial, InputTime::now(), false);
+        }
+        self.tell_held(keyboard.modifier_state());
+    }
+
+    /// The next of the person's layouts.
+    pub fn next_layout(&mut self) {
+        let keyboard = self.keyboard.clone();
+        keyboard.with_xkb_state(self, |mut context| context.cycle_next_layout());
+    }
+}
+
+impl TextInputActivation for Wm {
+    fn deactivated(&mut self) {
+        self.no_field();
+    }
+}

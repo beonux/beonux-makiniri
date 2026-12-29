@@ -55,11 +55,9 @@ fn states(window: &Listed, version: u32) -> Vec<u8> {
 impl Dock {
     /// A window is new to this dock.
     fn meet(&mut self, display: &DisplayHandle, window: &Listed) {
-        let Some(client) = self.manager.client() else { return };
-        let version = self.manager.version();
-        let Ok(handle) = client.create_resource::<Handle, _, Wm>(display, version, Of(window.id)) else {
-            return;
-        };
+        let made = |c: Client| c.create_resource::<_, _, Wm>(display, self.manager.version(), Of(window.id));
+        let made: Option<Handle> = self.manager.client().and_then(|c| made(c).ok());
+        let Some(handle) = made else { return };
         self.manager.toplevel(&handle);
         let nothing = Listed {
             title: String::new(),
@@ -131,8 +129,7 @@ impl Wm {
         at: Option<usize>,
         say: impl Fn(&smithay::reexports::wayland_server::protocol::wl_output::WlOutput),
     ) {
-        let outputs = self.outputs();
-        let output = at.and_then(|at| outputs.get(at));
+        let output = at.and_then(|at| self.output_of(at));
         if let Some((output, client)) = output.zip(handle.client()) {
             output.client_outputs(&client).for_each(|o| say(&o));
         }

@@ -8,6 +8,7 @@
 //! drawing and is in no screenshot. One program at a time has a screen; when
 //! it lets go or ends, the screen has its own colours again.
 
+use crate::kept::kept;
 use crate::{
     card::Head,
     plain::{self, Ramps},
@@ -55,13 +56,15 @@ fn steps(card: &DrmDevice, crtc: crtc::Handle) -> u32 {
 pub fn apply(card: &DrmDevice, head: &Head) -> io::Result<()> {
     let crtc = head.drm.crtc();
     let steps = steps(card, crtc);
-    if steps == 0 {
-        return Ok(());
-    }
     let own = || plain::own_colours(steps);
     let chosen = head.light.as_ref().and_then(|l| l.ramps.clone());
     let [red, green, blue] = chosen.unwrap_or_else(own);
-    card.set_gamma(crtc, &red, &green, &blue)
+    // A card without such colours has none to set.
+    if steps > 0 {
+        card.set_gamma(crtc, &red, &green, &blue)
+    } else {
+        Ok(())
+    }
 }
 
 /// The colours in a file. Only a real file of the right length is read, so
@@ -104,9 +107,8 @@ impl Wm {
     fn set_light(&mut self, control: &ZwlrGammaControlV1, file: OwnedFd) {
         let Some(card) = &mut self.card else { return };
         let device = card.manager.device();
-        let Some(head) = card.heads.iter_mut().find(|h| h.lit_by(control)) else {
-            return;
-        };
+        let head = card.heads.iter_mut().find(|h| h.lit_by(control));
+        let Some(head) = head else { return };
         let Some(ramps) = read(file, steps(device, head.drm.crtc())) else {
             let why = "the table is not a file of three ramps of the size that was told";
             return control.post_error(zwlr_gamma_control_v1::Error::InvalidGamma, why);
@@ -115,26 +117,20 @@ impl Wm {
             light.ramps = Some(ramps);
         }
         // Another session has the card now; this one's colours return with it.
-        if card.active
-            && let Err(why) = apply(device, head)
-        {
-            eprintln!("makiniri: {} keeps its colours: {why}", head.output.name());
-            head.light = None;
-            control.failed();
-        }
+        let wrong = format_args!("{} keeps its colours", head.output.name());
+        let done = !card.active || kept(apply(device, head), wrong).is_some();
+        head.light.take_if(|_| !done).iter().for_each(Light::end);
     }
 
     /// It lets go.
     fn drop_light(&mut self, control: &ZwlrGammaControlV1) {
         let Some(card) = &mut self.card else { return };
-        let Some(head) = card.heads.iter_mut().find(|h| h.lit_by(control)) else {
-            return;
-        };
+        let head = card.heads.iter_mut().find(|h| h.lit_by(control));
+        let Some(head) = head else { return };
         head.light = None;
-        if card.active
-            && let Err(why) = apply(card.manager.device(), head)
-        {
-            eprintln!("makiniri: {} keeps the night light: {why}", head.output.name());
+        if card.active {
+            let done = apply(card.manager.device(), head);
+            kept(done, format_args!("{} keeps the night light", head.output.name()));
         }
     }
 }

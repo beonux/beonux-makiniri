@@ -6,11 +6,12 @@
 //! the pointer, which may make a map larger or stop a page that rolls.
 
 use crate::wm::Wm;
-use makiniri_desk::Swipe;
+use makiniri_desk::{Glass, Swipe};
+use makiniri_ipc::Action;
 use smithay::{
     backend::input::{
         Event, GestureBeginEvent, GestureEndEvent, GesturePinchUpdateEvent as _, GestureSwipeUpdateEvent as _,
-        InputBackend, InputEvent,
+        InputBackend, InputEvent, TouchSlot,
     },
     input::pointer::{
         GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent,
@@ -19,15 +20,34 @@ use smithay::{
     utils::SERIAL_COUNTER,
 };
 
+/// Fingers that move together.
+#[derive(Default)]
+pub struct Hands {
+    /// Over the touchpad.
+    pad: Option<Swipe>,
+    /// On the screen itself.
+    pub glass: Glass,
+    /// The finger that drags a window.
+    pub drags: Option<TouchSlot>,
+    /// The finger on the rim of a window: once it moves, it holds these edges.
+    pub rim: Option<(crate::rest::Rest, u32, makiniri_desk::Edges)>,
+    /// The one finger that came down and has not moved.
+    pub tap: Option<crate::rest::Rest>,
+    /// The finger that may ask for a menu.
+    pub rests: Option<crate::rest::Rest>,
+    /// At the keyboard on the screen.
+    pub typing: crate::typing::Typing,
+}
+
 impl Wm {
     /// Whatever fingers do that is not pointing, clicking or scrolling.
     pub fn fingers<B: InputBackend>(&mut self, event: InputEvent<B>) {
         match event {
             InputEvent::GestureSwipeBegin { event } => {
-                self.swipe = Swipe::begin(event.fingers()).filter(|_| !self.locked.state.hides());
+                self.hands.pad = Swipe::begin(event.fingers()).filter(|_| !self.locked.state.hides());
             }
             InputEvent::GestureSwipeUpdate { event } => self.swiped(event.delta().into()),
-            InputEvent::GestureSwipeEnd { .. } => self.swipe = None,
+            InputEvent::GestureSwipeEnd { .. } => self.hands.pad = None,
             other @ (InputEvent::TouchDown { .. }
             | InputEvent::TouchMotion { .. }
             | InputEvent::TouchUp { .. }
@@ -38,7 +58,12 @@ impl Wm {
     }
 
     fn swiped(&mut self, by: (f64, f64)) {
-        let action = self.swipe.as_mut().and_then(|swipe| swipe.moved(by));
+        let action = self.hands.pad.as_mut().and_then(|swipe| swipe.moved(by));
+        self.asked_by_hand(action);
+    }
+
+    /// What three or four fingers want, on the touchpad or on the glass.
+    pub fn asked_by_hand(&mut self, action: Option<Action>) {
         if let Some(action) = action.filter(|_| !self.locked.state.hides()) {
             // At the last window or workspace there is nowhere to go.
             let _ = self.desk.act(&action);
@@ -48,7 +73,7 @@ impl Wm {
     }
 
     fn pinched<B: InputBackend>(&mut self, event: InputEvent<B>) {
-        let Some(pointer) = self.seat.get_pointer() else { return };
+        let pointer = self.mouse.clone();
         let serial = SERIAL_COUNTER.next_serial();
         match event {
             InputEvent::GesturePinchBegin { event } => {

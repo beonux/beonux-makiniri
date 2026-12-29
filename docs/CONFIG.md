@@ -73,6 +73,22 @@ overview. `hot-corners` names other corners (`top-left`, `top-right`,
 point itself counts, so the Apple menu beside the top-left corner is
 still the menu's, and the overview opens once until the pointer leaves.
 
+On Linux a corner can say what it does, and does it after the pointer
+rested there for 144 ms: `"windows"` (the overview, as without a word),
+`"app"` (only the windows of the app in use) or `"desktop"` (the windows
+move aside). A corner that is not named does nothing. The keys can do the
+same with `toggle-overview`, `show-app-windows` and `show-desktop`.
+
+```kdl
+gestures {
+    hot-corners {
+        bottom-left "windows"
+        bottom-right "app"
+        top-right "desktop"
+    }
+}
+```
+
 ## Window rules
 
 ```kdl

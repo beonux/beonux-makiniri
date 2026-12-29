@@ -52,11 +52,7 @@ impl FractionalScaleHandler for Wm {
     /// Before a new surface has a place, it hears of the screen with the
     /// pointer, where it will most likely open.
     fn new_fractional_scale(&mut self, surface: WlSurface) {
-        let (x, y) = self.pointer();
-        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-        let here = self.desk.screen_at(x as i32, y as i32);
-        if let Some(output) = self.outputs().get(here) {
-            with_states(&surface, |data| tell(&surface, data, output));
-        }
+        let output = self.output_at(self.pointer());
+        output.inspect(|output| with_states(&surface, |data| tell(&surface, data, output)));
     }
 }

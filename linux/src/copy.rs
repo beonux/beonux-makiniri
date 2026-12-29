@@ -8,6 +8,7 @@
 //! memory of the program. A program in a sandbox does not get the offer. A
 //! picture of a locked screen shows the lock, as the screen does.
 
+use crate::kept::kept;
 use crate::{
     card::{Card, Head, pixels},
     draw::{Piece, window_pieces},
@@ -78,18 +79,13 @@ impl Wm {
         let mine = |s: &Shot| s.output == head.output && (changed || !s.waits);
         let (now, later) = std::mem::take(&mut self.shots).into_iter().partition(mine);
         self.shots = later;
-        for shot in Vec::<Shot>::from_iter(now) {
-            if !shot.frame.is_alive() {
-                continue;
-            }
+        for shot in Vec::<Shot>::from_iter(now).into_iter().filter(|s| s.frame.is_alive()) {
             let hidden = self.locked.state.hides();
             let pieces = self.pieces(renderer, shaders, head, (hidden, shot.pointer));
-            match shot.take(renderer, &pieces) {
-                Ok(()) => shot.done(self.start.elapsed()),
-                Err(why) => {
-                    eprintln!("makiniri: no picture of {}: {why}", head.output.name());
-                    shot.frame.failed();
-                }
+            let taken = shot.take(renderer, &pieces);
+            match kept(taken, format_args!("no picture of {}", head.output.name())) {
+                Some(()) => shot.done(self.start.elapsed()),
+                None => shot.frame.failed(),
             }
         }
     }
@@ -99,9 +95,6 @@ impl Wm {
     /// Write a picture of a window, whole and with its round corners, to a
     /// new file that only this user can read.
     pub fn shoot(&mut self, id: u32, path: &str, pointer: bool) -> Result<(), Box<dyn Error>> {
-        if self.locked.state.hides() {
-            return Err("the screen is locked".into());
-        }
         let mut card = self.card.take().ok_or("there is no screen")?;
         let picture = self.window_picture(&mut card, id, pointer);
         self.card = Some(card);
@@ -110,16 +103,17 @@ impl Wm {
         Ok(file.write_all(&png::file(width, &pixels))?)
     }
 
+    /// The screen of a window; any for one that was put away.
+    pub fn head_of<'a>(&self, heads: &'a [Head], id: u32) -> Option<&'a Head> {
+        let place = self.desk.place_of(id);
+        let on = |h: &&Head| place.is_some_and(|(screen, _)| screen.name == h.output.name());
+        heads.iter().find(on).or(heads.first())
+    }
+
     fn window_picture(&self, card: &mut Card, id: u32, pointer: bool) -> Result<(u32, Vec<u8>), Box<dyn Error>> {
         let window = self.windows.get(&id).ok_or("no such window")?;
         let place = self.desk.place_of(id);
-        let on = |h: &&Head| place.is_some_and(|(screen, _)| screen.name == h.output.name());
-        let head = card
-            .heads
-            .iter()
-            .find(on)
-            .or(card.heads.first())
-            .ok_or("there is no screen")?;
+        let head = self.head_of(&card.heads, id).ok_or("there is no screen")?;
         let scale = Scale::from(head.output.current_scale().fractional_scale());
         let area = Rectangle::from_size(window.geometry().size);
         let mut pieces = Vec::new();
@@ -130,19 +124,14 @@ impl Wm {
         pieces.extend(window_pieces(&mut card.renderer, &card.shaders, window, look, scale));
         let size: Size<i32, Physical> = area.size.to_physical_precise_round(scale);
         let whole = Rectangle::from_size((size.w, size.h).into());
-        let pixels = paint(
-            &mut card.renderer,
-            (size, Transform::Normal),
-            scale,
-            &pieces,
-            (Fourcc::Abgr8888, whole),
-        )?;
+        let (as_it_is, form) = ((size, Transform::Normal), (Fourcc::Abgr8888, whole));
+        let pixels = paint(&mut card.renderer, as_it_is, scale, &pieces, form)?;
         Ok((u32::try_from(size.w)?, pixels))
     }
 }
 
 /// Draw into memory of ours and read a part of it.
-fn paint(
+pub fn paint(
     renderer: &mut GlesRenderer,
     (size, turn): (Size<i32, Physical>, Transform),
     scale: Scale<f64>,
@@ -153,13 +142,8 @@ fn paint(
     let mut target = renderer.bind(&mut picture)?;
     // Where nothing is drawn, a screen is black and a window is clear.
     let cover = if format == Fourcc::Xrgb8888 { 1.0 } else { 0.0 };
-    OutputDamageTracker::new(size, scale, turn).render_output(
-        renderer,
-        &mut target,
-        0,
-        pieces,
-        [0.0, 0.0, 0.0, cover],
-    )?;
+    let (mut all, ground) = (OutputDamageTracker::new(size, scale, turn), [0.0, 0.0, 0.0, cover]);
+    all.render_output(renderer, &mut target, 0, pieces, ground)?;
     let copy = renderer.copy_framebuffer(&target, part, format)?;
     Ok(renderer.map_texture(&copy)?.to_vec())
 }
@@ -201,7 +185,7 @@ fn within(output: &Output, wish: Option<[i32; 4]>) -> Option<[i32; 4]> {
 /// Copy a picture into the memory of a program, which must be as large as
 /// it was told.
 #[allow(unsafe_code)]
-fn store(buffer: &WlBuffer, (w, h): (i32, i32), picture: &[u8]) -> Result<(), Box<dyn Error>> {
+pub fn store(buffer: &WlBuffer, (w, h): (i32, i32), picture: &[u8]) -> Result<(), Box<dyn Error>> {
     with_buffer_contents_mut(buffer, |memory, length, about| {
         let fits = (about.width, about.height, about.stride, about.format) == (w, h, w * 4, Format::Xrgb8888);
         let from = usize::try_from(about.offset)?;

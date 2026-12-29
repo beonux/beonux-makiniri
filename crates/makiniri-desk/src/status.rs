@@ -147,9 +147,9 @@ pub static PIN: Offer = offer("pin", "Pin to Strip", "Super+Alt+P", By::Desk);
 /// Scroll with the strip again.
 pub static UNPIN: Offer = offer("pin", "Unpin", "Super+Alt+P", By::Desk);
 /// Float over the strip.
-pub static POP_OUT: Offer = offer("pop_out", "Pop Out", "Super+Alt+O", By::Desk);
+pub static POP_OUT: Offer = offer("pop_out", "Pop Out", "Super+Alt+U", By::Desk);
 /// Back into the strip.
-pub static PUT_BACK: Offer = offer("pop_out", "Put Back", "Super+Alt+O", By::Desk);
+pub static PUT_BACK: Offer = offer("pop_out", "Put Back", "Super+Alt+U", By::Desk);
 /// Close the window.
 pub static DISMISS: Offer = offer("dismiss", "Dismiss", "Super+Alt+W", By::Desk);
 /// Start an agent beside this window.
@@ -157,7 +157,7 @@ pub static SPAWN: Offer = offer("spawn_agent", "Spawn Agent", "Super+Alt+N", By:
 /// Stack this window with its neighbour, or take it out.
 pub static SPLIT: Offer = offer("split_column", "Split Column", "Super+Alt+S", By::Desk);
 /// Put this window and all that belong to it away.
-pub static ARCHIVE: Offer = offer("archive", "Archive Context", "Super+Alt+R", By::Desk);
+pub static ARCHIVE: Offer = offer("archive", "Archive Context", "Super+Alt+B", By::Desk);
 
 /// What the pill of a window offers now, the most likely first: two to
 /// four.

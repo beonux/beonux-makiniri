@@ -4,9 +4,10 @@
 //! The bar, the dock, the wallpaper and everything else that is not a
 //! window: surfaces that hold on to an edge of the screen.
 
-use crate::wm::Wm;
+use crate::kept::kept;
+use crate::{typing, wm::Wm};
 use smithay::{
-    desktop::{LayerSurface, PopupKind, WindowSurfaceType, layer_map_for_output},
+    desktop::{LayerMap, LayerSurface, PopupKind, WindowSurfaceType, layer_map_for_output},
     output::Output,
     reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface},
     wayland::{
@@ -30,6 +31,19 @@ impl Wm {
             .collect()
     }
 
+    /// The output of a screen of the desk. The desk has its screens from the
+    /// left to the right, and the card in the order they were connected.
+    pub fn output_of(&self, screen: usize) -> Option<Output> {
+        let screen = self.desk.screens().get(screen)?;
+        self.outputs().into_iter().find(|o| o.name() == screen.name)
+    }
+
+    /// The output at this place of the desktop.
+    #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
+    pub fn output_at(&self, (x, y): (f64, f64)) -> Option<Output> {
+        self.output_of(self.desk.screen_at(x as i32, y as i32))
+    }
+
     /// The windows of this screen, and where each is.
     pub fn windows_on(&self, output: &Output) -> Vec<(u32, [i32; 4])> {
         let name = output.name();
@@ -47,7 +61,7 @@ impl Wm {
 
     /// Whether one window fills this screen, over the bars.
     pub fn is_full(&self, output: &Output) -> bool {
-        if self.desk.in_overview() {
+        if self.desk.in_overview() || self.desk.is_aside() {
             return false;
         }
         let name = output.name();
@@ -102,14 +116,38 @@ impl Wm {
                 }
             }
         }
-        let clicked = self.bar.as_ref()?;
-        let here = self.outputs().iter().any(|output| {
-            let map = layer_map_for_output(output);
-            let layer = map.layer_for_surface(clicked, WindowSurfaceType::TOPLEVEL);
-            layer.is_some_and(LayerSurface::can_receive_keyboard_focus)
-        });
-        here.then(|| clicked.clone())
+        self.bar.clone().filter(|bar| self.takes_keys(bar))
     }
+
+    /// Whether this is a bar on a screen that takes the keyboard.
+    pub fn takes_keys(&self, bar: &WlSurface) -> bool {
+        self.layer_of(bar)
+            .is_some_and(|layer| layer.can_receive_keyboard_focus())
+    }
+
+    /// Whether this is a bar without keys under the menus, as a wallpaper is.
+    pub fn gives_keys_back(&self, bar: &WlSurface) -> bool {
+        self.layer_of(bar)
+            .is_some_and(|layer| !layer.can_receive_keyboard_focus() && layer.layer() != Layer::Overlay)
+    }
+
+    /// The bar with this surface, on any screen.
+    pub fn layer_of(&self, bar: &WlSurface) -> Option<LayerSurface> {
+        self.outputs().iter().find_map(|output| {
+            let map = layer_map_for_output(output);
+            map.layer_for_surface(bar, WindowSurfaceType::TOPLEVEL).cloned()
+        })
+    }
+}
+
+/// The bars of one layer, the front first. The keyboard on the screen and its
+/// button come before all others: a person who has only a finger could not
+/// type into a launcher that covers them.
+pub fn in_front(map: &LayerMap, layer: Layer) -> Vec<LayerSurface> {
+    let typed = |bar: &LayerSurface| bar.namespace().starts_with(typing::NAME);
+    let (mut bars, others): (Vec<_>, Vec<_>) = map.layers_on(layer).rev().cloned().partition(typed);
+    bars.extend(others);
+    bars
 }
 
 impl WlrLayerShellHandler for Wm {
@@ -118,21 +156,15 @@ impl WlrLayerShellHandler for Wm {
     }
 
     fn new_layer_surface(&mut self, surface: WlrLayerSurface, output: Option<WlOutput>, _: Layer, namespace: String) {
-        let (x, y) = self.pointer();
-        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-        let here = self.desk.screen_at(x as i32, y as i32);
         let output = output
             .as_ref()
             .and_then(Output::from_resource)
-            .or_else(|| self.outputs().get(here).cloned());
+            .or_else(|| self.output_at(self.pointer()));
         let Some(output) = output else {
-            surface.send_close();
-            return;
+            return surface.send_close();
         };
         let layer = LayerSurface::new(surface, namespace);
-        if let Err(why) = layer_map_for_output(&output).map_layer(&layer) {
-            eprintln!("makiniri: a bar has no place: {why}");
-        }
+        kept(layer_map_for_output(&output).map_layer(&layer), "a bar has no place");
     }
 
     fn new_popup(&mut self, _: WlrLayerSurface, popup: PopupSurface) {

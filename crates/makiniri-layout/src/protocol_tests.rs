@@ -705,6 +705,30 @@ fn moving_past_the_end_goes_to_the_display_beside() {
 }
 
 #[test]
+fn a_column_comes_in_at_the_edge_it_crossed() {
+    let mut s = Session::default();
+    s.handle("displays 0 0 0 1200 800 12 1 1200 0 1200 800 12");
+    for open in ["open 1 0", "open 2 0", "open 3 1", "open 4 1"] {
+        s.handle(open);
+    }
+    s.handle("focus 4");
+    s.handle("focus 2");
+    let moved = s.handle("move-right-or-to-display-right");
+    let at = |id| moved.find(&format!("frame {id} 1212 ")).is_some();
+    assert!(at(2), "at the edge it came over: {moved}");
+    s.handle("move-left-or-to-display-left");
+    assert_eq!(s.layout().unwrap().display_in_use(), 0, "one step back");
+    // The focus goes the same way: over the edge, to the nearest window.
+    s.handle("focus 4");
+    s.handle("focus 2");
+    let focus = |s: &Session| s.layout().unwrap().focused().unwrap().0;
+    s.handle("focus-right");
+    assert_eq!(focus(&s), 3, "the first there, not the one used before");
+    s.handle("focus-left");
+    assert_eq!(focus(&s), 2);
+}
+
+#[test]
 fn asking_for_the_workspace_shown_goes_back_when_niri_would() {
     let mut s = Session::default();
     s.handle("viewport 0 0 1200 800 12");

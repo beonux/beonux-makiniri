@@ -5,6 +5,7 @@
 
 use crate::json::{Value, map};
 use crate::request::{Request, TURNS};
+use std::collections::BTreeMap;
 
 /// A screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,7 +67,7 @@ pub struct Window {
     pub focused: bool,
     /// Its column and row, from 1; none when it floats or is put away.
     pub place: Option<(u64, u64)>,
-    /// Its width and height in points.
+    /// Its width and height in points; those it had, when it is put away.
     pub size: (i32, i32),
     /// How its work stands, and what can be done with it.
     pub mark: Mark,
@@ -81,6 +82,8 @@ pub struct Mark {
     pub role: &'static str,
     /// The window that leads its cluster.
     pub cluster: u64,
+    /// It was put away: it waits in the dock and its program goes on.
+    pub away: bool,
     /// What the pill offers: name, label and keys of each.
     pub offers: Vec<[&'static str; 3]>,
 }
@@ -112,6 +115,10 @@ pub struct State {
     pub workspaces: Vec<Workspace>,
     /// The windows.
     pub windows: Vec<Window>,
+    /// The upper left corner of each window that is seen, on its screen,
+    /// by number. Only an answer tells it: an event for every step of a
+    /// window that is dragged would keep the shell busy.
+    pub corners: BTreeMap<u64, (i32, i32)>,
     /// Whether all windows are shown.
     pub overview: bool,
     /// The pill that is seen, if there is one.
@@ -151,6 +158,51 @@ pub fn shot(path: &str) -> String {
     map([("ScreenshotCaptured", map([("path", path.into())]))]).to_string()
 }
 
+/// The event that says which shortcut a person pressed, and what it does when
+/// the config file has words for it. Never a key that only types.
+#[must_use]
+pub fn used(keys: &str, title: Option<&str>) -> String {
+    let words = map([("keys", keys.into()), ("title", title.into())]);
+    map([("BeonuxShortcutUsed", words)]).to_string()
+}
+
+/// The event that says which screen a person uses with a finger now, or that
+/// it is none: a key or a mouse was used after it.
+#[must_use]
+pub fn touched(output: Option<&str>) -> String {
+    map([("BeonuxTouchUsed", map([("output", output.into())]))]).to_string()
+}
+
+/// The event that says whether a person who uses a finger is in a field for
+/// text now, so the keyboard on the screen can open by itself.
+#[must_use]
+pub fn text_wanted(wanted: bool) -> String {
+    map([("BeonuxTextWanted", map([("wanted", wanted.into())]))]).to_string()
+}
+
+/// What the keys say in the layout in use: the place of each, and its signs
+/// alone, with Shift, with `AltGr` and with both. An empty one says nothing,
+/// and one that waits is an accent for the next letter.
+#[must_use]
+pub fn keys(layout: &str, layouts: u32, keys: &[(u32, Vec<(String, bool)>)]) -> String {
+    let key = |(code, signs): &(u32, Vec<(String, bool)>)| {
+        let says = signs.iter().map(|(sign, _)| sign.as_str().into()).collect();
+        let waits = signs.iter().map(|(_, waits)| (*waits).into()).collect();
+        let place = u64::from(*code).into();
+        map([
+            ("code", place),
+            ("says", Value::List(says)),
+            ("waits", Value::List(waits)),
+        ])
+    };
+    let told = map([
+        ("layout", layout.into()),
+        ("layouts", u64::from(layouts).into()),
+        ("keys", Value::List(keys.iter().map(key).collect())),
+    ]);
+    ok(map([("BeonuxKeys", told)]))
+}
+
 /// The answer to a request that cannot be met.
 #[must_use]
 pub fn failed(why: &str) -> String {
@@ -168,12 +220,17 @@ impl State {
     pub fn answer(&self, request: &Request, version: &str) -> String {
         let (name, value) = match request {
             Request::Act(_) | Request::EventStream => return handled(),
+            // Only a host with a keyboard knows them.
+            Request::Keys => return failed("no keyboard"),
             Request::Version => ("Version", version.into()),
             Request::Outputs => ("Outputs", self.outputs()),
             Request::Workspaces => ("Workspaces", self.workspaces()),
-            Request::Windows => ("Windows", self.windows()),
+            Request::Windows => (
+                "Windows",
+                Value::List(self.windows.iter().map(|w| self.placed(w)).collect()),
+            ),
             Request::OverviewState => ("OverviewState", self.overview()),
-            Request::FocusedWindow => ("FocusedWindow", self.focused_window().map(window).into()),
+            Request::FocusedWindow => ("FocusedWindow", self.focused_window().map(|w| self.placed(w)).into()),
             Request::FocusedOutput => ("FocusedOutput", self.focused_output().map(output).into()),
         };
         ok(map([(name, value)]))
@@ -224,8 +281,12 @@ impl State {
         Value::List(self.workspaces.iter().map(workspace).collect())
     }
 
+    fn placed(&self, w: &Window) -> Value {
+        window(w, self.corners.get(&w.id))
+    }
+
     fn windows(&self) -> Value {
-        Value::List(self.windows.iter().map(window).collect())
+        Value::List(self.windows.iter().map(|w| window(w, None)).collect())
     }
 }
 
@@ -286,7 +347,7 @@ fn workspace(w: &Workspace) -> Value {
     ])
 }
 
-fn window(w: &Window) -> Value {
+fn window(w: &Window, corner: Option<&(i32, i32)>) -> Value {
     let (wide, high) = w.size;
     let tile = vec![f64::from(wide), f64::from(high)];
     let layout = map([
@@ -296,7 +357,10 @@ fn window(w: &Window) -> Value {
         ),
         ("tile_size", tile.into()),
         ("window_size", vec![wide, high].into()),
-        ("tile_pos_in_workspace_view", Value::Null),
+        (
+            "tile_pos_in_workspace_view",
+            corner.map(|(x, y)| vec![f64::from(*x), f64::from(*y)]).into(),
+        ),
         ("window_offset_in_tile", vec![0.0, 0.0].into()),
     ]);
     let offers = w.mark.offers.iter().map(|[name, label, keys]| {
@@ -310,6 +374,7 @@ fn window(w: &Window) -> Value {
         ("status", w.mark.status.into()),
         ("role", w.mark.role.into()),
         ("cluster", w.mark.cluster.into()),
+        ("away", w.mark.away.into()),
         ("actions", Value::List(offers.collect())),
     ]);
     map([

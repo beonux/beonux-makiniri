@@ -4,7 +4,7 @@
 //! What the shell is told, and what it asks for.
 
 use crate::Desk;
-use makiniri_ipc::{Action, Output, Shape, State, Which, Window, Workspace};
+use makiniri_ipc::{Action, Key, Output, Shape, State, Which, Window, Workspace};
 use std::collections::BTreeMap;
 
 /// What only the host can do.
@@ -22,6 +22,8 @@ pub enum Effect {
     Shoot(u32, String, bool),
     /// Ask these windows to close. Each may ask the person first.
     Close(Vec<u32>),
+    /// Something of the keyboard: a key, or the next layout.
+    Keyboard(Key),
     /// Start an agent beside this window.
     Agent(u32),
     /// Tell the program of this window what a person chose.
@@ -48,6 +50,7 @@ impl Desk {
             Action::Reload => return Ok(Some(Effect::Reload)),
             Action::ShapeScreen(name, shape) => return Ok(Some(Effect::ShapeScreen(name.clone(), *shape))),
             Action::Screens(on) => return Ok(Some(Effect::Screens(*on))),
+            Action::Keyboard(key) => return Ok(Some(Effect::Keyboard(*key))),
             Action::CloseWindow(id) => return self.meant(*id).map(|id| Some(Effect::Close(vec![id]))),
             Action::ShootWindow { id, path, pointer } => {
                 return self
@@ -60,8 +63,15 @@ impl Desk {
             }
             Action::Full(id) => self.fill(*id)?,
             Action::Float(id) => self.pop_out(self.meant(*id)?),
-            Action::Overview(open) => self.overview = open.unwrap_or(!self.overview),
-            Action::StepWorkspace { up } => self.layout.switch_workspace(*up),
+            Action::Overview(open) => self.set_overview(open.unwrap_or(!self.overview)),
+            Action::StepWorkspace { up } => {
+                self.aside.wanted = false;
+                self.layout.switch_workspace(*up);
+            }
+            Action::WorkspaceBefore => {
+                self.aside.wanted = false;
+                self.layout.focus_workspace_previous();
+            }
             Action::FocusColumn { left } => self.layout.focus_column(*left),
             Action::FocusWorkspace(which) => {
                 self.workspace(Some(which)).and_then(|n| self.layout.go_to(n))?;
@@ -184,6 +194,7 @@ impl Desk {
             outputs: self.screens.iter().chain(&self.dark).map(output).collect(),
             workspaces: self.told_workspaces(),
             windows: self.told_windows(),
+            corners: self.corners(),
             overview: self.overview,
             pill: self.pill(),
         }
@@ -210,6 +221,19 @@ impl Desk {
             .collect()
     }
 
+    /// Where each window that is seen stands on its screen; none does in the
+    /// overview, nor while the desktop is shown.
+    fn corners(&self) -> BTreeMap<u64, (i32, i32)> {
+        let away = self.overview || self.aside.wanted;
+        let screens = self.screens.iter().enumerate().filter(|_| !away);
+        let seen = screens.flat_map(|(at, screen)| {
+            let [left, top, ..] = screen.area;
+            let shown = self.shown_on(at).into_iter();
+            shown.map(move |(id, [x, y, ..])| (u64::from(id), (x - left, y - top)))
+        });
+        seen.collect()
+    }
+
     fn told_windows(&self) -> Vec<Window> {
         let focused = self.focused();
         let homes = self.homes();
@@ -225,7 +249,7 @@ impl Desk {
                 workspace: homes.get(id).copied(),
                 focused: Some(*id) == focused,
                 place: places.get(id).copied(),
-                size: sizes.get(id).map_or((0, 0), |r| (r[2], r[3])),
+                size: sizes.get(id).map_or_else(|| self.last_size(*id), |r| (r[2], r[3])),
                 mark: self.mark(*id),
             })
             .collect()

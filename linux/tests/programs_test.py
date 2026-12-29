@@ -9,9 +9,11 @@ Run it as `session_test.py` is run. It takes about twenty seconds.
 
 import os
 import select
+import shutil
 import socket
 import struct
 import sys
+import threading
 import time
 import unittest
 from unittest import mock
@@ -55,8 +57,24 @@ class Program(Guest):
         return next((body for sender, which, body in reversed(self.heard) if (sender, which) == (thing, code)), None)
 
 
-class ProgramTests(Trial):
-    """The first window, and a program of the test."""
+class NamelessTests(Trial):
+    """Windows that do not say which app they are of."""
+
+    def test_flatpak_names_a_window_that_does_not(self):
+        """Its first window has no name, as Chrome's; systemd knows whose it is."""
+        if not shutil.which("systemd-run") or not os.path.isdir("/run/systemd/system"):
+            self.skipTest("no systemd runs here")
+        unit = f"app-flatpak-org.example.Two\\x2dwords-{os.getpid()}.scope"
+        window = self.start(
+            ["systemd-run", "--quiet", "--scope", f"--unit={unit}", sys.executable, str(HERE / "window.py"), "1e6b52"]
+        )
+        window.stdout.readline()
+        names = [w["app_id"] for w in self.ask("Windows")["Ok"]["Windows"]]
+        self.assertEqual(sorted(name or "" for name in names), ["", "org.example.Two-words"])
+
+
+class Programs(Trial):
+    """The first window, and programs of the test."""
 
     def program(self, kind=Program, **env):
         """It connects as the others do."""
@@ -80,6 +98,26 @@ class ProgramTests(Trial):
         wide, _, pixels = screen.grab(self.card)
         at = next(n // 3 for n in range(0, len(pixels), 3) if pixels[n : n + 3] == colour.to_bytes(3))
         return at % wide, at // wide
+
+    def bar(self, program, over, edges, high, keys):
+        """A bar of the program, painted, with what it wants of the keyboard."""
+        layers = program.bind("zwlr_layer_shell_v1", 4)
+        surface, layer = program.new(), program.new()
+        program.send(program.compositor, 0, surface)
+        program.send(layers, 0, layer, surface, 0, over, "bar")
+        for code, words in ((0, (0, high)), (1, (edges,)), (2, (-1,)), (4, (keys,))):
+            program.send(layer, code, *words)
+        program.send(surface, 6)
+        program.look()
+        serial, wide, high = struct.unpack("<III", program.last_of(layer, 0))
+        program.send(layer, 6, serial)
+        paint(program, program.shm, surface, (wide, high), MENU)
+        program.look()
+        return surface
+
+
+class ProgramTests(Programs):
+    """What such a program asks for."""
 
     def copying(self, program):
         """A program with a clipboard, which need not have a window."""
@@ -148,6 +186,11 @@ class ProgramTests(Trial):
         inside.look()
         self.assertEqual(len(self.ask("Windows")["Ok"]["Windows"]), 2)
         os.close(start)
+
+    def test_pictures_of_the_card_come_with_its_name(self):
+        """The shell asks for the name at once, and an offer without one would end it. This computer
+        draws without a card, so there is no offer here."""
+        self.assertGreaterEqual(self.program().versions.get("zwp_linux_dmabuf_v1", 4), 4)
 
     def test_no_program_draws_a_frame(self):
         """Whichever way it asks, also when it changes its mind."""
@@ -372,6 +415,82 @@ class ProgramTests(Trial):
         paint(program, program.shm, menu, (90, 55), MENU)
         program.look()
         self.assertIn(MENU.to_bytes(3), colours(self.card))
+
+    def test_a_window_floats_where_its_title_bar_is_let_go(self):
+        """Far enough down it is not put away; with Super it would be."""
+        self.act("CloseWindow", id=1)
+        program = self.program()
+        mouse = program.new()
+        program.send(program.seat, 0, mouse)
+        surface = program.open()
+        program.look()
+        with pointer() as go:
+            pulled = threading.Thread(target=go, args=(0.3, 0.3), kwargs={"to": (0.5, 0.6), "rest": 0.5})
+            pulled.start()
+            press = next(e for _ in range(20) for e in program.look(0.05) if e[:2] == (mouse, 3))
+            serial = struct.unpack_from("<I", press[2])[0]
+            program.send(next(t for s, t in program.windows.values() if s == surface), 5, program.seat, serial)
+            program.look(0.2)
+            pulled.join()
+        program.look()
+        (window,) = self.ask("Windows")["Ok"]["Windows"]
+        self.assertIsNotNone(window["workspace_id"], "not put away")
+        self.assertTrue(window["is_floating"])
+
+    def test_a_menu_without_keys_leaves_them_to_its_bar(self):
+        """A click on it reaches the menu, and the bar keeps the keyboard: a
+        program that loses it during a click drops the click."""
+        program = self.program()
+        keys, mouse = program.new(), program.new()
+        program.send(program.seat, 1, keys)
+        program.send(program.seat, 0, mouse)
+        dock = self.bar(program, 2, 1 | 4 | 8, 39, 2)
+        with pointer() as go:
+            go(0.5, 0.01)
+            program.look()
+            self.assertEqual(struct.unpack_from("<2I", program.last_of(keys, 1))[1], dock)
+            self.bar(program, 3, 15, 0, 0)
+            program.heard.clear()
+            go(0.5, 0.75)
+            program.look()
+            self.assertIsNotNone(program.last_of(mouse, 3), "the menu hears the click")
+            self.assertIsNone(program.last_of(keys, 2), "the bar keeps the keys")
+
+    def keys_leave_a_bar(self, over, edges, high):
+        """A dock has the keys; then a click further down, on a window or on
+        this bar without keys."""
+        program = self.program()
+        keys = program.new()
+        program.send(program.seat, 1, keys)
+        if over is None:
+            program.open()
+            program.look()
+        else:
+            self.bar(program, over, edges, high, 0)
+        dock = self.bar(program, 2, 1 | 4 | 8, 39, 2)
+        with pointer() as go:
+            go(0.5, 0.01)
+            program.look()
+            self.assertEqual(struct.unpack_from("<2I", program.last_of(keys, 1))[1], dock)
+            program.heard.clear()
+            go(0.75, 0.75)
+            program.look()
+            left = program.last_of(keys, 2)
+            self.assertIsNotNone(left, "the dock loses the keys")
+            self.assertEqual(struct.unpack("<2I", left)[1], dock)
+
+    def test_a_window_takes_the_keys_from_a_bar(self):
+        """A click on it ends what the bar had."""
+        self.keys_leave_a_bar(None, 0, 0)
+
+    def test_a_wallpaper_gives_the_keys_back(self):
+        """Else a person types into a dock that nobody uses any more."""
+        self.act("CloseWindow", id=1)
+        self.keys_leave_a_bar(0, 15, 0)
+
+    def test_a_bar_without_keys_gives_them_back(self):
+        """Its empty part is no menu."""
+        self.keys_leave_a_bar(2, 2 | 4 | 8, 377)
 
     def test_another_console_that_is_not_there(self):
         """The key asks for it; nothing else happens."""

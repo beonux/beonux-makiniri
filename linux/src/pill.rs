@@ -6,7 +6,6 @@
 
 use crate::{input::Under, wm::Wm};
 use smithay::{
-    desktop::{WindowSurfaceType, layer_map_for_output},
     reexports::{
         calloop::{
             RegistrationToken,
@@ -43,6 +42,8 @@ pub struct Clocks {
     used: Option<(Instant, i32)>,
     /// Where a finger last was on the screen.
     pub finger: (f64, f64),
+    /// The corner that the pointer rests in.
+    pub resting: crate::parts::Resting,
     /// What is under the pointer, as its program was told.
     pub below: Option<Under>,
 }
@@ -129,11 +130,8 @@ impl Wm {
     /// neither has a bar that keeps a space free: it reaches down to the
     /// windows, but shows nothing there.
     fn bar_name(&self, surface: &WlSurface) -> Option<String> {
-        self.outputs().iter().find_map(|output| {
-            let map = layer_map_for_output(output);
-            let layer = map.layer_for_surface(surface, WindowSurfaceType::ALL)?;
-            let keeps = matches!(layer.cached_state().exclusive_zone, ExclusiveZone::Exclusive(1..));
-            (!keeps).then(|| layer.namespace().to_owned())
-        })
+        let layer = self.layer_of(surface)?;
+        let keeps = matches!(layer.cached_state().exclusive_zone, ExclusiveZone::Exclusive(1..));
+        (!keeps).then(|| layer.namespace().to_owned())
     }
 }

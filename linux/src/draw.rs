@@ -3,17 +3,22 @@
 
 //! What each screen shows, front to back.
 
+use crate::kept::kept;
 use crate::{
+    bars::in_front,
     card::{Head, Now},
+    frost::{Corners, Frost},
+    parts::{Cut, cut},
     round::{Drawn, Rounded, Shaders},
     wm::Wm,
 };
+use makiniri_desk::{ARMS, EDGES};
 use smithay::{
     backend::{
         drm::compositor::{FrameFlags, PrimaryPlaneElement},
         renderer::{
             element::{
-                AsRenderElements, Kind,
+                Kind,
                 memory::MemoryRenderBufferRenderElement,
                 solid::SolidColorRenderElement,
                 surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
@@ -46,6 +51,10 @@ smithay::backend::renderer::element::render_elements! {
     Form=Drawn,
     /// A window without its corners.
     Rounded=Rounded,
+    /// A part of any of them.
+    Cut=Cut,
+    /// What is soft behind a panel.
+    Frost=Frost,
 }
 
 impl Wm {
@@ -59,6 +68,9 @@ impl Wm {
             self.read_pointer();
         }
         let Some(mut card) = self.card.take() else { return };
+        if card.active {
+            self.share(&mut card, changed);
+        }
         for head in &mut card.heads {
             if card.active {
                 self.take_shots(&mut card.renderer, &card.shaders, head, changed);
@@ -78,44 +90,36 @@ impl Wm {
         let pieces = self.pieces(renderer, shaders, head, (hidden, true));
         let drawn = head
             .drm
-            .render_frame(renderer, &pieces, [0.0, 0.0, 0.0, 1.0], FrameFlags::DEFAULT);
-        let same = match drawn {
-            Ok(frame) => {
+            .render_frame(renderer, &pieces, [0.0, 0.0, 0.0, 1.0], FrameFlags::DEFAULT)
+            .map_err(|why| why.to_string())
+            .map(|frame| {
                 // Not every card waits by itself until a picture is drawn;
                 // a half-drawn one would be seen.
-                if frame.needs_sync()
-                    && let PrimaryPlaneElement::Swapchain(picture) = &frame.primary_element
-                    && picture.sync.wait().is_err()
-                {
-                    head.stale = true;
-                }
+                head.stale |= frame.needs_sync()
+                    && matches!(&frame.primary_element, PrimaryPlaneElement::Swapchain(p) if p.sync.wait().is_err());
                 frame.is_empty
-            }
-            Err(why) => {
-                eprintln!("makiniri: {} was not drawn: {why}", head.output.name());
+            });
+        if drawn.is_ok() {
+            self.drawn(&head.output, hidden);
+        }
+        // The picture on the screen may be this one already.
+        let sent = drawn.and_then(|same| if same { Ok(false) } else { queue(head, hidden) });
+        match kept(sent, format_args!("{} was not drawn", head.output.name())) {
+            Some(true) => head.now = Now::Waits,
+            Some(false) => {
+                head.covered = hidden;
                 self.rest(head);
-                head.stale = true;
-                return;
             }
-        };
-        self.drawn(&head.output, hidden);
-        if same {
-            // The picture on the screen is already this one.
-            head.covered = hidden;
-            self.rest(head);
-        } else if let Err(why) = head.drm.queue_frame(hidden) {
-            eprintln!("makiniri: {} was not shown: {why}", head.output.name());
-            self.rest(head);
-            head.stale = true;
-        } else {
-            head.now = Now::Waits;
+            None => {
+                head.stale = true;
+                self.rest(head);
+            }
         }
     }
 
     /// Wait as long as one picture lasts, so that a program that asks for
     /// the next one without drawing does not keep us busy.
     fn rest(&self, head: &mut Head) {
-        head.now = Now::Waits;
         let (crtc, rate) = (
             head.drm.crtc(),
             head.output.current_mode().map_or(60_000, |m| m.refresh.max(1_000)),
@@ -125,9 +129,7 @@ impl Wm {
             wm.ready(crtc);
             TimeoutAction::Drop
         });
-        if added.is_err() {
-            head.now = Now::Ready;
-        }
+        head.now = if added.is_ok() { Now::Waits } else { Now::Ready };
     }
 
     /// Everything on this screen, the front first. `hidden` is a locked
@@ -159,27 +161,59 @@ impl Wm {
             }
             return pieces;
         }
-        pieces.extend(bars(renderer, output, Layer::Overlay, scale));
+        pieces.extend(bars(renderer, shaders, output, Layer::Overlay, scale));
         if !self.is_full(output) {
-            pieces.extend(bars(renderer, output, Layer::Top, scale));
+            pieces.extend(bars(renderer, shaders, output, Layer::Top, scale));
         }
         let corner = output.current_location();
-        let radius = if self.is_full(output) { 0 } else { self.desk.radius() };
-        for (id, [x, y, w, h]) in self.drawn_on(output).into_iter().rev() {
-            if let Some(window) = self.windows.get(&id) {
-                let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
-                pieces.extend(if self.desk.in_overview() {
-                    small_pieces(renderer, shaders, window, (area, radius), scale)
-                } else {
-                    window_pieces(renderer, shaders, window, (area, radius), scale)
-                });
+        pieces.extend(self.rings.pieces(shaders, EDGES, corner, scale));
+        match self.parts_on(output) {
+            None => pieces.extend(self.window_pieces(renderer, shaders, output, corner)),
+            Some(parts) => {
+                for (n, part) in parts.into_iter().enumerate() {
+                    let whole = self.window_pieces(renderer, shaders, output, corner - Point::from(part.by));
+                    pieces.extend(cut(whole, (n, part), corner, scale));
+                }
             }
+        }
+        pieces.extend(self.rings.pieces(shaders, ARMS, corner, scale));
+        for layer in [Layer::Bottom, Layer::Background] {
+            pieces.extend(bars(renderer, shaders, output, layer, scale));
+        }
+        pieces
+    }
+
+    /// The windows of this screen with their menus, rings and shadows, the
+    /// front first, as seen from `corner`.
+    fn window_pieces(
+        &self,
+        renderer: &mut GlesRenderer,
+        shaders: &Shaders,
+        output: &Output,
+        corner: Point<i32, Logical>,
+    ) -> Vec<Piece> {
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        let mut pieces = Vec::new();
+        let small = self.desk.is_small();
+        let radius = if self.is_full(output) { 0 } else { self.desk.radius() };
+        // An open menu lies over every window, also over the one beside.
+        for (id, [x, y, ..]) in self.drawn_on(output).into_iter().rev() {
+            if let Some(top) = self.windows.get(&id).filter(|_| !small).and_then(Window::toplevel) {
+                let at = Point::from((x, y)) - corner;
+                pieces.extend(menu_pieces(renderer, shaders, top.wl_surface(), at, scale));
+            }
+        }
+        for (id, [x, y, w, h]) in self.drawn_on(output).into_iter().rev() {
+            let Some(window) = self.windows.get(&id) else { continue };
+            let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
+            pieces.extend(if small {
+                small_pieces(renderer, shaders, window, (area, radius), scale)
+            } else {
+                body_pieces(renderer, shaders, window, (area, radius), scale)
+            });
             pieces.extend(self.rings.pieces(shaders, id, corner, scale));
         }
         pieces.extend(self.rings.pieces(shaders, 0, corner, scale)); // the shadows
-        for layer in [Layer::Bottom, Layer::Background] {
-            pieces.extend(bars(renderer, output, layer, scale));
-        }
         pieces
     }
 
@@ -252,8 +286,53 @@ fn tree(
     render_elements_from_surface_tree(renderer, surface, at, scale, 1.0, kind)
 }
 
-/// A window and its menus, the front first. The menus keep their corners.
+/// A panel or a menu, and what is soft behind it.
+fn panel(
+    renderer: &mut GlesRenderer,
+    shaders: &Shaders,
+    surface: &WlSurface,
+    at: Point<i32, Logical>,
+    scale: Scale<f64>,
+) -> Vec<Piece> {
+    let at = at.to_physical_precise_round(scale);
+    let mut pieces = tree(renderer, surface, at, scale, Kind::Unspecified);
+    pieces.extend(Frost::behind(shaders, surface, (at, scale), None).map(Piece::from));
+    pieces
+}
+
+/// The open menus of the window or bar at `at`, the front first. They keep
+/// their corners.
+fn menu_pieces(
+    renderer: &mut GlesRenderer,
+    shaders: &Shaders,
+    of: &WlSurface,
+    at: Point<i32, Logical>,
+    scale: Scale<f64>,
+) -> Vec<Piece> {
+    PopupManager::popups_for_surface(of)
+        .flat_map(|(menu, place)| {
+            let at = at + place - menu.geometry().loc;
+            panel(renderer, shaders, menu.wl_surface(), at, scale)
+        })
+        .collect()
+}
+
+/// A window and its menus, the front first.
 pub fn window_pieces(
+    renderer: &mut GlesRenderer,
+    shaders: &Shaders,
+    window: &Window,
+    look: (Rectangle<i32, Logical>, i32),
+    scale: Scale<f64>,
+) -> Vec<Piece> {
+    let Some(top) = window.toplevel() else { return vec![] };
+    let mut pieces = menu_pieces(renderer, shaders, top.wl_surface(), look.0.loc, scale);
+    pieces.extend(body_pieces(renderer, shaders, window, look, scale));
+    pieces
+}
+
+/// A window without its menus, the front first.
+fn body_pieces(
     renderer: &mut GlesRenderer,
     shaders: &Shaders,
     window: &Window,
@@ -261,27 +340,23 @@ pub fn window_pieces(
     scale: Scale<f64>,
 ) -> Vec<Piece> {
     let at = area.loc - window.geometry().loc;
-    let Some(top) = window.toplevel().filter(|_| radius > 0) else {
-        return window.render_elements(renderer, at.to_physical_precise_round(scale), scale, 1.0);
-    };
-    let mut pieces = Vec::new();
-    for (menu, place) in PopupManager::popups_for_surface(top.wl_surface()) {
-        let at = (area.loc + place - menu.geometry().loc).to_physical_precise_round(scale);
-        pieces.extend(tree(renderer, menu.wl_surface(), at, scale, Kind::Unspecified));
+    let Some(top) = window.toplevel() else { return vec![] };
+    if radius == 0 {
+        return panel(renderer, shaders, top.wl_surface(), at, scale);
     }
     let whole = area.to_physical_precise_round(scale);
     let radius = Size::<i32, Logical>::from((radius, 0))
         .to_physical_precise_round::<_, i32>(scale)
         .w;
+    let corners: Corners = (whole, radius);
     let at = at.to_physical_precise_round(scale);
     let drawn: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
         render_elements_from_surface_tree(renderer, top.wl_surface(), at, scale, 1.0, Kind::Unspecified);
-    pieces.extend(
-        drawn
-            .into_iter()
-            .map(|d| Piece::from(Rounded::new(d, shaders, whole, radius))),
-    );
-    pieces
+    drawn
+        .into_iter()
+        .map(|d| Piece::from(Rounded::new(d, shaders, whole, radius)))
+        .chain(Frost::behind(shaders, top.wl_surface(), (at, scale), Some(corners)).map(Piece::from))
+        .collect()
 }
 
 /// A window in the overview: as large as it was, drawn small into `area`.
@@ -294,9 +369,8 @@ fn small_pieces(
     scale: Scale<f64>,
 ) -> Vec<Piece> {
     let own = window.geometry();
-    let Some(top) = window.toplevel().filter(|_| own.size.w > 0) else {
-        return Vec::new();
-    };
+    let top = window.toplevel().filter(|_| own.size.w > 0);
+    let Some(top) = top else { return vec![] };
     let whole: Rectangle<i32, Physical> = area.to_physical_precise_round(scale);
     let radius = Size::<i32, Logical>::from((radius, 0))
         .to_physical_precise_round::<_, i32>(scale)
@@ -312,13 +386,26 @@ fn small_pieces(
 }
 
 /// The bars of one layer, the front first.
-fn bars(renderer: &mut GlesRenderer, output: &Output, layer: Layer, scale: Scale<f64>) -> Vec<Piece> {
+fn bars(
+    renderer: &mut GlesRenderer,
+    shaders: &Shaders,
+    output: &Output,
+    layer: Layer,
+    scale: Scale<f64>,
+) -> Vec<Piece> {
     let map = layer_map_for_output(output);
     let mut pieces = Vec::new();
-    for bar in map.layers_on(layer).rev() {
-        if let Some(area) = map.layer_geometry(bar) {
-            pieces.extend(bar.render_elements(renderer, area.loc.to_physical_precise_round(scale), scale, 1.0));
+    for bar in in_front(&map, layer) {
+        if let Some(area) = map.layer_geometry(&bar) {
+            pieces.extend(menu_pieces(renderer, shaders, bar.wl_surface(), area.loc, scale));
+            pieces.extend(panel(renderer, shaders, bar.wl_surface(), area.loc, scale));
         }
     }
     pieces
+}
+
+/// Hand the new picture to the screen.
+fn queue(head: &mut Head, hidden: bool) -> Result<bool, String> {
+    let sent = head.drm.queue_frame(hidden).map(|()| true);
+    sent.map_err(|why| why.to_string())
 }

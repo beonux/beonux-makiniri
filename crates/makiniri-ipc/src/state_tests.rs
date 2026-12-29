@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Mark, Output, Pill, State, Window, Workspace, chosen, failed};
+use super::{Mark, Output, Pill, State, Window, Workspace, chosen, failed, keys, text_wanted, touched, used};
 use crate::json::{Value, parse};
 use crate::{Action, Request};
 
@@ -39,6 +39,7 @@ fn state() -> State {
             status: if id == 8 { "awaiting_approval" } else { "idle" },
             role: "agent",
             cluster: 7,
+            away: id == 9,
             offers: vec![["diff", "Diff", "Super+Alt+D"]],
         },
     };
@@ -50,6 +51,7 @@ fn state() -> State {
             window(8, None, Some(2)),
             window(9, None, None),
         ],
+        corners: [(8, (12, 34))].into(),
         overview: false,
         pill: None,
     }
@@ -74,15 +76,52 @@ fn list(value: Value) -> Vec<Value> {
 }
 
 #[test]
+fn a_question_and_no_event_tells_where_a_window_stands() {
+    let corner = |w: &Value| member(w, "layout.tile_pos_in_workspace_view");
+    let windows = list(ask(&state(), &Request::Windows, "Windows"));
+    let corners: Vec<_> = windows.iter().map(corner).collect();
+    assert_eq!(corners, ["null", "[12.0,34.0]", "null"]);
+    let focused = ask(&state(), &Request::FocusedWindow, "FocusedWindow");
+    assert_eq!(corner(&focused), "[12.0,34.0]");
+    let mut moved = state();
+    moved.corners.clear();
+    assert_eq!(moved.events(Some(&state())), [] as [String; 0]);
+    assert!(!state().events(None).concat().contains("[12.0,34.0]"));
+}
+
+#[test]
 fn the_shell_hears_how_the_work_in_a_window_stands() {
     let windows = list(ask(&state(), &Request::Windows, "Windows"));
     let urgent: Vec<_> = windows.iter().map(|w| member(w, "is_urgent")).collect();
     assert_eq!(urgent, ["false", "true", "false"]);
-    let told = r#"{"status":"awaiting_approval","role":"agent","cluster":7,"actions":[{"action":"diff","label":"Diff","keys":"Super+Alt+D"}]}"#;
+    let told = r#"{"status":"awaiting_approval","role":"agent","cluster":7,"away":false,"actions":[{"action":"diff","label":"Diff","keys":"Super+Alt+D"}]}"#;
     assert_eq!(member(&windows[1], "beonux"), told);
     assert_eq!(list(Value::Null), [Value::Null]);
     let line = r#"{"WindowActionChosen":{"id":8,"action":"approve"}}"#;
     assert_eq!(chosen(8, "approve"), line);
+    let line = r#"{"BeonuxShortcutUsed":{"keys":"Super+C","title":null}}"#;
+    assert_eq!(used("Super+C", None), line);
+    let line = r#"{"BeonuxShortcutUsed":{"keys":"Super+Q","title":"Close"}}"#;
+    assert_eq!(used("Super+Q", Some("Close")), line);
+    assert_eq!(touched(Some("eDP-1")), r#"{"BeonuxTouchUsed":{"output":"eDP-1"}}"#);
+    assert_eq!(touched(None), r#"{"BeonuxTouchUsed":{"output":null}}"#);
+    assert_eq!(text_wanted(true), r#"{"BeonuxTextWanted":{"wanted":true}}"#);
+    let line = r#"{"Ok":{"BeonuxKeys":{"layout":"German","layouts":2,"keys":[{"code":16,"says":["q","","^",""],"waits":[false,false,true,false]}]}}}"#;
+    assert_eq!(
+        keys(
+            "German",
+            2,
+            &[(
+                16,
+                [("q", false), ("", false), ("^", true), ("", false)]
+                    .map(|(s, w)| (s.into(), w))
+                    .into()
+            )]
+        ),
+        line
+    );
+    let asked = Request::parse(r#""BeonuxKeys""#).unwrap();
+    assert_eq!(state().answer(&asked, ""), failed("no keyboard"));
 }
 
 #[test]

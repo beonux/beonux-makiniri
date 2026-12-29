@@ -32,7 +32,7 @@ impl Wm {
     /// The mouse was pushed by `delta`, or by `raw` before it was made
     /// faster or slower for the desktop.
     pub fn pushed(&mut self, delta: At, raw: At, time: InputTime) {
-        let Some(pointer) = self.seat.get_pointer() else { return };
+        let pointer = self.mouse.clone();
         let at = pointer.current_location();
         let under = self.under(at);
         let event = RelativeMotionEvent {
@@ -60,7 +60,7 @@ impl Wm {
 
     /// Give the mouse to the program under it, when it asked for that.
     pub fn start_hold(&mut self) {
-        let Some(pointer) = self.seat.get_pointer() else { return };
+        let pointer = self.mouse.clone();
         let at = pointer.current_location();
         if let Some((surface, _)) = self.under(at)
             && self.has_keys(&surface)
@@ -102,7 +102,7 @@ impl Wm {
     }
 
     fn has_keys(&self, surface: &WlSurface) -> bool {
-        let to = self.seat.get_keyboard().and_then(|k| k.current_focus());
+        let to = self.keyboard.current_focus();
         to == Some(root(surface))
     }
 }
@@ -115,9 +115,8 @@ impl PointerConstraintsHandler for Wm {
     /// A game that draws its own pointer says where ours continues. Only on
     /// its own surface: no program moves the pointer elsewhere.
     fn cursor_position_hint(&mut self, surface: &WlSurface, pointer: &PointerHandle<Self>, hint: At) {
-        let Some((there, corner)) = self.under(pointer.current_location()) else {
-            return;
-        };
+        let under = self.under(pointer.current_location());
+        let Some((there, corner)) = under else { return };
         let to = corner + hint;
         let same = |p: Option<(WlSurface, At)>| p.is_some_and(|(s, _)| s == *surface);
         if there == *surface && matches!(self.hold(surface, pointer), Hold::Still) && same(self.under(to)) {

@@ -13,7 +13,7 @@ import time
 import unittest
 from unittest import mock
 
-from keyboard import pointer
+from keyboard import keyboard, pointer
 from locker import Wayland
 from trial import HERE, Trial
 
@@ -116,6 +116,40 @@ class DockTests(Trial):
         time.sleep(0.6)
         windows = {w["id"]: w["layout"] for w in self.ask("Windows")["Ok"]["Windows"]}
         self.assertEqual(windows[4]["window_size"], [300, 200])
+
+    def test_a_window_of_one_size_may_change_it(self):
+        """As the question for a password does when it has more to say."""
+        guest = self.start([sys.executable, str(HERE / "guest.py"), "fixed"])
+        self.assertEqual(guest.stdout.readline(), "ready\n")
+
+        def layout():
+            return self.ask("Windows")["Ok"]["Windows"][-1]["layout"]
+
+        before = layout()
+        self.assertEqual(before["window_size"], [420, 220])
+        guest.stdin.write("\n")
+        guest.stdin.flush()
+        time.sleep(0.6)
+        after = layout()
+        self.assertEqual(after["window_size"], [420, 260])
+
+    def test_the_first_letter_after_a_menu_is_not_lost(self):
+        """It goes to the window that opened then, not to the one below: it
+        may be the first letter of a password."""
+        guest = self.start([sys.executable, str(HERE / "guest.py"), "choice"])
+        time.sleep(0.5)
+        with keyboard() as press, pointer() as click:
+            for word in ("open", "closed"):
+                click(0.75, 0.5)
+                while guest.stdout.readline() != f"{word}\n":
+                    pass
+            time.sleep(0.6)
+            for letter in "aa":
+                press(letter)
+            time.sleep(0.3)
+        guest.kill()
+        keys = [line for line in guest.stdout.read().splitlines() if line.startswith("key")]
+        self.assertEqual(keys, ["key 30 in 2", "key 30 in 2"])
 
     def test_the_first_move_after_a_menu_counts(self):
         """The program below is told the new place, not the one before."""

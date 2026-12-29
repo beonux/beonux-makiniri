@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Round corners and shadows, drawn by two small programs on the graphics
-//! card.
+//! Round corners and shadows, drawn by small programs on the graphics card.
 
 use crate::plain;
 use makiniri_desk::{Form, Line};
 use smithay::{
     backend::renderer::{
-        element::{Element, Id, Kind, RenderElement, UnderlyingStorage, surface::WaylandSurfaceRenderElement},
+        element::{Element, Id, Kind, RenderElement, surface::WaylandSurfaceRenderElement},
         gles::{
             GlesError, GlesFrame, GlesPixelProgram, GlesRenderer, GlesTexProgram, Uniform, UniformName, UniformType,
         },
@@ -21,12 +20,15 @@ use smithay::{
 const FORM: &str = include_str!("shaders/form.frag");
 /// Draws a window without its corners.
 const WINDOW: &str = include_str!("shaders/window.frag");
+/// Makes a picture soft, in one direction.
+const FROST: &str = include_str!("shaders/frost.frag");
 
-/// The two programs, ready to use.
+/// The three programs, ready to use.
 #[derive(Clone, Debug)]
 pub struct Shaders {
     form: GlesPixelProgram,
-    window: GlesTexProgram,
+    pub window: GlesTexProgram,
+    pub frost: GlesTexProgram,
 }
 
 impl Shaders {
@@ -39,6 +41,7 @@ impl Shaders {
             name("radius", UniformType::_1f),
             name("wide", UniformType::_1f),
             name("soft", UniformType::_1f),
+            name("lean", UniformType::_2f),
             name("colour", UniformType::_4f),
         ];
         let window = [
@@ -47,14 +50,17 @@ impl Shaders {
             name("reach", UniformType::_2f),
             name("radius", UniformType::_1f),
         ];
+        let frost = [name("next", UniformType::_2f), name("rim", UniformType::_2f)];
         Ok(Self {
             form: renderer.compile_custom_pixel_shader(FORM, &form)?,
             window: renderer.compile_custom_texture_shader(WINDOW, &window)?,
+            frost: renderer.compile_custom_texture_shader(FROST, &frost)?,
         })
     }
 }
 
-/// What a window's program drew, without the corners of the window.
+/// What a window's program drew, without the corners of the window. It gives
+/// no storage: a screen that showed it by itself would show the corners.
 pub struct Rounded {
     pub inner: WaylandSurfaceRenderElement<GlesRenderer>,
     pub program: GlesTexProgram,
@@ -189,11 +195,6 @@ impl RenderElement<GlesRenderer> for Rounded {
         frame.clear_tex_program_override();
         drawn
     }
-
-    /// The screen cannot show it by itself: it would show the corners.
-    fn underlying_storage(&self, _: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
-        None
-    }
 }
 
 /// A form that stays the same keeps this, and so costs nothing in the next
@@ -280,6 +281,7 @@ impl RenderElement<GlesRenderer> for Drawn {
         let [left, top, ..] = self.line.area;
         let [x, y, w, h] = self.form.frame;
         let pixels = |n: i32| f64::from(n) * self.scale;
+        let lean = self.form.lean.unwrap_or((1000, 0));
         let [red, green, blue, cover] = self.line.colour.map(|c| f32::from(c) / 255.0);
         let uniforms = [
             Uniform::new(
@@ -291,22 +293,24 @@ impl RenderElement<GlesRenderer> for Drawn {
             // Wider than any screen: filled.
             Uniform::new("wide", single(self.form.wide.map_or(1e6, pixels))),
             Uniform::new("soft", single(pixels(self.form.soft).max(0.5))),
+            Uniform::new("lean", pair(f64::from(lean.0) / 1000.0, f64::from(lean.1) / 1000.0)),
             Uniform::new("colour", (red * cover, green * cover, blue * cover, cover)),
         ];
-        let size = (dst.size.w, dst.size.h).into();
+        // The whole form, also when only a part of it is drawn.
+        let size = (self.area.size.w, self.area.size.h).into();
         frame.render_pixel_shader_to(&self.program, src, dst, size, Some(damage), 1.0, &uniforms)
     }
 }
 
 #[allow(clippy::cast_possible_truncation)] // the card counts in f32
-fn single(n: f64) -> f32 {
+pub fn single(n: f64) -> f32 {
     n as f32
 }
 
-fn pair(a: f64, b: f64) -> (f32, f32) {
+pub fn pair(a: f64, b: f64) -> (f32, f32) {
     (single(a), single(b))
 }
 
-fn half(size: Size<i32, Physical>) -> (f32, f32) {
+pub fn half(size: Size<i32, Physical>) -> (f32, f32) {
     pair(f64::from(size.w) / 2.0, f64::from(size.h) / 2.0)
 }

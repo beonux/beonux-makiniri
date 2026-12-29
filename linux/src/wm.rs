@@ -3,6 +3,7 @@
 
 //! Everything the window manager holds, and what it does after each event.
 
+use crate::kept::kept;
 use crate::{
     card::Card,
     copy::Shot,
@@ -17,17 +18,17 @@ use crate::{
     watch::Watch,
 };
 use makiniri_desk::{
-    Desk, Drag, Swipe,
-    setup::{Does, Keyboard, Setup},
+    Desk, Drag,
+    setup::{Keyboard, Setup},
 };
-use makiniri_ipc::{Action, Shape};
+use makiniri_ipc::Shape;
 use smithay::{
     backend::session::libseat::LibSeatSession,
     desktop::{PopupManager, Window},
     input::{
         Seat, SeatHandler, SeatState,
-        keyboard::{Keycode, LedState, XkbConfig},
-        pointer::CursorImageStatus,
+        keyboard::{KeyboardHandle, LedState, XkbConfig},
+        pointer::{CursorImageStatus, PointerHandle},
         tablet::TabletSeatHandler,
     },
     reexports::{
@@ -36,17 +37,18 @@ use smithay::{
         wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode,
         wayland_server::{
             Client, Display, DisplayHandle, Resource,
-            backend::{ClientData, ClientId, DisconnectReason},
+            backend::ClientData,
             protocol::{wl_buffer::WlBuffer, wl_surface::WlSurface},
         },
     },
     wayland::{
+        background_effect::BackgroundEffectState,
         buffer::BufferHandler,
         compositor::{CompositorClientState, CompositorState},
         cursor_shape::CursorShapeManagerState,
         dmabuf::DmabufState,
         fractional_scale::FractionalScaleManagerState,
-        output::{OutputHandler, OutputManagerState},
+        output::OutputManagerState,
         pointer_constraints::PointerConstraintsState,
         pointer_gestures::PointerGesturesState,
         relative_pointer::RelativePointerManagerState,
@@ -68,6 +70,7 @@ use smithay::{
         shm::{ShmHandler, ShmState},
         single_pixel_buffer::SinglePixelBufferState,
         socket::ListeningSocketSource,
+        text_input::TextInputManagerState,
         viewporter::ViewporterState,
         xdg_activation::XdgActivationState,
     },
@@ -97,6 +100,7 @@ pub struct Protocols {
     pub activation: XdgActivationState,
     pub frames: KdeDecorationState,
     pub memory: DmabufState,
+    pub share: crate::share::Share,
 }
 
 /// The window manager.
@@ -107,6 +111,8 @@ pub struct Wm {
     pub start: Instant,
     pub protocols: Protocols,
     pub seat: Seat<Wm>,
+    pub keyboard: KeyboardHandle<Wm>,
+    pub mouse: PointerHandle<Wm>,
     pub popups: PopupManager,
     pub cursor: CursorImageStatus,
     pub pointers: Pointers,
@@ -133,13 +139,13 @@ pub struct Wm {
     pub config: Option<PathBuf>,
     pub programs: Programs,
     /// Keys that did something for us and are still down.
-    pub ours: Vec<Keycode>,
+    pub ours: crate::hand::Ours,
     /// The clock of the one that is held and goes on.
     pub held: Option<RegistrationToken>,
     /// The window that a person drags.
     pub drag: Option<Drag>,
-    /// Fingers that move over the touchpad together.
-    pub swipe: Option<Swipe>,
+    /// Fingers that move together.
+    pub hands: crate::gestures::Hands,
     /// What may show the pill of a window.
     pub clocks: Clocks,
     /// Pictures that programs wait for.
@@ -168,10 +174,7 @@ pub struct Program {
     sandboxed: bool,
 }
 
-impl ClientData for Program {
-    fn initialized(&self, _: ClientId) {}
-    fn disconnected(&self, _: ClientId, _: DisconnectReason) {}
-}
+impl ClientData for Program {}
 
 /// Whether a program may draw over others, lock the screen and read the
 /// clipboard unasked: not from a sandbox.
@@ -183,13 +186,11 @@ impl Wm {
     /// Start: the socket for programs, the seat, and the screens.
     pub fn new(events: &LoopHandle<'static, Self>, config: Option<PathBuf>) -> Result<Self, Box<dyn Error>> {
         let setup = session::setup(config.as_deref());
-        let watch = Watch::start(events, config.as_deref())?;
         let display: Display<Self> = Display::new()?;
         let handle = display.handle();
         let mut protocols = Self::protocols(&handle);
         let mut seat = protocols.seats.new_wl_seat(&handle, "seat0");
-        add_keyboard(&mut seat, &setup)?;
-        seat.add_pointer();
+        let (keyboard, mouse) = (add_keyboard(&mut seat, &setup)?, seat.add_pointer());
         let session = crate::input::start(events)?;
         let mut programs = Programs::default();
         for (name, value) in &setup.env {
@@ -202,12 +203,15 @@ impl Wm {
         let pointers = Pointers::start(&setup, &mut programs);
         let mut wm = Self {
             idle: Idle::new(&handle, events),
+            ours: crate::hand::Ours::new(&handle),
             display: handle,
             events: events.clone(),
             running: true,
             start: Instant::now(),
             protocols,
             seat,
+            keyboard,
+            mouse,
             popups: PopupManager::default(),
             cursor: CursorImageStatus::default_named(),
             pointers,
@@ -221,15 +225,14 @@ impl Wm {
             shell,
             rings: Rings::default(),
             drag: None,
-            swipe: None,
+            hands: crate::gestures::Hands::default(),
             clocks: Clocks::default(),
             shots: Vec::new(),
             setup,
-            watch,
+            watch: Watch::start(events, config.as_deref())?,
             wishes: Vec::new(),
             config,
             programs,
-            ours: Vec::new(),
             held: None,
             dirty: true,
             gliding: false,
@@ -253,9 +256,7 @@ impl Wm {
         self.desk.set_agent(self.setup.agent.is_some());
         for line in &self.setup.layout {
             let words: Vec<&str> = line.iter().map(String::as_str).collect();
-            if let Err(why) = self.desk.command(&words) {
-                eprintln!("makiniri: {}: {why}", words[0]);
-            }
+            kept(self.desk.command(&words), words[0]);
         }
     }
 
@@ -271,17 +272,17 @@ impl Wm {
                 self.setup = setup;
                 self.set_layout();
                 self.set_pads();
-                if let Err(why) = self.desk.set_gap(self.setup.gap.unwrap_or(GAP)) {
-                    eprintln!("makiniri: the space between windows stays: {why}");
-                }
+                let gap = self.desk.set_gap(self.setup.gap.unwrap_or(GAP));
+                kept(gap, "the space between windows stays");
                 self.shape_screens();
-                if let Some(keyboard) = self.seat.get_keyboard() {
-                    let keys = self.setup.keyboard.clone();
-                    keyboard.change_repeat_info(keys.rate, keys.delay);
-                    if let Err(why) = keyboard.set_xkb_config(self, xkb(&keys)) {
-                        eprintln!("makiniri: the keyboard layout {:?} cannot be used: {why}", keys.layout);
-                    }
-                }
+                let (keyboard, keys) = (self.keyboard.clone(), self.setup.keyboard.clone());
+                keyboard.change_repeat_info(keys.rate, keys.delay);
+                let set = keyboard.set_xkb_config(self, xkb(&keys));
+                kept(
+                    set,
+                    format_args!("the keyboard layout {:?} cannot be used", keys.layout),
+                );
+                self.hands.typing.forget();
             }
             Err(why) => eprintln!("makiniri: the config file stays as it was: {why}"),
         }
@@ -291,31 +292,6 @@ impl Wm {
     pub fn start_programs(&mut self) {
         for words in std::mem::take(&mut self.setup.start) {
             self.programs.start(&words);
-        }
-    }
-
-    /// Do what a key asks.
-    pub fn carry(&mut self, does: &Does) {
-        self.dirty = true;
-        let action = match does {
-            Does::Start(words) => {
-                self.programs.start(words);
-                return;
-            }
-            Does::Command(words) => {
-                let words: Vec<&str> = words.iter().map(String::as_str).collect();
-                // At the end of the strip there is no next column: no fault.
-                let _ = self.desk.command(&words);
-                return;
-            }
-            Does::Close => Action::CloseWindow(None),
-            Does::Full => Action::Full(None),
-            Does::Float => Action::Float(None),
-            Does::Overview => Action::Overview(None),
-            Does::Quit => Action::Quit,
-        };
-        if let Ok(Some(effect)) = self.desk.act(&action) {
-            self.carry_out(&effect);
         }
     }
 
@@ -329,6 +305,8 @@ impl Wm {
         PointerConstraintsState::new::<Self>(d);
         RelativePointerManagerState::new::<Self>(d);
         PointerGesturesState::new::<Self>(d);
+        BackgroundEffectState::new::<Self>(d);
+        TextInputManagerState::new::<Self>(d);
         crate::dock::offer(d);
         crate::night::offer(d);
         crate::copy::offer(d);
@@ -346,6 +324,7 @@ impl Wm {
             locks: SessionLockManagerState::new::<Self, _>(d, trusted),
             activation: XdgActivationState::new::<Self>(d),
             frames: KdeDecorationState::new::<Self>(d, Mode::Server),
+            share: crate::share::Share::offer(d),
             memory: DmabufState::new(),
         }
     }
@@ -366,13 +345,14 @@ impl Wm {
             self.tell_scales();
             self.place_windows();
             self.give_focus();
+            self.launcher_came();
             self.tell_shell();
             self.tell_docks();
+            self.tell_sharers();
         }
+        self.tell_signs_used();
         self.draw();
-        if let Err(why) = self.display.flush_clients() {
-            eprintln!("makiniri: a program could not be told: {why}");
-        }
+        kept(self.display.flush_clients(), "a program could not be told");
     }
 }
 
@@ -387,13 +367,14 @@ fn xkb(keys: &Keyboard) -> XkbConfig<'_> {
 
 /// The keyboard as the config file has it, or a plain one when it names a
 /// layout that does not exist: a person must be able to type.
-fn add_keyboard(seat: &mut Seat<Wm>, setup: &Setup) -> Result<(), Box<dyn Error>> {
+fn add_keyboard(seat: &mut Seat<Wm>, setup: &Setup) -> Result<KeyboardHandle<Wm>, Box<dyn Error>> {
     let keys = &setup.keyboard;
-    if let Err(why) = seat.add_keyboard(xkb(keys), keys.delay, keys.rate) {
-        eprintln!("makiniri: the keyboard layout {:?} cannot be used: {why}", keys.layout);
-        seat.add_keyboard(XkbConfig::default(), keys.delay, keys.rate)?;
+    let wished = seat.add_keyboard(xkb(keys), keys.delay, keys.rate);
+    let wrong = format_args!("the keyboard layout {:?} cannot be used", keys.layout);
+    if let Some(keyboard) = kept(wished, wrong) {
+        return Ok(keyboard);
     }
-    Ok(())
+    Ok(seat.add_keyboard(XkbConfig::default(), keys.delay, keys.rate)?)
 }
 
 /// Take programs that connect, and what they say. The name of the socket
@@ -432,9 +413,7 @@ impl SecurityContextHandler for Wm {
             };
             let _ = wm.display.insert_client(stream, Arc::new(program));
         });
-        if let Err(why) = added {
-            eprintln!("makiniri: a sandbox could not connect: {why}");
-        }
+        kept(added, "a sandbox could not connect");
     }
 }
 
@@ -460,6 +439,7 @@ impl SeatHandler for Wm {
         let client = focused.and_then(|s| self.display.get_client(s.id()).ok());
         set_data_device_focus(&self.display, seat, client.clone());
         set_primary_focus(&self.display, seat, client);
+        self.no_field();
     }
 }
 
@@ -494,6 +474,3 @@ impl DataControlHandler for Wm {
 }
 impl smithay::input::dnd::DndGrabHandler for Wm {}
 impl WaylandDndGrabHandler for Wm {}
-impl OutputHandler for Wm {}
-
-smithay::delegate_dispatch2!(Wm);

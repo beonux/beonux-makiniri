@@ -24,8 +24,27 @@ pub enum Request {
     OverviewState,
     /// All there is now, then every change.
     EventStream,
+    /// What each key says in the layout in use.
+    Keys,
     /// Do something.
     Act(Action),
+}
+
+/// What a keyboard that is drawn on the screen asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    /// Press a key in the app in use. The host must be sure that a person
+    /// touches that keyboard.
+    Type {
+        /// The place of the key, as Linux numbers them.
+        code: u32,
+        /// Which of its signs: 0, or 1 with Shift, or 2 and 3 with `AltGr`.
+        level: u32,
+        /// With Control.
+        ctrl: bool,
+    },
+    /// The next of the person's keyboard layouts.
+    NextLayout,
 }
 
 /// What a screen is to become. No value leaves the choice to us.
@@ -92,6 +111,8 @@ pub enum Action {
         /// Above.
         up: bool,
     },
+    /// Show the workspace shown before this one.
+    WorkspaceBefore,
     /// Show a workspace.
     FocusWorkspace(Which),
     /// Focus an output, by name.
@@ -137,6 +158,8 @@ pub enum Action {
     },
     /// Whether the person wants no movement.
     ReduceMotion(bool),
+    /// Something of the keyboard.
+    Keyboard(Key),
     /// A person has seen the error of this window.
     AcknowledgeStatus(u64),
     /// Something the pill of a window offers.
@@ -181,9 +204,24 @@ impl Request {
             Some("FocusedOutput") => Ok(Self::FocusedOutput),
             Some("OverviewState") => Ok(Self::OverviewState),
             Some("EventStream") => Ok(Self::EventStream),
+            Some("BeonuxKeys") => Ok(Self::Keys),
             Some(name) => Err(format!("unknown request: {name}")),
             None => Err("unknown request".into()),
         }
+    }
+}
+
+impl Key {
+    fn read(name: &str, words: &Value) -> Option<Self> {
+        if name == "SwitchLayout" {
+            return (words.get("layout")?.text()? == "Next").then_some(Self::NextLayout);
+        }
+        let small = |member| u32::try_from(words.get(member)?.count()?).ok();
+        Some(Self::Type {
+            code: small("code").filter(|c| (1..=111).contains(c))?,
+            level: small("level").unwrap_or(0).min(3),
+            ctrl: words.get("ctrl").and_then(Value::truth).unwrap_or(false),
+        })
     }
 }
 
@@ -257,6 +295,7 @@ impl Action {
             "CloseOverview" => Some(Self::Overview(Some(false))),
             "FocusWorkspaceUp" => Some(Self::StepWorkspace { up: true }),
             "FocusWorkspaceDown" => Some(Self::StepWorkspace { up: false }),
+            "FocusWorkspacePrevious" => Some(Self::WorkspaceBefore),
             "FocusColumnLeft" => Some(Self::FocusColumn { left: true }),
             "FocusColumnRight" => Some(Self::FocusColumn { left: false }),
             _ => None,
@@ -297,6 +336,7 @@ impl Action {
                 name: None,
                 which: Which::read(words, "reference").ok()?,
             }),
+            "TypeKey" | "SwitchLayout" => Key::read(name, words).map(Self::Keyboard),
             _ => Self::for_work(name, words),
         }
     }

@@ -27,7 +27,7 @@ class Wayland:
         self.socket.connect(path)
         self.last = 1
         self.bytes = b""
-        self.globals, self.files = {}, []
+        self.globals, self.versions, self.files = {}, {}, []
 
     def new(self):
         """The next free object number."""
@@ -77,7 +77,8 @@ class Wayland:
                 return
             if thing == self.registry:
                 number, length = struct.unpack_from("<II", body)
-                self.globals[body[8 : 7 + length].decode()] = number
+                name = body[8 : 7 + length].decode()
+                self.globals[name], self.versions[name] = number, struct.unpack("<I", body[-4:])[0]
 
     def bind(self, name, version=1):
         """Bind a global by its name."""

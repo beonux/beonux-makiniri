@@ -9,7 +9,11 @@
 //! over an earlier one, so a file that is included last has the last word.
 //! What the desk cannot do is named in `left`, never dropped in silence.
 
-use crate::{Look, cursor::is_name};
+use crate::{
+    Corners, Look,
+    cursor::is_name,
+    hand::{After, chord},
+};
 use makiniri_ipc::{Shape, TURNS};
 use makiniri_layout::{
     actions, config,
@@ -28,12 +32,18 @@ pub enum Does {
     Command(Vec<String>),
     /// Ask the window with the focus to close.
     Close,
+    /// Put the window with the focus away, into the dock.
+    Away,
     /// Let the window with the focus fill its screen, or no longer.
     Full,
     /// Let the window with the focus float, or put it back.
     Float,
     /// Show all windows, or the desk again.
     Overview,
+    /// Show the windows of the app in use, or the desk again.
+    App,
+    /// Move the windows aside, or back.
+    Aside,
     /// End the session.
     Quit,
 }
@@ -60,9 +70,10 @@ pub struct Bind {
     key: String,
     /// It works on a locked screen too.
     locked: bool,
-    /// It goes on while the key is held.
-    repeats: bool,
+    after: After,
     does: Does,
+    /// What it does, in a person's words.
+    title: Option<String>,
 }
 
 /// The keyboard: how letters lie on it, and how a held key repeats.
@@ -78,6 +89,8 @@ pub struct Keyboard {
     pub delay: i32,
     /// How often it repeats in a second.
     pub rate: i32,
+    /// Super and a letter is Control and that letter in apps, see [`crate::hand`].
+    pub hands: bool,
 }
 
 impl Default for Keyboard {
@@ -88,6 +101,27 @@ impl Default for Keyboard {
             options: None,
             delay: 400,
             rate: 30,
+            hands: false,
+        }
+    }
+}
+
+impl Keyboard {
+    /// Take the layout of the system, from the text of `vconsole.conf`,
+    /// when the config file names none.
+    pub fn or_system(&mut self, text: &str) {
+        if !self.layout.is_empty() {
+            return;
+        }
+        for line in text.lines() {
+            let (name, value) = line.split_once('=').unwrap_or_default();
+            let value = value.trim_matches('"').to_owned();
+            match name {
+                "XKBLAYOUT" => self.layout = value,
+                "XKBVARIANT" => self.variant = value,
+                "XKBOPTIONS" => self.options = Some(value),
+                _ => {}
+            }
         }
     }
 }
@@ -120,6 +154,8 @@ pub struct Setup {
     pub pointer: (Option<String>, Option<u32>),
     /// Nothing moves on its own.
     pub calm: bool,
+    /// What the corners of a screen do.
+    pub corners: Corners,
     /// How windows look.
     pub look: Look,
     /// Lines that the desk cannot do, and why.
@@ -165,9 +201,11 @@ impl Setup {
             }
             "cursor" => node.children.iter().for_each(|c| self.pointer(c)),
             "animations" => self.calm = node.children.iter().any(|c| c.name == "off"),
+            "gestures" => self.corners.read(node),
             "output" => self.screen(node),
             "layout" => self.shadow(node),
-            "window-rule" => self.corners(node),
+            "overview" => self.card(node),
+            "window-rule" => self.radius(node),
             "input" => node.children.iter().for_each(|d| self.device(d)),
             _ => {}
         }
@@ -208,15 +246,20 @@ impl Setup {
                 let locked = says("allow-when-locked", true);
                 let once = matches!(
                     does,
-                    Does::Close | Does::Full | Does::Float | Does::Overview | Does::Quit
+                    Does::Close | Does::Full | Does::Float | Does::Overview | Does::App | Does::Aside | Does::Quit
                 );
-                let repeats = !once && !says("repeat", false);
+                let after = match says("types-into", true) {
+                    true => After::Typing,
+                    false if once || says("repeat", false) => After::Nothing,
+                    false => After::Again,
+                };
                 self.binds.push(Bind {
                     held,
                     key,
                     locked,
-                    repeats,
+                    after,
                     does,
+                    title: node.props.iter().find_map(titled),
                 });
             }
             Err(why) => self.left.push(format!("line {}: {}: {why}", node.line, node.name)),
@@ -232,6 +275,13 @@ impl Setup {
         }
     }
 
+    fn card(&mut self, node: &Node) {
+        let colour = node.children.iter().find(|c| c.name == "backdrop-color");
+        if let Some(colour) = colour.and_then(|c| colour_of(&text_of(c)?)) {
+            self.look.card = Some(colour);
+        }
+    }
+
     fn shadow(&mut self, node: &Node) {
         for shadow in node.children.iter().filter(|c| c.name == "shadow") {
             self.look.shadow = shadow.children.iter().any(|c| c.name == "on");
@@ -241,7 +291,7 @@ impl Setup {
     /// Every window has the same corners; a rule for some windows is not
     /// for this.
     #[allow(clippy::cast_possible_truncation)] // the range is checked first
-    fn corners(&mut self, node: &Node) {
+    fn radius(&mut self, node: &Node) {
         let some = |name: &str| node.children.iter().any(|c| c.name == name);
         let radius = node.children.iter().find(|c| c.name == "geometry-corner-radius");
         let Some([Value::Num(n)]) = radius.map(|c| c.args.as_slice()) else {
@@ -295,6 +345,7 @@ impl Setup {
         match node.name.as_str() {
             "repeat-delay" => keyboard.delay = number(1.0).unwrap_or(keyboard.delay),
             "repeat-rate" => keyboard.rate = number(0.0).unwrap_or(keyboard.rate),
+            "super-for-apps" => keyboard.hands = node.args != [Value::Bool(false)],
             "xkb" => {
                 for child in &node.children {
                     let value = text_of(child);
@@ -318,17 +369,30 @@ impl Setup {
         (found.locked || !locked).then_some(&found.does)
     }
 
-    /// Whether this key goes on doing it while it is held. A window is
-    /// closed once.
+    /// What follows this key. A window is closed once.
     #[must_use]
-    pub fn repeats(&self, held: Held, key: &str) -> bool {
-        self.bound(held, key).is_some_and(|b| b.repeats)
+    pub fn after(&self, held: Held, key: &str) -> After {
+        self.bound(held, key).map_or(After::Nothing, |b| b.after)
+    }
+
+    /// What this key does, in the words of the file.
+    #[must_use]
+    pub fn title(&self, held: Held, key: &str) -> Option<&str> {
+        self.bound(held, key)?.title.as_deref()
     }
 
     fn bound(&self, held: Held, key: &str) -> Option<&Bind> {
         self.binds
             .iter()
             .rfind(|b| b.held == held && b.key.eq_ignore_ascii_case(key))
+    }
+}
+
+/// The words of `hotkey-overlay-title`.
+fn titled((name, value): &(String, Value)) -> Option<String> {
+    match value {
+        Value::Str(title) if name == "hotkey-overlay-title" => Some(title.clone()),
+        _ => None,
     }
 }
 
@@ -364,25 +428,6 @@ pub fn check(data: &[u8]) -> Result<(), String> {
     (read() == read()).then_some(()).ok_or("read two ways".into())
 }
 
-/// `Mod+Shift+H`: the keys held, and the key.
-fn chord(name: &str) -> Result<(Held, String), &'static str> {
-    let mut held = Held::default();
-    let (before, key) = name.rsplit_once('+').unwrap_or(("", name));
-    for part in before.split('+').filter(|p| !p.is_empty()) {
-        match part.to_ascii_lowercase().as_str() {
-            "ctrl" | "control" => held.ctrl = true,
-            "alt" => held.alt = true,
-            "shift" => held.shift = true,
-            "mod" | "super" | "win" => held.logo = true,
-            _ => return Err("takes Mod, Ctrl, Alt, Shift or Super before the key"),
-        }
-    }
-    if key.is_empty() {
-        return Err("names no key");
-    }
-    Ok((held, key.to_ascii_lowercase()))
-}
-
 fn does(node: &Node) -> Result<Does, &'static str> {
     let [action] = node.children.as_slice() else {
         return Err("takes one action");
@@ -392,9 +437,12 @@ fn does(node: &Node) -> Result<Does, &'static str> {
         "spawn-sh" if text_of(action).is_some() => Ok(Does::Start(in_shell(action))),
         "spawn" | "spawn-sh" => Err("names no program"),
         "close-window" => Ok(Does::Close),
+        "minimize-window" => Ok(Does::Away),
         "fullscreen-window" => Ok(Does::Full),
         "toggle-window-floating" => Ok(Does::Float),
         "toggle-overview" => Ok(Does::Overview),
+        "show-app-windows" => Ok(Does::App),
+        "show-desktop" => Ok(Does::Aside),
         "quit" => Ok(Does::Quit),
         _ => {
             let words: Vec<String> = config::command(action)?.split(' ').map(str::to_owned).collect();
@@ -422,6 +470,14 @@ fn text_of(node: &Node) -> Option<String> {
         Some(Value::Str(text)) => Some(text.clone()),
         _ => None,
     }
+}
+
+/// `#0d0d18` as red, green and blue.
+fn colour_of(text: &str) -> Option<[u8; 3]> {
+    let digits = text.strip_prefix('#').filter(|d| d.len() == 6 && !d.starts_with('+'))?;
+    let all = u32::from_str_radix(digits, 16).ok()?;
+    let [_, r, g, b] = all.to_be_bytes();
+    Some([r, g, b])
 }
 
 fn words(node: &Node) -> Vec<String> {

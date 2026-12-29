@@ -400,9 +400,13 @@ fn on_a_screen_of_another_scale_a_window_in_the_middle_stays_there() {
     assert_eq!(frame(&l, 1), [450.0, 284.0, 300.0, 200.0]);
     l.set_area(key, area(600.0, 350.0), 12.0).unwrap();
     assert_eq!(frame(&l, 1), [150.0, 109.0, 300.0, 200.0]);
-    // Another height alone is a bar that came: nothing moves.
+    // Another height alone is a bar that came: the middle is another one.
     l.set_area(key, area(600.0, 340.0), 12.0).unwrap();
-    assert_eq!(frame(&l, 1), [150.0, 109.0, 300.0, 200.0]);
+    assert_eq!(frame(&l, 1), [150.0, 104.0, 300.0, 200.0]);
+    // A window that a person put elsewhere does not move for it.
+    l.strip_of(WindowId(1)).unwrap().move_to(WindowId(1), 150.0, 90.0);
+    l.set_area(key, area(600.0, 350.0), 12.0).unwrap();
+    assert_eq!(frame(&l, 1), [150.0, 90.0, 300.0, 200.0]);
     // Nothing is free on a small one: at its corner.
     l.set_area(key, area(200.0, 100.0), 12.0).unwrap();
     assert_eq!(frame(&l, 1)[..2], [0.0, 34.0]);

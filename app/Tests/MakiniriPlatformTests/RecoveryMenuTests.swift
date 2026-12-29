@@ -88,6 +88,8 @@ extension WindowTests {
         session.handle(.toWorkspaceDown)
         session.handle(.workspaceUp)
         let shown: FixtureName = hidden == (try pid(.a)) ? .b : .a
+        // It may still be on its way back from the other workspace.
+        _ = try settled(controller)
         let tiledFrame = Fixtures.request("frame", shown)
         controller.releaseAll()
         #expect(how == Stopped(restored: 1, reason: nil, released: true) && !controller.isTiling)

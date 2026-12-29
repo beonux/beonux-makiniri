@@ -3,6 +3,7 @@
 
 //! The windows of programs, and their menus.
 
+use crate::kept::kept;
 use crate::{
     plain,
     wm::{Wm, surfaces_of},
@@ -14,7 +15,7 @@ use smithay::{
         PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, PopupUngrabStrategy, Window,
         find_popup_root_surface, get_popup_toplevel_coords,
     },
-    input::{Seat, pointer::Focus},
+    input::pointer::Focus,
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel::{ResizeEdge, State},
         wayland_server::{
@@ -60,6 +61,13 @@ fn shape(top: &ToplevelSurface) -> Shape {
     (top.parent(), fixed.then_some((min.w, min.h)))
 }
 
+/// The app of a window that does not name one, when Flatpak started it.
+/// Chrome's first window, its terms, is such a window.
+fn sandbox(pid: Option<i32>) -> Option<String> {
+    let cgroup = std::fs::read_to_string(format!("/proc/{}/cgroup", pid?)).ok()?;
+    plain::flatpak(&cgroup)
+}
+
 /// The program that started this one, the one that started that, and so on.
 /// None when it cannot be known, as for a program that has ended.
 fn parents(pid: Option<i32>) -> Vec<i32> {
@@ -78,7 +86,7 @@ impl Wm {
         self.windows.iter().find(|(_, w)| is(w, surface)).map(|(id, _)| *id)
     }
 
-    fn told(&self, top: &ToplevelSurface) -> Told {
+    pub fn told(&self, top: &ToplevelSurface) -> Told {
         let client = top.wl_surface().client();
         let pid = client
             .and_then(|c| c.get_credentials(&self.display).ok())
@@ -91,7 +99,10 @@ impl Wm {
             let (title, app) = data.map(|d| (d.title.clone(), d.app_id.clone())).unwrap_or_default();
             Told {
                 title: title.unwrap_or_default(),
-                app: app.unwrap_or_default(),
+                app: app
+                    .filter(|app| !app.is_empty())
+                    .or_else(|| sandbox(pid))
+                    .unwrap_or_default(),
                 pid,
             }
         })
@@ -99,17 +110,14 @@ impl Wm {
 
     /// A window has said what it is, and gets its place.
     fn arrive(&mut self, surface: &WlSurface) {
-        let Some(at) = self.new.iter().position(|w| is(w, surface)) else {
-            return;
-        };
-        let window = self.new.remove(at);
-        let Some(top) = window.toplevel().cloned() else {
+        let found = self.new.iter().position(|w| is(w, surface));
+        let window = found.map(|at| self.new.remove(at));
+        let top = window.as_ref().and_then(|w| w.toplevel()).cloned();
+        let (Some(window), Some(top)) = (window, top) else {
             return;
         };
         let told = self.told(&top);
-        let (x, y) = self.pointer();
-        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-        let screen = self.desk.screen_at(x as i32, y as i32);
+        let screen = self.desk.screen_in_use();
         let mut sizeless = false;
         let opened = match shape(&top) {
             (None, None) => match self.desk.window_from(told.pid, &parents(told.pid)) {
@@ -123,19 +131,26 @@ impl Wm {
                     .open_floating(told, parent, size.unwrap_or((610, 377)), screen)
             }
         };
-        match opened {
-            Ok(id) => {
-                self.windows.insert(id, window);
-                self.sizeless.extend(sizeless.then_some(id));
-                self.place_windows();
-            }
-            Err(why) => eprintln!("makiniri: a window has no place: {why}"),
+        if let Some(id) = kept(opened, "a window has no place") {
+            self.windows.insert(id, window);
+            self.sizeless.extend(sizeless.then_some(id));
+            self.place_windows();
         }
         top.send_configure();
     }
 
-    /// A window that chooses its size shows it with its first picture.
+    /// A window that chooses its size shows it with its first picture. One that
+    /// takes a single size may name another one later, as a question does that
+    /// has more to say.
     fn sized(&mut self, id: u32, size: (i32, i32)) {
+        let only = self
+            .windows
+            .get(&id)
+            .and_then(Window::toplevel)
+            .and_then(|top| shape(top).1);
+        if only.is_some_and(|only| self.desk.fit(id, only)) {
+            return self.place_windows();
+        }
         if size.0 > 0 && size.1 > 0 && self.sizeless.contains(&id) {
             self.sizeless.retain(|other| *other != id);
             self.desk.fit(id, size);
@@ -201,18 +216,15 @@ impl Wm {
     /// Keep a menu on the screen its window is on.
     fn fit_popup(&self, popup: &PopupSurface) {
         let kind = PopupKind::Xdg(popup.clone());
-        let Ok(root) = find_popup_root_surface(&kind) else {
-            return;
-        };
+        let root = find_popup_root_surface(&kind).ok();
         let bar = || {
-            let area = self.bar_area(&root)?;
+            let area = self.bar_area(root.as_ref()?)?;
             let screens = self.desk.screens();
             Some((screens.get(self.desk.screen_at(area[0], area[1]))?, area))
         };
-        let window = || self.desk.place_of(self.window_of(&root)?);
-        let Some((screen, [x, y, _, _])) = bar().or_else(window) else {
-            return;
-        };
+        let window = || self.desk.place_of(self.window_of(root.as_ref()?)?);
+        let place = bar().or_else(window);
+        let Some((screen, [x, y, _, _])) = place else { return };
         let [left, above, w, h] = screen.area;
         let mut free = Rectangle::new((left - x, above - y).into(), (w, h).into());
         free.loc -= get_popup_toplevel_coords(&kind);
@@ -332,17 +344,12 @@ impl XdgShellHandler for Wm {
         popup.send_repositioned(token);
     }
 
-    fn grab(&mut self, popup: PopupSurface, seat: WlSeat, serial: Serial) {
+    fn grab(&mut self, popup: PopupSurface, _: WlSeat, serial: Serial) {
         let kind = PopupKind::Xdg(popup);
-        let (Some(seat), Ok(root)) = (Seat::<Self>::from_resource(&seat), find_popup_root_surface(&kind)) else {
-            return;
-        };
-        let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else {
-            return;
-        };
-        let (Some(keyboard), Some(pointer)) = (seat.get_keyboard(), seat.get_pointer()) else {
-            return;
-        };
+        let root = find_popup_root_surface(&kind).ok();
+        let grab = root.and_then(|root| self.popups.grab_popup(root, kind, &self.seat, serial).ok());
+        let Some(mut grab) = grab else { return };
+        let (keyboard, pointer) = (self.keyboard.clone(), self.mouse.clone());
         let before = grab.previous_serial().unwrap_or(serial);
         let other = |held: bool, ours: bool| held && !ours;
         if other(
@@ -364,17 +371,13 @@ impl XdgShellHandler for Wm {
 /// Close every menu, as when the screen locks.
 pub fn close_menus(wm: &mut Wm) {
     let serial = SERIAL_COUNTER.next_serial();
-    let (keyboard, pointer) = (wm.seat.get_keyboard(), wm.seat.get_pointer());
+    let (keyboard, pointer) = (wm.keyboard.clone(), wm.mouse.clone());
     for window in wm.windows.values() {
         let Some(top) = window.toplevel() else { continue };
         for (popup, _) in PopupManager::popups_for_surface(top.wl_surface()) {
             let _ = PopupManager::dismiss_popup(top.wl_surface(), &popup);
         }
     }
-    if let Some(keyboard) = keyboard {
-        keyboard.unset_grab(wm);
-    }
-    if let Some(pointer) = pointer {
-        pointer.unset_grab(wm, serial, smithay::backend::input::InputTime::from_millis(0));
-    }
+    keyboard.unset_grab(wm);
+    pointer.unset_grab(wm, serial, smithay::backend::input::InputTime::from_millis(0));
 }

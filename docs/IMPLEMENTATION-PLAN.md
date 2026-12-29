@@ -206,7 +206,7 @@ Earlier status, one line a day:
   and hot corners; re-scored 6.4.
 - 2026-12-19: one action registry; the reducer and the display
   transaction (D29); the bounded AX executor; process-aware identity;
-  P0.6 parking (D28); nine more niri actions; the beonux icons; the
+  P0.6 parking (D28); nine more niri actions; the Beonux icons; the
   release pipeline (D26), waiting for the owner's secrets.
 - 2026-12-18: 0.0.1 released (source only); the recovery journal and
   its menu (P1.14); CodeQL; niri's column actions, tabbed columns,

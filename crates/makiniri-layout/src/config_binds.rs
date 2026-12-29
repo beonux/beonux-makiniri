@@ -110,10 +110,21 @@ pub fn command(action: &Node) -> Result<String, &'static str> {
     match name {
         "focus-workspace" => target("workspace", action),
         "move-column-to-workspace" => target("move-to-workspace", action),
+        "set-column-width" => by_percent(action),
         "spawn" | "spawn-sh" => Err("Makiniri runs no programs from keys; use Shortcuts or a launcher"),
         "close-window" => Err("Makiniri never closes windows; use Command-W"),
         "screenshot" | "screenshot-screen" | "screenshot-window" => Err("use macOS's screenshot keys"),
         _ => Err("a niri action Makiniri does not have"),
+    }
+}
+
+/// `set-column-width "+10%"`: wider or narrower by a share of the screen.
+fn by_percent(action: &Node) -> Result<String, &'static str> {
+    let text = first_str(action).unwrap_or_default();
+    let percent = text.strip_suffix('%').filter(|t| t.starts_with(['+', '-']));
+    match percent.and_then(|t| t.parse::<f64>().ok()) {
+        Some(by) if by.abs() <= 100.0 => Ok(format!("width-by {}", by / 100.0)),
+        _ => Err("takes a change such as \"+10%\""),
     }
 }
 
@@ -181,3 +192,19 @@ const PLAIN: &[(&str, &str)] = &[
     ("show-hotkey-overlay", "show-hotkey-overlay"),
     ("quit", "quit"),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kdl;
+
+    #[test]
+    fn a_width_changes_by_a_share_of_the_screen() {
+        let said = |text: &str| command(&kdl::parse(text).unwrap()[0]);
+        assert_eq!(said("set-column-width \"+10%\""), Ok("width-by 0.1".into()));
+        assert_eq!(said("set-column-width \"-100%\""), Ok("width-by -1".into()));
+        for wrong in ["", "\"10%\"", "\"+10\"", "\"+101%\"", "\"+x%\"", "10"] {
+            assert!(said(&format!("set-column-width {wrong}")).is_err(), "{wrong}");
+        }
+    }
+}

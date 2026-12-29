@@ -3,7 +3,7 @@
 
 //! Screens and windows, and where each window goes.
 
-use crate::{Look, cluster::Kept, glide::Glide, pill::Asked};
+use crate::{Look, cluster::Kept, glide::Glide, part::Aside, pill::Asked, spring::Spring};
 use makiniri_layout::{Layout, Rect, Strip, Width, WindowId, actions};
 use std::collections::BTreeMap;
 
@@ -65,11 +65,19 @@ pub struct Desk {
     pub(crate) dark: Vec<Screen>,
     /// All windows are shown, small.
     pub(crate) overview: bool,
+    /// Only the windows of this app are shown then.
+    pub(crate) only: Option<String>,
+    /// The way to the overview and back, and the time.
+    pub(crate) zoom: (Spring, u64),
+    /// The windows are aside, and the desktop is seen.
+    pub(crate) aside: Aside,
+    /// The window put away that the keys are on, in the overview.
+    pub(crate) marked: Option<u32>,
     /// What a person does that shows a pill.
     pub(crate) asked: Asked,
     share: Option<f64>,
-    /// A person holds this window out of its column, so far down.
-    pub(crate) lifted: Option<(u32, i32)>,
+    /// A person holds this window out of its column.
+    pub(crate) lifted: Option<crate::float::Lift>,
     /// There is a program to start as an agent.
     pub(crate) agent: bool,
     /// The processes of agents that have no window yet, and the window that
@@ -115,6 +123,10 @@ impl Desk {
             look: Look::default(),
             dark: Vec::new(),
             overview: false,
+            only: None,
+            zoom: Default::default(),
+            aside: Aside::default(),
+            marked: None,
             asked: Asked::default(),
             share: None,
             lifted: None,
@@ -198,6 +210,21 @@ impl Desk {
         self.screens.iter().position(holds).unwrap_or(0)
     }
 
+    /// The screen in use, where the next window opens.
+    #[must_use]
+    pub fn screen_in_use(&self) -> usize {
+        self.layout.display_in_use()
+    }
+
+    /// A person clicked a bar or the wallpaper at this point: its screen is
+    /// the one in use.
+    pub fn use_screen_at(&mut self, x: i32, y: i32) {
+        let at = self.screens.get(self.screen_at(x, y));
+        let key = at.and_then(|s| self.screen_key(&s.name));
+        // Every screen has a display, so this finds one.
+        let _ = key.map(|key| self.layout.go_to_display(key));
+    }
+
     /// A window opened on screen `at`: its number.
     ///
     /// # Errors
@@ -235,6 +262,7 @@ impl Desk {
 
     fn added(&mut self, told: Told) -> u32 {
         self.overview = false;
+        self.aside.wanted = false;
         self.last += 1;
         self.windows.insert(self.last, told);
         self.keep(self.last);
@@ -258,6 +286,7 @@ impl Desk {
     /// A window was clicked, or a dock asks for it: it has the focus. One
     /// put away comes back.
     pub fn focus(&mut self, id: u32) {
+        self.aside.wanted = false;
         self.layout.focus(WindowId(id));
     }
 
@@ -270,6 +299,7 @@ impl Desk {
     /// The window leaves the screen and waits in the dock; its program goes
     /// on.
     pub fn put_away(&mut self, id: u32) {
+        self.note_sizes();
         self.layout.put_away(WindowId(id));
     }
 
@@ -285,6 +315,7 @@ impl Desk {
     ///
     /// No such command, or wrong words for it.
     pub fn command(&mut self, words: &[&str]) -> Result<(), String> {
+        self.aside.wanted = false;
         actions::command(&mut self.layout, words)
     }
 
@@ -307,10 +338,10 @@ impl Desk {
         let mut all = Vec::new();
         self.layout.each_placed(|screen, window, place| {
             let place = place.filter(|_| screen == at && at < self.screens.len());
-            let by = self.lifted.filter(|(id, _)| *id == window.0).map_or(0, |(_, by)| by);
+            let (across, down) = self.lifted.and_then(|lift| lift.of(window.0)).unwrap_or_default();
             all.extend(place.map(|r| {
                 let [x, y, w, h] = whole(r);
-                (window.0, [x, y + by, w, h])
+                (window.0, [x + across, y + down, w, h])
             }));
         });
         all

@@ -7,6 +7,7 @@
 //! when something changes in their folders; only another text counts, so
 //! that a program that writes the same again changes nothing.
 
+use crate::kept::kept;
 use crate::{
     session::{self, Files},
     wm::Wm,
@@ -76,9 +77,8 @@ impl Watch {
             | WatchFlags::MOVED_FROM
             | WatchFlags::DELETE;
         for folder in folders {
-            if let Err(why) = inotify::add_watch(&self.kernel, &folder, what) {
-                eprintln!("makiniri: changes in {} are not seen: {why}", folder.display());
-            }
+            let watched = inotify::add_watch(&self.kernel, &folder, what);
+            kept(watched, format_args!("changes in {} are not seen", folder.display()));
         }
         self.files = files;
     }
