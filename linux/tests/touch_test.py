@@ -7,6 +7,7 @@ Run it as `session_test.py` is run. It takes about ten seconds.
 """
 
 import json
+import signal
 import socket
 import sys
 import threading
@@ -65,6 +66,19 @@ class TouchTests(Trial):
         for seconds, to, wanted in ((0.05, None, ["down", "up"]), (0.4, None, right), (0.4, (0.6, 0.02), ["down", "up"])):
             self.tap(0.5, 0.02, seconds=seconds, to=to)
             self.assertEqual([bar.stdout.readline().strip() for _ in wanted], wanted, (seconds, to))
+
+    def test_a_tap_stays_a_tap_on_a_busy_computer(self):
+        """The window manager comes to its end late: what counts is how long the finger was there."""
+        bar = self.start([sys.executable, str(HERE / "guest.py"), "presses"])
+        self.assertEqual(bar.stdout.readline(), "ready\n")
+        finger = threading.Thread(target=self.tap, args=(0.5, 0.02, 0.1))
+        finger.start()
+        time.sleep(0.1)
+        self.manager.send_signal(signal.SIGSTOP)
+        time.sleep(0.8)
+        self.manager.send_signal(signal.SIGCONT)
+        finger.join()
+        self.assertEqual([bar.stdout.readline().strip() for _ in range(2)], ["down", "up"])
 
     def test_three_fingers_go_along_the_strip(self):
         """From the window that was in use, not from the one under the first finger."""

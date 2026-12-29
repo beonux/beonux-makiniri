@@ -63,9 +63,13 @@ impl Wm {
             return;
         }
         let alone = self.hands.glass.is_one() && self.is_for_menus(location);
-        self.hands.rests = alone.then(|| Rest::new(event.slot(), location));
-        self.hands.tap = self.hands.glass.is_one().then(|| Rest::new(event.slot(), location));
-        self.hands.rim = self.rim_under(event.slot(), location);
+        self.hands.rests = alone.then(|| Rest::new(event.slot(), location, event.time()));
+        self.hands.tap = self
+            .hands
+            .glass
+            .is_one()
+            .then(|| Rest::new(event.slot(), location, event.time()));
+        self.hands.rim = self.rim_under(event.slot(), location, event.time());
         self.clocks.finger = location.into();
         let mut under = self.under(location);
         let root = under.as_ref().map(|(surface, _)| root(surface));

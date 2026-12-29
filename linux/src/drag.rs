@@ -105,7 +105,7 @@ impl Wm {
 
     /// The rim of a window under the only finger, unless a bar is there.
     #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-    pub fn rim_under(&self, finger: TouchSlot, at: Point<f64, Logical>) -> Option<(Rest, u32, Edges)> {
+    pub fn rim_under(&self, finger: TouchSlot, at: Point<f64, Logical>, time: InputTime) -> Option<(Rest, u32, Edges)> {
         let bar = self
             .under(at)
             .and_then(|(s, _)| self.layer_of(&crate::windows::root(&s)));
@@ -114,7 +114,7 @@ impl Wm {
             return None;
         }
         let (id, edges) = self.desk.rim_at(at.x as i32, at.y as i32)?;
-        Some((Rest::new(finger, at), id, edges))
+        Some((Rest::new(finger, at, time), id, edges))
     }
 
     /// A finger that came down on the rim of a window is here now. Once it has

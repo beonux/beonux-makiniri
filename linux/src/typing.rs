@@ -35,6 +35,8 @@ pub struct Typing {
     owner: Option<i32>,
     /// When the finger left.
     left: Option<Instant>,
+    /// What it came down on: a window, a bar or a menu.
+    place: Option<ObjectId>,
     /// A finger was used last, and no key and no mouse.
     touch: bool,
     /// That person is in a field for text.
@@ -83,6 +85,7 @@ impl Wm {
     /// A finger, or a button of the mouse, goes down here.
     pub fn note_typing(&mut self, at: Point<f64, Logical>) {
         let under = self.under(at).map(|(surface, _)| root(&surface));
+        self.hands.typing.place = under.as_ref().map(Resource::id);
         let keyboard = under.filter(|s| self.layer_of(s).is_some_and(|l| l.namespace() == NAME));
         let owner = keyboard.and_then(|s| s.client());
         let owner = owner.and_then(|client| client.get_credentials(&self.display).ok());
@@ -131,12 +134,17 @@ impl Wm {
     }
 
     /// It has said all. In use it counts, once: it speaks at every letter.
+    /// The finger must have been there, or on a key of ours: a window that is
+    /// in use again because a panel closed did not ask for anything.
     pub fn hears_field(&mut self, field: &ZwpTextInputV3) {
         let said = self.hands.typing.kind.take() == Some(field.id());
         let mut used = false;
         let texts = self.seat.text_input().clone();
         texts.with_active_text_input(|active, _| used = active == field);
-        if said && used && !std::mem::replace(&mut self.hands.typing.field, true) {
+        let new = said && used && !std::mem::replace(&mut self.hands.typing.field, true);
+        let typing = &self.hands.typing;
+        let there = texts.focus().map(|surface| root(&surface).id());
+        if new && (typing.owner.is_some() || typing.place == there) {
             self.with_text(true);
         }
     }

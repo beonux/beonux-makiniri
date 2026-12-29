@@ -12,10 +12,9 @@ use smithay::{
     input::pointer::ButtonEvent,
     utils::{Logical, Point, SERIAL_COUNTER},
 };
-use std::time::{Duration, Instant};
 
-/// A shorter touch is a click.
-const LONG: Duration = Duration::from_millis(500);
+/// A shorter touch is a click. In microseconds, as the glass counts.
+const LONG: u64 = 500_000;
 
 /// A finger is never quite still.
 const STILL: f64 = 13.0;
@@ -27,12 +26,12 @@ const RIGHT: u32 = 0x111;
 pub struct Rest {
     finger: TouchSlot,
     at: Point<f64, Logical>,
-    since: Instant,
+    /// When, by the clock of the glass: we may hear of it late.
+    since: InputTime,
 }
 
 impl Rest {
-    pub fn new(finger: TouchSlot, at: Point<f64, Logical>) -> Self {
-        let since = Instant::now();
+    pub fn new(finger: TouchSlot, at: Point<f64, Logical>, since: InputTime) -> Self {
         Self { finger, at, since }
     }
 
@@ -48,8 +47,8 @@ impl Rest {
     }
 
     /// Where it asks for a menu when this finger leaves.
-    fn asks(&self, finger: TouchSlot) -> Option<Point<f64, Logical>> {
-        (finger == self.finger && self.since.elapsed() >= LONG).then_some(self.at)
+    fn asks(&self, finger: TouchSlot, now: InputTime) -> Option<Point<f64, Logical>> {
+        (finger == self.finger && now.micros().saturating_sub(self.since.micros()) >= LONG).then_some(self.at)
     }
 }
 
@@ -63,7 +62,7 @@ impl Wm {
     /// A finger leaves. If it rested long enough, the shell hears of the
     /// right button instead. Whether it did.
     pub fn asks_for_menu(&mut self, finger: TouchSlot, time: InputTime) -> bool {
-        let Some(at) = self.hands.rests.take().and_then(|rest| rest.asks(finger)) else {
+        let Some(at) = self.hands.rests.take().and_then(|rest| rest.asks(finger, time)) else {
             return false;
         };
         let pointer = self.mouse.clone();

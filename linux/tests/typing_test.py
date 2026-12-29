@@ -229,6 +229,20 @@ class TypingTests(Trial):
             self.tap(0.75, 0.6)
             use(True)
             self.assertEqual(told(), [True], "a finger again, and the same field")
+            use(False)
+            told()
+            self.tap(0.5, 0.05)
+            use(True)
+            self.assertEqual(told(), [True], "a key of the keyboard went to the next field")
+            use(False)
+            told()
+            self.drawn.kill()
+            self.drawn.wait()
+            bar = self.start([sys.executable, str(HERE / "guest.py"), "presses"])
+            self.assertEqual(bar.stdout.readline(), "ready\n")
+            self.tap(0.5, 0.02)
+            use(True)
+            self.assertEqual(told(), [], "the finger was on the bar, and the window only came back")
 
 
 if __name__ == "__main__":
