@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-NAME = re.compile(r"(?<![-./_@:\w])beonux\b(?![-./_:@=]\w|[-/_@=])|\bbeon[iy]x\b", re.IGNORECASE)
+NAME = re.compile(r"(?<![-./_@:\w])beonux\b(?![-./_:@=]\w|[-/_@=])|\b(?:beonix|beonyx)\b", re.IGNORECASE)
 NOT_PROSE = re.compile(
     r"^ *(```|~~~).*?^ *\1|<!--.*?-->|`[^`\n]*`|\]\([^)\n]*\)|<[^>\n]*>|https?://\S+|\"[^\"\n]*\"|“[^”\n]*”",
     re.MULTILINE | re.DOTALL,
