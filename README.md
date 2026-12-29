@@ -40,7 +40,7 @@
 **Library reference**
 
 - [Capabilities at a glance](#capabilities-at-a-glance): the current surface by theme
-- [Ecosystem comparison](#ecosystem-comparison): short matrix; full table at [`docs/COMPARISON.md`](docs/COMPARISON.md)
+- [Ecosystem comparison](#ecosystem-comparison): what is compared, and what is not yet
 - [Benchmarks](#benchmarks): headline numbers; full table at [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)
 - [Features](#features): module-level capability list
 - [Configuration](#configuration): core options
@@ -275,7 +275,7 @@ paneru, rift, AeroSpace, Nehir, Stay and Moom in five recorded workflows
 | :--- | :---: | :---: | :---: |
 | **Makiniri** | alpha | yes | none |
 
-See [`docs/COMPARISON.md`](docs/COMPARISON.md) for the evidence and complete matrix (written with P1.18).
+What it has of niri's commands, one by one, is in [`docs/PARITY.md`](docs/PARITY.md).
 
 ---
 
@@ -286,9 +286,9 @@ The layout model is measured; how fast macOS applies a frame is not yet
 
 | Scenario | Result | Environment |
 | :--- | ---: | :--- |
-| `makiniri-strip` command and reply, 200 windows, p95 | 2.3 µs (gate: 12 µs) | MacBook Neo, `cargo xtask bench`, 2026-12-18 |
+| `makiniri-strip` command and reply, 200 windows, p95 | 2.1 µs (gate: 12 µs) | MacBook Pro (M1 Pro), `make bench`, 2026-12-29 |
 
-See [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) for methodology and full results (written with P0.2).
+See [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) for methodology and full results.
 
 ---
 
