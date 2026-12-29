@@ -10,6 +10,17 @@
 
 use crate::setup::Held;
 
+/// What follows a key that did something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum After {
+    /// Nothing.
+    Nothing,
+    /// The same again, while it is held.
+    Again,
+    /// A person types into what it opened.
+    Typing,
+}
+
 /// Terminals, by the start of their names.
 const TERMINALS: [&str; 9] = [
     "kitty",

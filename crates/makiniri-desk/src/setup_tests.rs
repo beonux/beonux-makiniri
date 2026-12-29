@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{Does, Held, Keyboard, Setup, check};
-use crate::Desk;
+use crate::{Desk, hand::After};
 use makiniri_ipc::Shape;
 
 const LOGO: Held = Held {
@@ -91,10 +91,12 @@ fn a_held_key_goes_on_unless_it_must_not() {
             Mod+H { focus-column-left; }
             Mod+T repeat=false { spawn "kitty"; }
             Mod+Q { close-window; }
+            Mod+S types-into=true { spawn "launcher"; }
         }"#,
     );
-    let goes_on = ["h", "t", "q", "x"].map(|key| setup.repeats(LOGO, key));
-    assert_eq!(goes_on, [true, false, false, false]);
+    let after = ["h", "t", "q", "x", "s"].map(|key| setup.after(LOGO, key));
+    let nothing = After::Nothing;
+    assert_eq!(after, [After::Again, nothing, nothing, nothing, After::Typing]);
 }
 
 #[test]
@@ -341,6 +343,6 @@ fn the_keys_do_what_the_corners_do() {
     };
     for (key, does) in [("a", Does::App), ("d", Does::Aside)] {
         assert_eq!(setup.does(logo, key, false), Some(&does));
-        assert!(!setup.repeats(logo, key));
+        assert_eq!(setup.after(logo, key), After::Nothing);
     }
 }

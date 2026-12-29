@@ -9,7 +9,11 @@
 //! over an earlier one, so a file that is included last has the last word.
 //! What the desk cannot do is named in `left`, never dropped in silence.
 
-use crate::{Corners, Look, cursor::is_name, hand::chord};
+use crate::{
+    Corners, Look,
+    cursor::is_name,
+    hand::{After, chord},
+};
 use makiniri_ipc::{Shape, TURNS};
 use makiniri_layout::{
     actions, config,
@@ -66,8 +70,7 @@ pub struct Bind {
     key: String,
     /// It works on a locked screen too.
     locked: bool,
-    /// It goes on while the key is held.
-    repeats: bool,
+    after: After,
     does: Does,
     /// What it does, in a person's words.
     title: Option<String>,
@@ -245,12 +248,16 @@ impl Setup {
                     does,
                     Does::Close | Does::Full | Does::Float | Does::Overview | Does::App | Does::Aside | Does::Quit
                 );
-                let repeats = !once && !says("repeat", false);
+                let after = match says("types-into", true) {
+                    true => After::Typing,
+                    false if once || says("repeat", false) => After::Nothing,
+                    false => After::Again,
+                };
                 self.binds.push(Bind {
                     held,
                     key,
                     locked,
-                    repeats,
+                    after,
                     does,
                     title: node.props.iter().find_map(titled),
                 });
@@ -362,11 +369,10 @@ impl Setup {
         (found.locked || !locked).then_some(&found.does)
     }
 
-    /// Whether this key goes on doing it while it is held. A window is
-    /// closed once.
+    /// What follows this key. A window is closed once.
     #[must_use]
-    pub fn repeats(&self, held: Held, key: &str) -> bool {
-        self.bound(held, key).is_some_and(|b| b.repeats)
+    pub fn after(&self, held: Held, key: &str) -> After {
+        self.bound(held, key).map_or(After::Nothing, |b| b.after)
     }
 
     /// What this key does, in the words of the file.

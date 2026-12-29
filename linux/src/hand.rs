@@ -6,7 +6,8 @@
 
 use crate::wm::Wm;
 use makiniri_desk::{
-    Way, hand,
+    Way,
+    hand::{self, After},
     setup::{Does, Held},
 };
 use makiniri_ipc::{Action, used};
@@ -27,6 +28,8 @@ pub struct Ours {
     pub keys: Vec<Keycode>,
     /// The one that an app got with other keys held than the person holds.
     lent: Option<Keycode>,
+    /// Those that wait for a launcher.
+    pub early: Option<crate::early::Early>,
     all: KeyboardShortcutsInhibitState,
 }
 
@@ -36,6 +39,7 @@ impl Ours {
         Self {
             keys: Vec::new(),
             lent: None,
+            early: None,
             all: KeyboardShortcutsInhibitState::new::<Wm>(display),
         }
     }
@@ -75,8 +79,8 @@ pub enum Pressed {
     Console(u32),
     /// What the pill of a window offers.
     Offer(u32, &'static str),
-    /// What the config file says of it, and whether it goes on.
-    Does(Does, bool),
+    /// What the config file says of it, and what follows.
+    Does(Does, After),
     /// A way through the overview.
     See(Way),
     /// The app gets it, as if these were held.
@@ -128,7 +132,7 @@ impl Wm {
         let name = self.name_at(held, key.raw_code().raw(), name);
         match self.setup.does(held, &name, self.locked.state.hides()) {
             Some(does) => {
-                let does = Pressed::Does(does.clone(), self.setup.repeats(held, &name));
+                let does = Pressed::Does(does.clone(), self.setup.after(held, &name));
                 self.tell_keys(held, &name);
                 FilterResult::Intercept(does)
             }

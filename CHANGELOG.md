@@ -26,6 +26,9 @@ All notable changes are recorded here, in the form of
   A terminal hears only of the letters it has a use for (C, V, T, N, W and the
   size of its letters); any other one it wrote out as signs. Kitty also gets
   A, F, S, X and Z, for the text editor that runs in it.
+- On Linux, `types-into=true` on a key says that it opens something to type
+  into, as a launcher. What is typed before that is on the screen waits for
+  it, one second at most, and no longer goes to the window in use.
 - On Linux, a touch into a field for text that is already in use, or into a
   terminal, asks for the keyboard on the screen again after it was closed.
 - On Linux, a corner of the screen shows all windows, those of the app in use,

@@ -343,6 +343,7 @@ impl Wm {
             self.tell_scales();
             self.place_windows();
             self.give_focus();
+            self.launcher_came();
             self.tell_shell();
             self.tell_docks();
             self.tell_sharers();

@@ -7,6 +7,7 @@ use crate::kept::kept;
 use crate::{bars::in_front, hand::Pressed, plain, wm::Wm};
 use makiniri_desk::{
     Way,
+    hand::After,
     setup::{Does, Held},
 };
 use makiniri_ipc::Action;
@@ -20,7 +21,10 @@ use smithay::{
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
     },
     desktop::{WindowSurfaceType, layer_map_for_output},
-    input::pointer::{AxisFrame, ButtonEvent, MotionEvent},
+    input::{
+        keyboard::Keycode,
+        pointer::{AxisFrame, ButtonEvent, MotionEvent},
+    },
     reexports::{
         calloop::{
             LoopHandle,
@@ -100,7 +104,10 @@ impl Wm {
         match event {
             InputEvent::Keyboard { event } => {
                 self.with_finger(false);
-                self.key::<B>(&event);
+                let (key, state, time) = (event.key_code(), event.state(), event.time());
+                if !self.is_early(key, state, time) {
+                    self.key(key, state, time);
+                }
             }
             InputEvent::PointerMotion { event } => {
                 self.with_finger(false);
@@ -118,38 +125,36 @@ impl Wm {
         }
     }
 
-    fn key<B: InputBackend>(&mut self, event: &B::KeyboardKeyEvent) {
+    /// A key goes down or up.
+    pub fn key(&mut self, code: Keycode, state: KeyState, time: InputTime) {
         let keyboard = self.keyboard.clone();
         self.held.take().into_iter().for_each(|t| self.events.remove(t));
-        let (serial, down) = (SERIAL_COUNTER.next_serial(), event.state() == KeyState::Pressed);
-        let pressed = keyboard.input(
-            self,
-            event.key_code(),
-            event.state(),
-            serial,
-            event.time(),
-            |wm, held, key| wm.meant(*held, &key, down),
-        );
+        let (serial, down) = (SERIAL_COUNTER.next_serial(), state == KeyState::Pressed);
+        let pressed = keyboard.input(self, code, state, serial, time, |wm, held, key| {
+            wm.meant(*held, &key, down)
+        });
         self.super_key(keyboard.modifier_state().logo);
         self.shell_used = self.bar_with_keys().map(|_| Instant::now()).or(self.shell_used);
         if let Some(Pressed::Hand(held)) = pressed {
-            return self.lend(event.key_code(), held, event.time());
+            return self.lend(code, held, time);
         }
         if !down {
-            self.take_back(event.key_code());
+            self.take_back(code);
         }
         if down && pressed.is_some() {
-            self.ours.keys.push(event.key_code());
+            self.ours.keys.push(code);
         }
         match pressed {
             Some(Pressed::Console(n)) => {
                 kept(self.session.change_vt(n.cast_signed()), "no other session");
             }
             Some(Pressed::Offer(id, name)) => self.choose(id, name),
-            Some(Pressed::Does(does, goes_on)) => {
+            Some(Pressed::Does(does, after)) => {
                 self.carry(&does);
-                if goes_on {
-                    self.hold_key(does);
+                match after {
+                    After::Again => self.hold_key(does),
+                    After::Typing => self.wait_for_launcher(),
+                    After::Nothing => {}
                 }
             }
             Some(Pressed::See(way)) => {
