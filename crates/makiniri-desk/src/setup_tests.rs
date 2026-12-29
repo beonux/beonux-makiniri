@@ -354,3 +354,10 @@ fn the_keys_do_what_the_corners_do() {
         assert_eq!(setup.after(logo, key), After::Nothing);
     }
 }
+
+#[test]
+fn a_word_that_changes_nothing_is_told() {
+    let setup = alone("window-rule { match app-id=\"^film$\"; open-floating true; tiled-state false; }");
+    assert_eq!(setup.left.len(), 1);
+    assert!(setup.left[0].starts_with("line 1: window-rule: tiled-state changes nothing"));
+}

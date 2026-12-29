@@ -77,6 +77,8 @@ pub struct Bind {
     title: Option<String>,
 }
 
+const TILED: &str = "tiled-state changes nothing: a window in a column has it, and one that floats has not";
+
 /// Whether a program that works for a person may ask to see the desktop.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Agents {
@@ -194,6 +196,9 @@ impl Setup {
                 if node.children.iter().any(floats) {
                     self.floats.add(node);
                 }
+                let told = node.children.iter().filter(|c| c.name == "tiled-state");
+                let left = told.map(|c| format!("line {}: window-rule: {TILED}", c.line));
+                self.left.extend(left);
             }
             "input" => node.children.iter().for_each(|d| self.device(d)),
             _ => {}

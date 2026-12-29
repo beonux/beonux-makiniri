@@ -20,6 +20,9 @@ All notable changes are recorded here, in the form of
   person lets it go on; Super+Alt+Escape stops it in every app; so do the
   lock and the end of the shell that shows the Stop button. It cannot click
   or type yet.
+- On Linux, each window hears on which screen it is, and one that floats is
+  no longer told that it has neighbours. GTK never let such a window change
+  its size.
 - On Linux, `pictures-by` names the programs that may take pictures of the
   screen without a question. A script that starts one of them gets none.
 - On Linux, a window that floats by a rule may choose another size later:

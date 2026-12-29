@@ -10,11 +10,15 @@ It takes about ten seconds.
 
 import glob
 import itertools
+import os
 import pathlib
+import struct
 import sys
 import time
 import unittest
+from unittest import mock
 
+import programs_test
 import screen
 import trial
 from keyboard import keyboard, mouse, pointer
@@ -127,6 +131,25 @@ class ScreensTests(Screens):
         keys = "".join(f"Mod+Ctrl+{way} {{ move-column-to-monitor-{way.lower()}; }}\n" for way in ways)
         config.write_text(f"binds {{\n{keys}}}\n", encoding="utf-8")
         return [trial.PROGRAM, "-c", str(config)]
+
+    def test_a_window_hears_on_which_screen_it_is(self):
+        """With its menus. A program asks how large that screen is before it chooses a size."""
+        with mock.patch.dict(os.environ, self.env):
+            program = programs_test.Program()
+        self.addCleanup(program.socket.close)
+        outputs = [program.bind_one(name, which) for name, which in program.every if name == "wl_output"]
+        surface = program.open()
+        program.look()
+        first = struct.unpack("<I", program.last_of(surface, 0))[0]
+        self.assertIn(first, outputs)
+        self.assertIsNone(program.last_of(surface, 1), "it left none")
+        with keyboard() as press:
+            time.sleep(0.5)
+            press("super+ctrl+right")
+            program.look(1)
+        (other,) = set(outputs) - {first}
+        self.assertEqual(struct.unpack("<I", program.last_of(surface, 0))[0], other)
+        self.assertEqual(struct.unpack("<I", program.last_of(surface, 1))[0], first)
 
     def test_a_window_glides_to_the_next_screen(self):
         """It arrives there while it still leaves the first one, and then it is gone from it."""

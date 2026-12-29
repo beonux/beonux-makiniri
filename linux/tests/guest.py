@@ -32,7 +32,7 @@ class Guest(Wayland):
         super().__init__()
         self.find()
         self.compositor = self.bind("wl_compositor", 4)
-        self.shm, self.shell = self.bind("wl_shm"), self.bind("xdg_wm_base")
+        self.shm, self.shell = self.bind("wl_shm"), self.bind("xdg_wm_base", 2)
         self.seat = self.bind("wl_seat")
         self.windows, self.sizes = {}, {}
 

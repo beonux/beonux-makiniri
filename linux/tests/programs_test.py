@@ -426,6 +426,25 @@ class ProgramTests(Programs):
         program.look()
         self.assertIn(MENU.to_bytes(3), colours(self.card))
 
+    def test_a_window_that_floats_has_no_neighbours(self):
+        """A program keeps the size of a tiled window, so one that floats is not told that it is."""
+        program = self.program()
+        program.open()
+        program.look()
+        (top,) = program.sizes
+
+        def tiled():
+            """The states of the four sides, 5 to 8, in the last configure."""
+            body = program.last_of(top, 0)
+            states = struct.unpack(f"<{(len(body) - 12) // 4}I", body[12:])
+            return [state for state in states if 5 <= state <= 8]
+
+        self.assertEqual(tiled(), [5, 6, 7, 8])
+        for floats in (True, False):
+            self.act("ToggleWindowFloating", id=None)
+            program.look()
+            self.assertEqual(tiled(), [] if floats else [5, 6, 7, 8])
+
     def test_a_window_floats_where_its_title_bar_is_let_go(self):
         """Far enough down it is not put away; with Super it would be."""
         self.act("CloseWindow", id=1)

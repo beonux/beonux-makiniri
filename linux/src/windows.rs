@@ -178,6 +178,9 @@ impl Wm {
             .collect();
         for (id, [_, _, w, h]) in &shown {
             let wide = self.desk.is_wide(*id);
+            // A program keeps the size of a window with a neighbour. One
+            // that floats has none, and may choose another size.
+            let floats = self.desk.floats(*id);
             let bounds = self.desk.place_of(*id).map(|(s, _)| (s.free[2], s.free[3]).into());
             let Some(top) = self.windows.get(id).and_then(Window::toplevel) else {
                 continue;
@@ -186,7 +189,11 @@ impl Wm {
                 state.size = (!self.sizeless.contains(id)).then_some((*w, *h).into());
                 state.bounds = bounds;
                 for tiled in [State::TiledLeft, State::TiledRight, State::TiledTop, State::TiledBottom] {
-                    state.states.set(tiled);
+                    if floats {
+                        state.states.unset(tiled);
+                    } else {
+                        state.states.set(tiled);
+                    }
                 }
                 for (what, is) in [
                     (State::Fullscreen, full.contains(id)),
