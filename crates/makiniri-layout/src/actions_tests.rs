@@ -33,10 +33,12 @@ fn words(name: &str) -> &'static str {
 fn the_protocol_takes_every_command_listed() {
     for action in ACTIONS {
         let mut s = Session::default();
-        s.handle("viewport 0 0 1200 800 12");
-        s.handle("open 1");
-        s.handle("open 2");
-        let reply = s.handle(&format!("{} {}", action.name, words(action.name))).to_owned();
+        s.reply_to("viewport 0 0 1200 800 12");
+        s.reply_to("open 1");
+        s.reply_to("open 2");
+        let reply = s
+            .reply_to(&format!("{} {}", action.name, words(action.name)))
+            .to_owned();
         assert!(!reply.starts_with("error"), "{action:?}: {reply}");
     }
 }
@@ -48,12 +50,12 @@ fn a_command_not_listed_is_unknown() {
     // A line is read before the session is looked at (plan P1.4): an
     // unknown command is unknown even before a viewport, and a known one
     // is told to send one.
-    assert_eq!(s.handle("fly"), "error unknown command `fly`\nend\n");
+    assert_eq!(s.reply_to("fly"), "error unknown command `fly`\nend\n");
     for line in ["open 1", "undo"] {
-        assert_eq!(s.handle(line), "error send viewport first\nend\n", "{line}");
+        assert_eq!(s.reply_to(line), "error send viewport first\nend\n", "{line}");
     }
-    s.handle("viewport 0 0 1200 800 12");
-    assert_eq!(s.handle("fly"), "error unknown command `fly`\nend\n");
+    s.reply_to("viewport 0 0 1200 800 12");
+    assert_eq!(s.reply_to("fly"), "error unknown command `fly`\nend\n");
 }
 
 #[test]
@@ -136,7 +138,7 @@ fn names_are_unique_and_debug_shows_the_name() {
 #[test]
 fn a_command_whose_words_are_wrong_says_so() {
     let mut s = Session::default();
-    s.handle("viewport 0 0 1200 800 12");
+    s.reply_to("viewport 0 0 1200 800 12");
     for line in [
         "share 2",
         "share 0.5 x",
@@ -145,9 +147,9 @@ fn a_command_whose_words_are_wrong_says_so() {
         "close",
         "workspace 0",
     ] {
-        assert!(s.handle(line).starts_with("error "), "{line}");
+        assert!(s.reply_to(line).starts_with("error "), "{line}");
     }
-    assert!(s.handle("share 0.5").starts_with("error no column to size"));
+    assert!(s.reply_to("share 0.5").starts_with("error no column to size"));
 }
 
 #[test]

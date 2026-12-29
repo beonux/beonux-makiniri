@@ -255,7 +255,7 @@ fn a_screen_is_changed_only_as_far_as_makes_sense() {
 }
 
 #[test]
-fn a_screen_is_turned_and_put_in_its_place() {
+fn a_request_turns_a_screen_and_puts_it_in_its_place() {
     use super::Shape;
     let shape = |action: &str| {
         let line = format!(r#"{{"Output":{{"output":"DP-1","action":{action}}}}}"#);

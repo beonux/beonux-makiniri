@@ -78,7 +78,7 @@ class HandTests(Trial):
         )
         self.assertEqual(held, 0)
 
-    def test_shift_stays(self):
+    def test_shift_stays_with_a_shortcut(self):
         """Super, Shift and A is Control, Shift and A."""
         said, _ = self.heard("super+shift+a")
         self.assertEqual(said[0][2] & (SHIFT | CONTROL | LOGO), SHIFT | CONTROL)
@@ -109,7 +109,7 @@ class SignTests(HandTests):
     binds = (
         'binds { Mod+T hotkey-overlay-title="A test" { spawn "true"; }; Mod+Alt+Right { focus-column-right; }; Ctrl+Y { spawn "true"; }; }'
     )
-    test_a_letter_comes_with_control = test_shift_stays = None
+    test_a_letter_comes_with_control = test_shift_stays_with_a_shortcut = None
     test_a_terminal_and_another_computer_are_different = test_our_own_keys_reach_no_app = None
     test_a_terminal_writes_no_signs_for_a_key_that_does_nothing = None
 
@@ -131,7 +131,7 @@ class SignTests(HandTests):
 class EveryKeyTests(HandTests):
     """A program that asks for every key, as Settings does for a new shortcut."""
 
-    test_a_letter_comes_with_control = test_shift_stays = None
+    test_a_letter_comes_with_control = test_shift_stays_with_a_shortcut = test_our_own_keys_reach_no_app = None
     test_a_terminal_and_another_computer_are_different = test_a_terminal_writes_no_signs_for_a_key_that_does_nothing = None
 
     def asked(self, program, surface):
@@ -139,7 +139,7 @@ class EveryKeyTests(HandTests):
         manager = program.bind("zwp_keyboard_shortcuts_inhibit_manager_v1")
         program.send(manager, 1, program.new(), surface, program.seat)
 
-    def test_our_own_keys_reach_no_app(self):
+    def test_a_program_that_asks_hears_our_own_keys(self):
         """They do now, with what is held."""
         said, _ = self.heard("super+t")
         self.assertEqual([(key, with_ & (CONTROL | LOGO)) for key, _, with_ in said[:1]], [(LETTER_T, LOGO)])
@@ -149,19 +149,21 @@ class AsPressedTests(HandTests):
     """Without the setting an app hears what a person presses."""
 
     asks = ""
+    test_a_letter_comes_with_control = test_shift_stays_with_a_shortcut = None
+    test_a_terminal_and_another_computer_are_different = None
     test_a_terminal_writes_no_signs_for_a_key_that_does_nothing = None  # it does, and nobody asked for more
 
-    def test_a_letter_comes_with_control(self):
+    def test_a_letter_comes_with_super(self):
         """It comes with Super."""
         said, _ = self.heard("super+a")
         self.assertEqual(said[0][2] & (CONTROL | LOGO), LOGO)
 
-    def test_shift_stays(self):
+    def test_shift_and_super_stay_as_pressed(self):
         """With Super, too."""
         said, _ = self.heard("super+shift+a")
         self.assertEqual(said[0][2] & (SHIFT | CONTROL | LOGO), SHIFT | LOGO)
 
-    def test_a_terminal_and_another_computer_are_different(self):
+    def test_a_terminal_hears_the_same_as_every_app(self):
         """They are not, without the setting."""
         said, _ = self.heard("super+a", app="kitty")
         self.assertEqual(said[0][2] & (SHIFT | CONTROL | LOGO), LOGO)
@@ -171,7 +173,7 @@ class NumberTests(HandTests):
     """A French keyboard, where the first number needs Shift."""
 
     asks = 'input { keyboard { xkb { layout "fr"; }; }; }'
-    test_a_letter_comes_with_control = test_shift_stays = None
+    test_a_letter_comes_with_control = test_shift_stays_with_a_shortcut = None
     test_a_terminal_and_another_computer_are_different = test_our_own_keys_reach_no_app = None
     test_a_terminal_writes_no_signs_for_a_key_that_does_nothing = None
 

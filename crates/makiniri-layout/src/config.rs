@@ -171,7 +171,7 @@ fn layout(config: &mut Config, node: &Node) {
             _ => config.ignored(node, &path, "takes \"never\", \"always\" or \"on-overflow\""),
         },
         "always-center-single-column" => flag(config, node, &path, name),
-        "gaps" => match first_num(node) {
+        "gaps" => match first_number(node) {
             Some(points) if (0.0..=200.0).contains(&points) => {
                 config.applied(node, &path, format!("gaps {points}"));
             }
@@ -231,7 +231,7 @@ pub(crate) fn width(node: &Node) -> Option<f64> {
 
 fn proportion(node: &Node) -> Option<f64> {
     (node.name == "proportion")
-        .then(|| first_num(node))
+        .then(|| first_number(node))
         .flatten()
         .filter(|share| (0.05..=1.0).contains(share))
 }
@@ -296,7 +296,7 @@ fn animations(config: &mut Config, node: &Node) {
         let path = format!("animations.{}", child.name);
         match child.name.as_str() {
             "off" => config.applied(child, &path, "animations off".to_owned()),
-            "slowdown" => match first_num(child) {
+            "slowdown" => match first_number(child) {
                 Some(factor) if (0.1..=10.0).contains(&factor) => {
                     config.applied(child, &path, format!("animations-slowdown {factor}"));
                 }
@@ -328,7 +328,7 @@ pub(crate) fn first_str(node: &Node) -> Option<&str> {
     }
 }
 
-pub(crate) fn first_num(node: &Node) -> Option<f64> {
+pub(crate) fn first_number(node: &Node) -> Option<f64> {
     match node.args.first() {
         Some(Value::Num(number)) => Some(*number),
         _ => None,

@@ -62,7 +62,7 @@ binds {
         self.press("super+a", 1.0)
         self.assertEqual(self.many.read_text(encoding="utf-8"), "a\n")
 
-    def test_every_arrow_in_the_overview(self):
+    def test_every_arrow_works_in_the_overview(self):
         """Also down, and a key that means nothing there."""
         self.press("super+tab")
         for key in ("down", "up", "a"):
@@ -86,7 +86,7 @@ binds {
         time.sleep(0.3)
         self.assertEqual(self.layouts(), before)
 
-    def test_a_click_on_a_part_of_a_window(self):
+    def test_a_click_on_a_part_of_a_window_brings_it_to_the_front(self):
         """A picture inside it, such as a film, belongs to it: the window comes to the front."""
         program = self.program()
         hand = program.new()
@@ -114,7 +114,7 @@ binds {
         program.look()
         self.assertEqual(self.ask("FocusedWindow")["Ok"]["FocusedWindow"]["id"], 2)
 
-    def test_a_finger_on_a_part_of_a_window(self):
+    def test_a_finger_on_a_part_of_a_window_brings_it_to_the_front(self):
         """As a click; and a palm is no finger."""
         program = self.program()
         surface = program.open()

@@ -76,7 +76,7 @@ class GuestTests(Trial):
             guest.stdin.write("\n")
             guest.stdin.flush()
 
-    def test_nobody_there(self):
+    def test_a_guest_hears_that_nobody_is_there(self):
         """It is told, and again when a key is pressed."""
         press = self.plug(keyboard())
         guest = self.guest("idle")

@@ -89,7 +89,7 @@ class ShortcutTests(trial.Trial):
 class English(ShortcutTests):
     """QWERTY."""
 
-    def test_every_shortcut(self):
+    def test_every_shortcut_works_on_an_english_keyboard(self):
         """Each one does something."""
         self.expect_all()
 
@@ -99,7 +99,7 @@ class German(ShortcutTests):
 
     layout = "de"
 
-    def test_every_shortcut(self):
+    def test_every_shortcut_works_on_a_german_keyboard(self):
         """Each one does something."""
         self.expect_all()
 
@@ -109,7 +109,7 @@ class French(ShortcutTests):
 
     layout = "fr"
 
-    def test_every_shortcut(self):
+    def test_every_shortcut_works_on_a_french_keyboard(self):
         """Each one does something."""
         self.expect_all()
 

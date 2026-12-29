@@ -54,9 +54,9 @@ pub fn nearest_rank(sorted: &[Duration], percent: usize) -> Duration {
 /// Time `rounds` commands of the mix on a strip of `windows` windows.
 pub fn measure(windows: usize, rounds: usize) -> Stats {
     let mut session = Session::default();
-    session.handle("viewport 0 0 1512 945 12");
+    session.reply_to("viewport 0 0 1512 945 12");
     for id in 0..windows {
-        session.handle(&format!("open {id}"));
+        session.reply_to(&format!("open {id}"));
     }
     let mut samples: Vec<Duration> = (0..rounds)
         .map(|round| {

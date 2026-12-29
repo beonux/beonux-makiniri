@@ -249,8 +249,9 @@ class BrokenConfigTests(SessionTests):
     test_a_screen_takes_another_size_and_scale = None
     test_a_window_fills_the_screen = None
     test_a_window_takes_the_golden_share = None
+    test_it_answers_and_ends = None
 
-    def test_it_answers_and_ends(self):
+    def test_the_window_is_there_and_requests_are_answered(self):
         """The window of the test is there, and requests are answered."""
         self.assertIn("Ok", self.ask("Version"))
 

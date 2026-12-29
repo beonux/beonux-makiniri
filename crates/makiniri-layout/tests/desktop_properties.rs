@@ -76,7 +76,7 @@ impl World {
 
     fn send(&mut self, line: &str) {
         self.log.push(line.to_owned());
-        self.session.handle(line);
+        self.session.reply_to(line);
     }
 
     fn on_shown(&self) -> Vec<u32> {

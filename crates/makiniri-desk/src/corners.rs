@@ -93,7 +93,7 @@ mod tests {
     }
 
     #[test]
-    fn niris_words_and_unknown_ones() {
+    fn niris_corners_are_read_and_unknown_words_do_nothing() {
         let first = |text| corners(text).at([0, 0, 9, 9], (0, 0)).map(|(_, does)| does.clone());
         assert_eq!(first("gestures { hot-corners { top-left; }; }"), Some(Does::Overview));
         for text in [

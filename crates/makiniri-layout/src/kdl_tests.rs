@@ -9,7 +9,7 @@ fn one(text: &str) -> Node {
     nodes.remove(0)
 }
 
-fn s(text: &str) -> Value {
+fn text_value(text: &str) -> Value {
     Value::Str(text.into())
 }
 
@@ -45,20 +45,23 @@ window-rule {
     let layout = &nodes[0];
     assert_eq!(layout.line, 3);
     assert_eq!(layout.children[0].args, [Value::Num(16.0)]);
-    assert_eq!(layout.children[1].args, [s("on-overflow")]);
+    assert_eq!(layout.children[1].args, [text_value("on-overflow")]);
     let presets: Vec<_> = layout.children[2].children.iter().map(|n| n.args[0].clone()).collect();
     assert_eq!(presets, [Value::Num(0.33333), Value::Num(0.5), Value::Num(0.66667)]);
     let bind = &nodes[1].children[1];
     assert_eq!(bind.name, "Mod+1");
-    assert_eq!(bind.props, [("hotkey-overlay-title".into(), s("Workspace 1"))]);
+    assert_eq!(bind.props, [("hotkey-overlay-title".into(), text_value("Workspace 1"))]);
     assert_eq!(bind.children[0].args, [Value::Num(1.0)]);
     let rule = &nodes[2].children;
-    assert_eq!(rule[0].props, [("app-id".into(), s(r"^org\.wezfurlong\.wezterm$"))]);
+    assert_eq!(
+        rule[0].props,
+        [("app-id".into(), text_value(r"^org\.wezfurlong\.wezterm$"))]
+    );
     assert_eq!(rule[1].args, [Value::Bool(true)]);
 }
 
 #[test]
-fn values_of_every_kind_from_kdl_1_and_2() {
+fn every_kind_of_value_is_read_from_kdl_1_and_2() {
     let raw = "#\"raw \"x\"\"#"; // KDL 2's raw string, #"raw "x""#
     let node = one(&format!(
         r#"n "a\n\"\u{{e9}}\s" {raw} r"r1" 1_000 -2.5 +3 1e2 #true #false false #null null bare"#
@@ -66,9 +69,9 @@ fn values_of_every_kind_from_kdl_1_and_2() {
     assert_eq!(
         node.args,
         [
-            s("a\n\"é "),
-            s(r#"raw "x""#),
-            s("r1"),
+            text_value("a\n\"é "),
+            text_value(r#"raw "x""#),
+            text_value("r1"),
             Value::Num(1000.0),
             Value::Num(-2.5),
             Value::Num(3.0),
@@ -78,12 +81,12 @@ fn values_of_every_kind_from_kdl_1_and_2() {
             Value::Bool(false),
             Value::Null,
             Value::Null,
-            s("bare"),
+            text_value("bare"),
         ]
     );
     assert_eq!(one(r#""quoted name" "k"=1"#).name, "quoted name");
     assert_eq!(one(r#"n "k"=1"#).props, [("k".into(), Value::Num(1.0))]);
-    assert_eq!(one(r#"n "\t\r\b\f\\\/""#).args, [s("\t\r\u{8}\u{c}\\/")]);
+    assert_eq!(one(r#"n "\t\r\b\f\\\/""#).args, [text_value("\t\r\u{8}\u{c}\\/")]);
 }
 
 #[test]

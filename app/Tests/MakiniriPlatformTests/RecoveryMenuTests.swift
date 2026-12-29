@@ -85,8 +85,8 @@ extension WindowTests {
         #expect(controller.start(trusted: true) == nil)
         let session = try #require(controller.session)
         let hidden = try #require(session.tiler.focus.flatMap { session.tiler.tiled[$0]?.pid })
-        session.handle(.toWorkspaceDown)
-        session.handle(.workspaceUp)
+        session.run(.toWorkspaceDown)
+        session.run(.workspaceUp)
         let shown: FixtureName = hidden == (try pid(.a)) ? .b : .a
         // It may still be on its way back from the other workspace.
         _ = try settled(controller)

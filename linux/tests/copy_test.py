@@ -90,7 +90,7 @@ class CopyTests(Trial):
         self.assertEqual(self.shot("all", "twice"), [])
         self.sees(BLACK, WINDOW, ACCENT)
 
-    def test_a_window_alone(self):
+    def test_a_picture_shows_one_window_and_nothing_around_it(self):
         """A file with the window and nothing around it, that hides no other."""
         path = pathlib.Path(self.folder.name) / "window.png"
         wish = {"id": None, "path": str(path), "write_to_disk": True, "show_pointer": False}
@@ -106,7 +106,7 @@ class CopyTests(Trial):
         self.act("ScreenshotWindow", **wish)
         self.assertEqual(path.read_bytes(), b"mine", "it writes over nothing")
 
-    def test_a_locked_screen_stays_secret(self):
+    def test_a_picture_of_a_locked_screen_shows_the_lock(self):
         """The picture shows the lock and nothing behind it."""
         lock = self.start([sys.executable, str(HERE / "locker.py"), bytes(LOCK).hex()])
         self.assertEqual(lock.stdout.readline(), "locked\n")

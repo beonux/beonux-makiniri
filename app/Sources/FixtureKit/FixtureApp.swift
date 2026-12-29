@@ -59,7 +59,7 @@ public final class FixtureApp: NSObject, NSApplicationDelegate {
         true
     }
 
-    func handle(_ command: FixtureCommand) -> String {
+    func answer(to command: FixtureCommand) -> String {
         switch command {
         case .ping: return "pong \(state.name.rawValue)"
         case .pid: return String(getpid())
@@ -168,7 +168,7 @@ public final class FixtureApp: NSObject, NSApplicationDelegate {
 
     /// The reply to one request; an unreadable one is an unknown command.
     func reply(to line: String?) -> String {
-        line.flatMap(FixtureCommand.parse).map(handle) ?? "error unknown command"
+        line.flatMap(FixtureCommand.parse).map(answer) ?? "error unknown command"
     }
 
     /// Where a keystroke to this app would go, as the app itself sees it.

@@ -21,7 +21,7 @@ pub fn replay(trace: &str) -> String {
     trace
         .lines()
         .filter(|line| !line.starts_with('#'))
-        .map(|line| session.handle(line).to_owned())
+        .map(|line| session.reply_to(line).to_owned())
         .collect()
 }
 

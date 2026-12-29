@@ -28,7 +28,7 @@ from trial import colours
 class WordTests(Edges):
     """Programs that say something unusual."""
 
-    def test_the_selections_of_the_focused_program(self):
+    def test_a_program_copies_only_while_it_is_in_use(self):
         """Copied with a key, the old way: the text is there for the next one."""
         giver = self.program()
         keys = giver.new()
@@ -127,7 +127,7 @@ class WordTests(Edges):
         self.assertIsNotNone(program.last_of(menu, 0))
         self.alive()
 
-    def test_a_menu_with_an_old_number_during_a_click(self):
+    def test_a_menu_that_uses_an_old_click_is_closed(self):
         """Somebody else's press is not its own: it is closed."""
         program = self.program()
         hand = program.new()
@@ -305,7 +305,7 @@ class WordTests(Edges):
                 time.sleep(0.1)
         self.alive()
 
-    def test_a_picture_of_a_window_with_the_pointer(self):
+    def test_a_picture_of_a_window_can_show_the_pointer(self):
         """The arrow is on it."""
         sizes = []
         with pointer() as go:
@@ -316,7 +316,7 @@ class WordTests(Edges):
                 sizes.append(path.read_bytes())
         self.assertNotEqual(*sizes)
 
-    def test_help(self):
+    def test_help_names_what_can_be_asked(self):
         """It names what can be asked."""
         said = subprocess.run([trial.PROGRAM, "--help"], check=True, capture_output=True, text=True).stdout
         self.assertIn("msg", said)

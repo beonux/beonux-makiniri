@@ -48,7 +48,7 @@ sbom: ## Write the SPDX bill of materials for this commit to target/sbom/
 	cargo xtask sbom
 
 soak: ## Long run on fixture windows (SOAK=3600 seconds by default); takes the keyboard, so on an unused Mac
-	MAKINIRI_SOAK_SECONDS=$(or $(SOAK),3600) swift test --package-path app --filter 'soak|SoakCounts'
+	MAKINIRI_SOAK_SECONDS=$(or $(SOAK),3600) swift test --package-path app --filter SoakCounts
 
 perf: bundle ## Real apps against .perf-budgets, on this Mac only (moves your windows and puts them back)
 	cargo xtask perf

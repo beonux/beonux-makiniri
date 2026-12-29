@@ -89,7 +89,7 @@ extension WindowTests {
         session.pointer = pointer
         spot = CGPoint(x: screen.maxX - 2, y: screen.maxY - 2)
         warped.removeAll()
-        session.handle(.focusLeft)
+        session.run(.focusLeft)
         let now = try #require(tiler.focus.flatMap { tiler.placed[$0] })
         #expect(tiler.focus == idA && warped == [CGPoint(x: now.midX, y: now.midY)])
     }

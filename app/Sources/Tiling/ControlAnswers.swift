@@ -59,7 +59,7 @@ extension TileSession {
     private func act(_ words: [String]) -> [String] {
         guard let name = words.first else { return [ControlCode.badRequest.line("action needs a name")] }
         if let action = Self.appActions[name] {
-            handle(action)
+            run(action)
             return ["ok"]
         }
         guard !Self.platformOnly.contains(name) else {

@@ -58,7 +58,7 @@ final class Preview {
     }
 
     /// A shortcut's action; a model refusal leaves the windows as they are.
-    func handle(_ action: StripAction) {
+    func run(_ action: StripAction) {
         perform(action)
     }
 

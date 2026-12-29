@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The soak (scorecard Verification): hours of seeded random actions on
+// The tilingStaysRightForAsLongAsTheSoakRuns (scorecard Verification): hours of seeded random actions on
 // fixture windows, each followed by the release-stopping checks of
 // section 10, counted, with a 95% upper bound on the rate per action.
 // It takes the keyboard from whatever is in front, so it runs only when
-// asked for, through `make soak` (MAKINIRI_SOAK_SECONDS), on a Mac
+// asked for, through `make tilingStaysRightForAsLongAsTheSoakRuns` (MAKINIRI_SOAK_SECONDS), on a Mac
 // nobody is using; never in the gate (F43). Fixture windows only.
 
 import AppKit
@@ -15,7 +15,7 @@ import Foundation
 import Testing
 @testable import Tiling
 
-/// What a soak counted.
+/// What a tilingStaysRightForAsLongAsTheSoakRuns counted.
 struct SoakCounts {
     var actions = 0
     var wrongRecipient = 0
@@ -34,7 +34,7 @@ struct SoakCounts {
     }
 
     var line: String {
-        "soak actions \(actions) wrong-recipient \(wrongRecipient) exposed \(exposed) "
+        "tilingStaysRightForAsLongAsTheSoakRuns actions \(actions) wrong-recipient \(wrongRecipient) exposed \(exposed) "
             + "unreachable \(unreachable) frame-loops \(frameLoops) "
             + String(format: "bound %.2e per action", bound)
     }
@@ -48,7 +48,7 @@ struct SoakCounts {
         #expect(counts.bound == 0.001)
         counts.exposed = 3
         #expect(counts.failures == 3 && counts.bound == 0.001)
-        #expect(counts.line == "soak actions 3000 wrong-recipient 0 exposed 3 unreachable 0 frame-loops 0 "
+        #expect(counts.line == "tilingStaysRightForAsLongAsTheSoakRuns actions 3000 wrong-recipient 0 exposed 3 unreachable 0 frame-loops 0 "
             + "bound 1.00e-03 per action")
     }
 }
@@ -63,8 +63,8 @@ extension WindowTests {
         "focus-first", "focus-last", "cycle-height", "undo"
     ]
 
-    @Test(.enabled(if: soakSeconds != nil, "a long run, only through make soak"))
-    func soak() throws {
+    @Test(.enabled(if: soakSeconds != nil, "a long run, only through make tilingStaysRightForAsLongAsTheSoakRuns"))
+    func tilingStaysRightForAsLongAsTheSoakRuns() throws {
         let names = [FixtureName.a, .b, .c]
         let pids = try names.map { try Fixtures.launchBundled($0) }
         defer { names.forEach(Fixtures.stop) }
