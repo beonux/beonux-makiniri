@@ -11,7 +11,7 @@
 use crate::kept::kept;
 use crate::{
     card::{Card, Head, pixels},
-    draw::{Piece, window_pieces},
+    draw::{Piece, Seen, window_pieces},
     plain, png,
     round::Shaders,
     wm::{Wm, trusted},
@@ -80,8 +80,13 @@ impl Wm {
         let (now, later) = std::mem::take(&mut self.shots).into_iter().partition(mine);
         self.shots = later;
         for shot in Vec::<Shot>::from_iter(now).into_iter().filter(|s| s.frame.is_alive()) {
-            let hidden = self.locked.state.hides();
-            let pieces = self.pieces(renderer, shaders, head, (hidden, shot.pointer));
+            // The person takes this picture, so everything is on it.
+            let seen = Seen {
+                hidden: self.locked.state.hides(),
+                pointer: shot.pointer,
+                shared: false,
+            };
+            let pieces = self.pieces(renderer, shaders, head, seen);
             let taken = shot.take(renderer, &pieces);
             match kept(taken, format_args!("no picture of {}", head.output.name())) {
                 Some(()) => shot.done(self.start.elapsed()),

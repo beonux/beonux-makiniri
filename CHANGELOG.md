@@ -11,6 +11,11 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- On Linux, a person can keep panels and apps to themselves: with
+  `block-out-from "screencast"` in a `layer-rule` or a `window-rule`, they
+  are missing on a screen that is shared, and such a window shared alone is
+  black. A picture that the person takes shows them. A rule that cannot be
+  followed is named when the file is read.
 - The shell hears of a shortcut after the work of it is done, so its sign
   stands on the screen that a window or the focus went to.
 - The answer to `Windows` says where each window that is seen stands on its

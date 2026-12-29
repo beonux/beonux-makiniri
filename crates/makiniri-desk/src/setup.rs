@@ -9,8 +9,9 @@
 //! over an earlier one, so a file that is included last has the last word.
 //! What the desk cannot do is named in `left`, never dropped in silence.
 
+pub use crate::keyboard::Keyboard;
 use crate::{
-    Corners, Look,
+    Corners, Look, Veil,
     cursor::is_name,
     hand::{After, chord},
 };
@@ -76,56 +77,6 @@ pub struct Bind {
     title: Option<String>,
 }
 
-/// The keyboard: how letters lie on it, and how a held key repeats.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Keyboard {
-    /// The layouts, such as `us` or `gb,fr`.
-    pub layout: String,
-    /// The variant of each.
-    pub variant: String,
-    /// Options, such as `caps:escape`.
-    pub options: Option<String>,
-    /// Milliseconds before a held key repeats.
-    pub delay: i32,
-    /// How often it repeats in a second.
-    pub rate: i32,
-    /// Super and a letter is Control and that letter in apps, see [`crate::hand`].
-    pub hands: bool,
-}
-
-impl Default for Keyboard {
-    fn default() -> Self {
-        Self {
-            layout: String::new(),
-            variant: String::new(),
-            options: None,
-            delay: 400,
-            rate: 30,
-            hands: false,
-        }
-    }
-}
-
-impl Keyboard {
-    /// Take the layout of the system, from the text of `vconsole.conf`,
-    /// when the config file names none.
-    pub fn or_system(&mut self, text: &str) {
-        if !self.layout.is_empty() {
-            return;
-        }
-        for line in text.lines() {
-            let (name, value) = line.split_once('=').unwrap_or_default();
-            let value = value.trim_matches('"').to_owned();
-            match name {
-                "XKBLAYOUT" => self.layout = value,
-                "XKBVARIANT" => self.variant = value,
-                "XKBOPTIONS" => self.options = Some(value),
-                _ => {}
-            }
-        }
-    }
-}
-
 /// Everything read from the config file.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Setup {
@@ -158,6 +109,8 @@ pub struct Setup {
     pub corners: Corners,
     /// How windows look.
     pub look: Look,
+    /// What nobody else sees when the screen is shared.
+    pub veil: Veil,
     /// Lines that the desk cannot do, and why.
     pub left: Vec<String>,
     binds: Vec<Bind>,
@@ -190,6 +143,7 @@ impl Setup {
 
     /// What Linux alone reads.
     fn section(&mut self, node: &Node) {
+        self.left.extend(self.veil.read(node));
         match node.name.as_str() {
             "binds" => node.children.iter().for_each(|b| self.bind(b)),
             "spawn-at-startup" => self.start.push(words(node)),
