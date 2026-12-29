@@ -431,8 +431,23 @@ def main():
     elif what in ("idle", "film"):
         idle(way, what == "film")
     elif what not in ("still", "inside"):
-        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "agent": agent, "keys": keys, "cover": cover, "touch": touch, "presses": presses,
-                  "asks": asks, "fixed": fixed, "choice": choice}
+        others = {
+            "scale": scale,
+            "pinch": pinch,
+            "shape": shape,
+            "bar": bar,
+            "dialog": dialog,
+            "menu": menu,
+            "pill": pill,
+            "agent": agent,
+            "keys": keys,
+            "cover": cover,
+            "touch": touch,
+            "presses": presses,
+            "asks": asks,
+            "fixed": fixed,
+            "choice": choice,
+        }
         others[what](way)
     else:
         hold(way, what)

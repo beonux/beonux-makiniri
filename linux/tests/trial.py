@@ -73,9 +73,7 @@ class Trial(unittest.TestCase):
         for _ in range(2):
             name, _, value = self.manager.stdout.readline().strip().partition("=")
             self.env[name] = value
-        window = self.start(
-            [sys.executable, str(HERE / "window.py"), bytes(WINDOW).hex()]
-        )
+        window = self.start([sys.executable, str(HERE / "window.py"), bytes(WINDOW).hex()])
         window.stdout.readline()
         self.sees(BLACK, WINDOW, ACCENT)
 

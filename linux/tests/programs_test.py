@@ -66,9 +66,7 @@ class NamelessTests(Trial):
         if not shutil.which("systemd-run") or not os.path.isdir("/run/systemd/system"):
             self.skipTest("no systemd runs here")
         unit = f"app-flatpak-org.example.Two\\x2dwords-{os.getpid()}.scope"
-        window = self.start(
-            ["systemd-run", "--quiet", "--scope", f"--unit={unit}", sys.executable, str(HERE / "window.py"), "1e6b52"]
-        )
+        window = self.start(["systemd-run", "--quiet", "--scope", f"--unit={unit}", sys.executable, str(HERE / "window.py"), "1e6b52"])
         window.stdout.readline()
         names = [w["app_id"] for w in self.ask("Windows")["Ok"]["Windows"]]
         self.assertEqual(sorted(name or "" for name in names), ["", "org.example.Two-words"])

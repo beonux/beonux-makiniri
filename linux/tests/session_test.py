@@ -108,9 +108,7 @@ class SessionTests(Trial):
 
     def test_keys_move_the_focus_and_close(self):
         """Left, right, and close; a dead end changes nothing."""
-        second = self.start(
-            [sys.executable, str(HERE / "window.py"), "1e6b52", "2f7c63"]
-        )
+        second = self.start([sys.executable, str(HERE / "window.py"), "1e6b52", "2f7c63"])
         second.stdout.readline()
         ids = sorted(w["id"] for w in self.ask("Windows")["Ok"]["Windows"])
         for _ in ids:
@@ -193,7 +191,7 @@ class SessionTests(Trial):
             time.sleep(0.5)
             self.press("super+t")
             self.assertIsNotNone(self.appears(f"{word}-more"))
-        (_, screen), = self.ask("Outputs")["Ok"]["Outputs"].items()
+        ((_, screen),) = self.ask("Outputs")["Ok"]["Outputs"].items()
         self.assertEqual(screen["logical"]["scale"], 2.0)
 
     def test_a_window_takes_the_golden_share(self):

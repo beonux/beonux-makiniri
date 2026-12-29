@@ -22,9 +22,7 @@ class LockTests(Trial):
 
     def lock(self, colour):
         """A lock program, and what it was told."""
-        program = self.start(
-            [sys.executable, str(HERE / "locker.py"), bytes(colour).hex()]
-        )
+        program = self.start([sys.executable, str(HERE / "locker.py"), bytes(colour).hex()])
         return program, program.stdout.readline().strip()
 
     def test_a_dead_lock_stays_locked(self):

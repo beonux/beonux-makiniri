@@ -113,9 +113,7 @@ class ScreensTests(Screens):
         self.assertEqual(len(self.places()), 2)
         self.assertEqual(colours(self.card, 1), {bytes(BLACK)})
         for colour in (0x1E6B52, 0x5A2D82, 0x2D5A82):
-            window = self.start(
-                [sys.executable, str(HERE / "window.py"), f"{colour:06x}"]
-            )
+            window = self.start([sys.executable, str(HERE / "window.py"), f"{colour:06x}"])
             window.stdout.readline()
         self.act("FocusWindow", id=1)
         time.sleep(0.5)
@@ -132,7 +130,6 @@ class ScreensTests(Screens):
 
     def test_a_window_glides_to_the_next_screen(self):
         """It arrives there while it still leaves the first one, and then it is gone from it."""
-
 
         def seen(which):
             """Whether the window is on this screen. The way takes a quarter of a second, so this has to be quick."""

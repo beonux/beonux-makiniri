@@ -20,9 +20,7 @@ class Wayland:
     """The few messages of Wayland that a lock needs."""
 
     def __init__(self):
-        path = os.path.join(
-            os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"]
-        )
+        path = os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"])
         self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.socket.connect(path)
         self.last = 1
@@ -51,10 +49,7 @@ class Wayland:
 
     def next(self):
         """The next event: from what, which, and its body."""
-        while (
-            len(self.bytes) < 8
-            or len(self.bytes) < struct.unpack_from("<I", self.bytes, 4)[0] >> 16
-        ):
+        while len(self.bytes) < 8 or len(self.bytes) < struct.unpack_from("<I", self.bytes, 4)[0] >> 16:
             more, files, _, _ = socket.recv_fds(self.socket, 4096, 4)
             self.files += files
             if not more:

@@ -2,8 +2,7 @@
   "schema_version": 1,
   "compilation": {
     "source_root": "../../src",
-    "crate_root": "agent.rs",
-      "lib.rs",
+    "crate_root": "lib.rs",
     "crate_name": "makiniri_rules",
     "edition": "2024",
     "source_files": [

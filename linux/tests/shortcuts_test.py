@@ -25,7 +25,7 @@ ENGLISH = {sign: first + at for first, row in ROWS.items() for at, sign in enume
     "backslash": 43, "space": 57, "print": 99, "home": 102, "up": 103, "page_up": 104, "left": 105, "right": 106,
     "end": 107, "down": 108, "page_down": 109, "delete": 111, "xf86audiomute": 113, "xf86audiolowervolume": 114,
     "xf86audioraisevolume": 115, "xf86audionext": 163, "xf86audioplay": 164, "xf86audioprev": 165,
-    "xf86monbrightnessdown": 224, "xf86monbrightnessup": 225, "xf86audiomicmute": 248,
+    "xf86monbrightnessdown": 224, "xf86monbrightnessup": 225, "xf86kbdlightonoff": 228, "xf86kbdbrightnessdown": 229, "xf86kbdbrightnessup": 230, "xf86audiomicmute": 248,
 }  # fmt: skip
 # Where a letter is on the other keyboards.
 MOVED = {

@@ -66,16 +66,12 @@ def read(card, picture):
     struct.pack_into("<I", data, 0, picture)
     ask(card, 0xCE, data)
     width, height = struct.unpack_from("<II", data, 4)
-    handle, pitch, start = (
-        struct.unpack_from("<I", data, at)[0] for at in (20, 36, 52)
-    )
+    handle, pitch, start = (struct.unpack_from("<I", data, at)[0] for at in (20, 36, 52))
     share = bytearray(12)
     struct.pack_into("<IIi", share, 0, handle, os.O_CLOEXEC, -1)
     file = struct.unpack_from("<i", ask(card, 0x2D, share), 8)[0]
     rows = bytearray()
-    with mmap.mmap(
-        file, start + pitch * height, mmap.MAP_SHARED, mmap.PROT_READ
-    ) as memory:
+    with mmap.mmap(file, start + pitch * height, mmap.MAP_SHARED, mmap.PROT_READ) as memory:
         for y in range(height):
             row = memory[start + y * pitch : start + y * pitch + width * 4]
             pixels = bytearray(width * 3)
