@@ -80,7 +80,7 @@ binds {
             send(EV_KEY, CODES["super"], 1)
             send(EV_SYN, 0, 0)
             go(0.5, 0.01, to=(0.6, 0.3))
-            go(0.5, 0.5, button=0x112, to=(0.6, 0.6))
+            go(0.3, 0.5, button=0x112, to=(0.6, 0.6))
             send(EV_KEY, CODES["super"], 0)
             send(EV_SYN, 0, 0)
         time.sleep(0.3)
