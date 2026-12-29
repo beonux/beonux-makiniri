@@ -153,13 +153,14 @@ impl Wm {
         self.setup.keyboard.hands && !key.is_modifier_key() && hand::is_lost(held, &self.app_in_use())
     }
 
-    /// The shell shows for a moment which shortcut was used. It hears of
+    /// The shell shows for a moment which shortcut was used, on the screen in
+    /// use, so it hears of it when the work is done (`settle`). It hears of
     /// those with Super, or with Control and Alt, and of nothing that is
     /// typed; and of none on a locked screen.
     fn tell_keys(&mut self, held: Held, name: &str) {
         if (held.logo || held.ctrl && held.alt) && !self.locked.state.hides() {
             let line = used(&hand::name_of(held, name), self.setup.title(held, name));
-            self.tell_all(&line);
+            self.shell.signs.push(line);
         }
     }
 

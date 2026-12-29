@@ -11,6 +11,8 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- The shell hears of a shortcut after the work of it is done, so its sign
+  stands on the screen that a window or the focus went to.
 - The answer to `Windows` says where each window that is seen stands on its
   screen (`tile_pos_in_workspace_view`), so a tap can choose one for a
   picture. Events do not say it.

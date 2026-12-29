@@ -35,6 +35,8 @@ pub struct Shell {
     askers: BTreeMap<u64, Asker>,
     last: u64,
     told: Option<State>,
+    /// The shortcuts that were used and that it has not heard of yet.
+    pub signs: Vec<String>,
     pub path: PathBuf,
 }
 
@@ -101,6 +103,7 @@ impl Shell {
             askers: BTreeMap::new(),
             last: 0,
             told: None,
+            signs: Vec::new(),
             path,
         })
     }
@@ -213,6 +216,13 @@ impl Wm {
     pub fn tell_all(&mut self, line: &str) {
         let line = [line.to_owned()];
         self.shell.askers.retain(|_, a| !a.listens || a.say(&line).is_ok());
+    }
+
+    /// The shortcuts of this turn, after all that they changed.
+    pub fn tell_signs_used(&mut self) {
+        for line in std::mem::take(&mut self.shell.signs) {
+            self.tell_all(&line);
+        }
     }
 
     pub fn carry_out(&mut self, effect: &Effect) {

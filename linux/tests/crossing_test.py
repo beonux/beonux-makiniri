@@ -7,7 +7,9 @@ Run it as `screens_test.py` is run, with the keys of the image. It takes
 about a minute.
 """
 
+import json
 import pathlib
+import socket
 import sys
 import time
 import unittest
@@ -114,6 +116,20 @@ class CrossingTests(screens_test.Screens):
             self.assertEqual(self.picture(other), still)
         self.there_and_back()
         self.assertEqual(self.sizes(), sizes)
+
+    def test_the_shell_hears_of_the_key_after_its_work(self):
+        """It shows the shortcut on the screen in use, which is the new one by then."""
+        self.act("FocusWindow", id=self.row[1])
+        with socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(self.env["NIRI_SOCKET"])
+            shell.sendall(b'"EventStream"\n')
+            time.sleep(0.3)
+            shell.recv(1 << 20)
+            self.press(GO + "right")
+            time.sleep(0.3)
+            news = [next(iter(json.loads(line))) for line in shell.recv(1 << 20).splitlines()]
+        self.assertIn("WorkspacesChanged", news)
+        self.assertEqual(news[-1], "BeonuxShortcutUsed")
 
     def test_nothing_happens_at_the_end_of_the_only_screen(self):
         """The window stays in use and nothing moves."""
