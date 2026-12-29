@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Round corners and shadows, drawn by two small programs on the graphics
-//! card.
+//! Round corners and shadows, drawn by small programs on the graphics card.
 
 use crate::plain;
 use makiniri_desk::{Form, Line};
@@ -21,12 +20,15 @@ use smithay::{
 const FORM: &str = include_str!("shaders/form.frag");
 /// Draws a window without its corners.
 const WINDOW: &str = include_str!("shaders/window.frag");
+/// Makes a picture soft, in one direction.
+const FROST: &str = include_str!("shaders/frost.frag");
 
-/// The two programs, ready to use.
+/// The three programs, ready to use.
 #[derive(Clone, Debug)]
 pub struct Shaders {
     form: GlesPixelProgram,
-    window: GlesTexProgram,
+    pub window: GlesTexProgram,
+    pub frost: GlesTexProgram,
 }
 
 impl Shaders {
@@ -48,9 +50,11 @@ impl Shaders {
             name("reach", UniformType::_2f),
             name("radius", UniformType::_1f),
         ];
+        let frost = [name("next", UniformType::_2f), name("rim", UniformType::_2f)];
         Ok(Self {
             form: renderer.compile_custom_pixel_shader(FORM, &form)?,
             window: renderer.compile_custom_texture_shader(WINDOW, &window)?,
+            frost: renderer.compile_custom_texture_shader(FROST, &frost)?,
         })
     }
 }
@@ -299,14 +303,14 @@ impl RenderElement<GlesRenderer> for Drawn {
 }
 
 #[allow(clippy::cast_possible_truncation)] // the card counts in f32
-fn single(n: f64) -> f32 {
+pub fn single(n: f64) -> f32 {
     n as f32
 }
 
-fn pair(a: f64, b: f64) -> (f32, f32) {
+pub fn pair(a: f64, b: f64) -> (f32, f32) {
     (single(a), single(b))
 }
 
-fn half(size: Size<i32, Physical>) -> (f32, f32) {
+pub fn half(size: Size<i32, Physical>) -> (f32, f32) {
     pair(f64::from(size.w) / 2.0, f64::from(size.h) / 2.0)
 }

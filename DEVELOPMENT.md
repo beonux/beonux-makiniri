@@ -31,6 +31,7 @@ linux/                     the window manager for Linux, its own workspace (ADR 
   tests/session_test.py    keys, start programs and the end of a session, run the same way
   tests/ring_test.py       the ring around windows, run the same way
   tests/night_test.py      the night light, run the same way
+  tests/blur_test.py       what is soft behind a panel, run the same way
   tests/screens_test.py    two screens, on a virtual card that it makes itself
 .clusterfuzzlite/          ClusterFuzzLite's build
 app/Package.swift          the macOS host and fixtures (no dependencies)

@@ -67,6 +67,8 @@ pub fn cut(
             Piece::Line(it) => Shard::Line(it),
             Piece::Form(it) => Shard::Form(it),
             Piece::Rounded(it) => Shard::Rounded(it),
+            // Four soft pictures for a window on its way are not worth it.
+            Piece::Frost(_) => return None,
             other => return Some(other),
         };
         let cut = CropRenderElement::from_element(shard, scale, area)?;

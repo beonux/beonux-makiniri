@@ -42,6 +42,7 @@ use smithay::{
         },
     },
     wayland::{
+        background_effect::BackgroundEffectState,
         buffer::BufferHandler,
         compositor::{CompositorClientState, CompositorState},
         cursor_shape::CursorShapeManagerState,
@@ -304,6 +305,7 @@ impl Wm {
         PointerConstraintsState::new::<Self>(d);
         RelativePointerManagerState::new::<Self>(d);
         PointerGesturesState::new::<Self>(d);
+        BackgroundEffectState::new::<Self>(d);
         TextInputManagerState::new::<Self>(d);
         crate::dock::offer(d);
         crate::night::offer(d);

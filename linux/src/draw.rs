@@ -7,6 +7,7 @@ use crate::kept::kept;
 use crate::{
     bars::in_front,
     card::{Head, Now},
+    frost::{Corners, Frost},
     parts::{Cut, cut},
     round::{Drawn, Rounded, Shaders},
     wm::Wm,
@@ -17,7 +18,7 @@ use smithay::{
         drm::compositor::{FrameFlags, PrimaryPlaneElement},
         renderer::{
             element::{
-                AsRenderElements, Kind,
+                Kind,
                 memory::MemoryRenderBufferRenderElement,
                 solid::SolidColorRenderElement,
                 surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
@@ -52,6 +53,8 @@ smithay::backend::renderer::element::render_elements! {
     Rounded=Rounded,
     /// A part of any of them.
     Cut=Cut,
+    /// What is soft behind a panel.
+    Frost=Frost,
 }
 
 impl Wm {
@@ -158,9 +161,9 @@ impl Wm {
             }
             return pieces;
         }
-        pieces.extend(bars(renderer, output, Layer::Overlay, scale));
+        pieces.extend(bars(renderer, shaders, output, Layer::Overlay, scale));
         if !self.is_full(output) {
-            pieces.extend(bars(renderer, output, Layer::Top, scale));
+            pieces.extend(bars(renderer, shaders, output, Layer::Top, scale));
         }
         let corner = output.current_location();
         pieces.extend(self.rings.pieces(shaders, EDGES, corner, scale));
@@ -175,7 +178,7 @@ impl Wm {
         }
         pieces.extend(self.rings.pieces(shaders, ARMS, corner, scale));
         for layer in [Layer::Bottom, Layer::Background] {
-            pieces.extend(bars(renderer, output, layer, scale));
+            pieces.extend(bars(renderer, shaders, output, layer, scale));
         }
         pieces
     }
@@ -194,10 +197,10 @@ impl Wm {
         let small = self.desk.is_small();
         let radius = if self.is_full(output) { 0 } else { self.desk.radius() };
         // An open menu lies over every window, also over the one beside.
-        for (id, [x, y, w, h]) in self.drawn_on(output).into_iter().rev() {
-            if let Some(window) = self.windows.get(&id).filter(|_| !small) {
-                let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
-                pieces.extend(menu_pieces(renderer, window, area, scale));
+        for (id, [x, y, ..]) in self.drawn_on(output).into_iter().rev() {
+            if let Some(top) = self.windows.get(&id).filter(|_| !small).and_then(Window::toplevel) {
+                let at = Point::from((x, y)) - corner;
+                pieces.extend(menu_pieces(renderer, shaders, top.wl_surface(), at, scale));
             }
         }
         for (id, [x, y, w, h]) in self.drawn_on(output).into_iter().rev() {
@@ -283,20 +286,35 @@ fn tree(
     render_elements_from_surface_tree(renderer, surface, at, scale, 1.0, kind)
 }
 
-/// The open menus of a window, the front first. They keep their corners.
-fn menu_pieces(
+/// A panel or a menu, and what is soft behind it.
+fn panel(
     renderer: &mut GlesRenderer,
-    window: &Window,
-    area: Rectangle<i32, Logical>,
+    shaders: &Shaders,
+    surface: &WlSurface,
+    at: Point<i32, Logical>,
     scale: Scale<f64>,
 ) -> Vec<Piece> {
-    let mut pieces = Vec::new();
-    let Some(top) = window.toplevel() else { return pieces };
-    for (menu, place) in PopupManager::popups_for_surface(top.wl_surface()) {
-        let at = (area.loc + place - menu.geometry().loc).to_physical_precise_round(scale);
-        pieces.extend(tree(renderer, menu.wl_surface(), at, scale, Kind::Unspecified));
-    }
+    let at = at.to_physical_precise_round(scale);
+    let mut pieces = tree(renderer, surface, at, scale, Kind::Unspecified);
+    pieces.extend(Frost::behind(shaders, surface, (at, scale), None).map(Piece::from));
     pieces
+}
+
+/// The open menus of the window or bar at `at`, the front first. They keep
+/// their corners.
+fn menu_pieces(
+    renderer: &mut GlesRenderer,
+    shaders: &Shaders,
+    of: &WlSurface,
+    at: Point<i32, Logical>,
+    scale: Scale<f64>,
+) -> Vec<Piece> {
+    PopupManager::popups_for_surface(of)
+        .flat_map(|(menu, place)| {
+            let at = at + place - menu.geometry().loc;
+            panel(renderer, shaders, menu.wl_surface(), at, scale)
+        })
+        .collect()
 }
 
 /// A window and its menus, the front first.
@@ -307,7 +325,8 @@ pub fn window_pieces(
     look: (Rectangle<i32, Logical>, i32),
     scale: Scale<f64>,
 ) -> Vec<Piece> {
-    let mut pieces = menu_pieces(renderer, window, look.0, scale);
+    let Some(top) = window.toplevel() else { return vec![] };
+    let mut pieces = menu_pieces(renderer, shaders, top.wl_surface(), look.0.loc, scale);
     pieces.extend(body_pieces(renderer, shaders, window, look, scale));
     pieces
 }
@@ -323,19 +342,20 @@ fn body_pieces(
     let at = area.loc - window.geometry().loc;
     let Some(top) = window.toplevel() else { return vec![] };
     if radius == 0 {
-        let at = at.to_physical_precise_round(scale);
-        return tree(renderer, top.wl_surface(), at, scale, Kind::Unspecified);
+        return panel(renderer, shaders, top.wl_surface(), at, scale);
     }
     let whole = area.to_physical_precise_round(scale);
     let radius = Size::<i32, Logical>::from((radius, 0))
         .to_physical_precise_round::<_, i32>(scale)
         .w;
+    let corners: Corners = (whole, radius);
     let at = at.to_physical_precise_round(scale);
     let drawn: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
         render_elements_from_surface_tree(renderer, top.wl_surface(), at, scale, 1.0, Kind::Unspecified);
     drawn
         .into_iter()
         .map(|d| Piece::from(Rounded::new(d, shaders, whole, radius)))
+        .chain(Frost::behind(shaders, top.wl_surface(), (at, scale), Some(corners)).map(Piece::from))
         .collect()
 }
 
@@ -366,12 +386,19 @@ fn small_pieces(
 }
 
 /// The bars of one layer, the front first.
-fn bars(renderer: &mut GlesRenderer, output: &Output, layer: Layer, scale: Scale<f64>) -> Vec<Piece> {
+fn bars(
+    renderer: &mut GlesRenderer,
+    shaders: &Shaders,
+    output: &Output,
+    layer: Layer,
+    scale: Scale<f64>,
+) -> Vec<Piece> {
     let map = layer_map_for_output(output);
     let mut pieces = Vec::new();
     for bar in in_front(&map, layer) {
         if let Some(area) = map.layer_geometry(&bar) {
-            pieces.extend(bar.render_elements(renderer, area.loc.to_physical_precise_round(scale), scale, 1.0));
+            pieces.extend(menu_pieces(renderer, shaders, bar.wl_surface(), area.loc, scale));
+            pieces.extend(panel(renderer, shaders, bar.wl_surface(), area.loc, scale));
         }
     }
     pieces

@@ -11,6 +11,11 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- On Linux, what lies behind a bar, a menu or a window is soft where its
+  program asks for it (`ext-background-effect-v1`). It is worked out again
+  only when something behind it changes, from a copy an eighth as wide and
+  as high. In the overview, and while the windows move to the corners,
+  they are drawn without it.
 - Each window has its own number in the list that a program for sharing
   the screen gets (`window-12`), so two of one title are told apart.
 - The layout core learns what a window manager on Linux needs (plan D35);
@@ -77,8 +82,8 @@ All notable changes are recorded here, in the form of
   windows of programs, and gives bars and docks their edges. A window can
   be put away. A locked screen stays locked when
   the program that locked it stops, and a test on a virtual screen shows
-  it. Missing: blur, animations, touch and gestures, input methods, X11
-  programs, screen sharing, and more than one graphics card.
+  it. Missing: input methods, X11 programs, and more than one graphics
+  card.
 - The Linux window manager tells a dock which windows are open, also those
   that were put away, and brings one back when the dock asks. A dialog has
   the size it chose, and the first move after a menu closes counts.
