@@ -37,7 +37,8 @@ use std::{cell::RefCell, sync::Mutex};
 /// parts of a window have the first four.
 const NAME: usize = 8;
 
-/// The first copy is a quarter as wide and as high, the soft one an eighth.
+/// The first copy is a quarter as wide and as high, the soft one an eighth;
+/// on a screen of scale 2 half of that, so that it looks as soft.
 const COPY: i32 = 4;
 const SMALL: i32 = 8;
 
@@ -58,6 +59,8 @@ pub struct Frost {
     area: Rectangle<i32, Physical>,
     parts: Vec<Rectangle<i32, Physical>>,
     corners: Option<Corners>,
+    /// The scale of the screen in whole numbers.
+    scale: i32,
     soften: GlesTexProgram,
     window: GlesTexProgram,
 }
@@ -117,6 +120,10 @@ impl Frost {
             area: Rectangle::new(at + area.loc, area.size),
             parts: parts.iter().map(seen).collect(),
             corners,
+            scale: Size::<i32, Logical>::from((1, 1))
+                .to_physical_precise_round::<_, i32>(scale)
+                .w
+                .max(1),
             soften: shaders.frost.clone(),
             window: shaders.window.clone(),
         })
@@ -200,8 +207,8 @@ fn fill(
 
 impl Pane {
     /// Three pictures for an area this large, each with two points at least.
-    fn new(renderer: &mut GlesRenderer, area: Size<i32, Physical>, turn: Transform) -> Result<Self, GlesError> {
-        let part = |n: i32| Size::<i32, Buffer>::from(((area.w / n).max(2), (area.h / n).max(2)));
+    fn new(renderer: &mut GlesRenderer, (area, turn, scale): Shape) -> Result<Self, GlesError> {
+        let part = |n: i32| Size::<i32, Buffer>::from(((area.w / n / scale).max(2), (area.h / n / scale).max(2)));
         let mut make = |size| renderer.create_buffer(Fourcc::Abgr8888, size);
         Ok(Self {
             size: part(SMALL).to_logical(1, Transform::Normal).to_physical(1),
@@ -216,9 +223,13 @@ fn plain_of(area: &Rectangle<i32, Logical>) -> [i32; 4] {
     [area.loc.x, area.loc.y, area.size.w, area.size.h]
 }
 
-/// The area and the turn that a pane was made for, and the pane. Without one
-/// the last copy failed, and nothing is drawn.
-type Held = Option<((Size<i32, Physical>, Transform), Option<Pane>)>;
+/// What a pane is made for: the size of the area, the turn of the screen and
+/// its scale in whole numbers.
+type Shape = (Size<i32, Physical>, Transform, i32);
+
+/// A pane and its shape. Without a pane the last copy failed, and nothing is
+/// drawn.
+type Held = Option<(Shape, Option<Pane>)>;
 
 impl Element for Frost {
     fn id(&self) -> &Id {
@@ -253,14 +264,14 @@ impl RenderElement<GlesRenderer> for Frost {
     ) -> Result<(), GlesError> {
         let held = cache.get_or_insert(|| RefCell::new(Held::None));
         let mut held = held.borrow_mut();
-        let made_for = (dst.size, frame.transformation());
+        let made_for = (dst.size, frame.transformation(), self.scale);
         let pane = held
             .take()
             .filter(|(was, _)| *was == made_for)
             .and_then(|(_, pane)| pane);
         let made = match pane {
             Some(pane) => Ok(pane),
-            None => Pane::new(frame.renderer().as_mut(), dst.size, made_for.1),
+            None => Pane::new(frame.renderer().as_mut(), made_for),
         };
         let soft = made.and_then(|mut pane| self.soften(frame, dst, &mut pane).map(|()| pane));
         *held = Some((made_for, kept(soft, "a panel stays clear")));

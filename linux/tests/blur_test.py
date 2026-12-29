@@ -136,6 +136,20 @@ class BlurTests(Glass):
         self.region(program, surface, effect)
         self.assert_sharp(self.row(30))
 
+    def test_a_sharp_screen_has_it_as_soft(self):
+        """With twice as many points for everything, the soft part is twice as wide."""
+
+        def wide(row):
+            return sum(26 < light < 229 for light in row)
+
+        program, *_ = self.glass()
+        plain = wide(self.row(HIGH // 2))
+        program.socket.close()
+        (name,) = self.ask("Outputs")["Ok"]["Outputs"]
+        self.ask({"Output": {"output": name, "action": {"Scale": {"scale": {"Specific": 2}}}}})
+        self.glass(turned=True)
+        self.assertAlmostEqual(wide(self.row(HIGH)), 2 * plain, delta=plain / 5)
+
     def test_a_turned_screen_has_it_the_right_way_round(self):
         """The soft part stays on the panel's upper side, and dark stays dark."""
         (name,) = self.ask("Outputs")["Ok"]["Outputs"]
