@@ -5,6 +5,7 @@
 
 use crate::kept::kept;
 use crate::{
+    agent::Agents,
     card::Card,
     copy::Shot,
     dock::Docks,
@@ -130,6 +131,8 @@ pub struct Wm {
     pub had_focus: Option<u32>,
     pub locked: Locked,
     pub idle: Idle,
+    /// The program that works for the person, and what it may.
+    pub agents: Agents,
     pub shell: Shell,
     pub rings: Rings,
     /// What the config file asks.
@@ -211,6 +214,7 @@ impl Wm {
         let pointers = Pointers::start(&setup, &mut programs);
         let mut wm = Self {
             idle: Idle::new(&handle, events),
+            agents: Agents::default(),
             ours: crate::hand::Ours::new(&handle),
             display: handle,
             events: events.clone(),
@@ -339,9 +343,9 @@ impl Wm {
     }
 
     /// How long to sleep when nothing happens: for good, unless the lock
-    /// waits for something that sends no event.
+    /// or an agent waits for something that sends no event.
     pub fn look_again(&self) -> Option<Duration> {
-        self.locked.waits().then_some(Duration::from_millis(100))
+        (self.locked.waits() || self.agents.waits()).then_some(Duration::from_millis(100))
     }
 
     /// After each event: everything that follows from it, once.
@@ -350,6 +354,7 @@ impl Wm {
         self.programs.sweep();
         self.check_lock();
         self.check_idle();
+        self.check_agent();
         if self.dirty {
             self.tell_scales();
             self.place_windows();

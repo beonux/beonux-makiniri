@@ -6,6 +6,7 @@
 //! such as one that plays a film, asks to wait.
 
 use crate::{windows::root, wm::Wm};
+use makiniri_ipc::awake;
 use smithay::{
     reexports::{
         calloop::LoopHandle,
@@ -21,6 +22,8 @@ use smithay::{
 pub struct Idle {
     told: IdleNotifierState<Wm>,
     films: Vec<WlSurface>,
+    /// The app that keeps the screen awake, as the shell heard it.
+    awake: Option<String>,
 }
 
 impl Idle {
@@ -30,6 +33,7 @@ impl Idle {
         Self {
             told: IdleNotifierState::new(display, events.clone()),
             films: Vec::new(),
+            awake: None,
         }
     }
 }
@@ -43,8 +47,22 @@ impl Wm {
     /// See whether a film still plays where a person can see it.
     pub fn check_idle(&mut self) {
         self.idle.films.retain(Resource::is_alive);
-        let plays = !self.locked.state.hides() && self.idle.films.iter().any(|s| self.is_seen(s));
+        let seen = |film: &&WlSurface| !self.locked.state.hides() && self.is_seen(film);
+        let plays: Vec<_> = self.idle.films.iter().filter(seen).collect();
+        // One in a bar is the person's own switch: the shell knows of it.
+        let window = plays.iter().find_map(|film| self.window_of(&root(film)));
+        let app = window.and_then(|id| self.desk.listed().into_iter().find(|w| w.id == id));
+        let (plays, app) = (!plays.is_empty(), app.map(|w| w.app));
         self.idle.told.set_is_inhibited(plays);
+        if self.idle.awake != app {
+            self.idle.awake = app;
+            self.tell_all(&self.awake_now());
+        }
+    }
+
+    /// Which app keeps the screen awake.
+    pub fn awake_now(&self) -> String {
+        awake(self.idle.awake.as_deref())
     }
 
     /// Whether the window or the bar of this surface is on a screen.

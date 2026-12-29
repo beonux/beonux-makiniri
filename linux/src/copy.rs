@@ -67,6 +67,9 @@ pub struct Shot {
     waits: bool,
 }
 
+/// The width of a picture, and its pixels.
+pub type Look = (u32, Vec<u8>);
+
 /// Let programs that run outside a sandbox take pictures.
 pub fn offer(display: &DisplayHandle) {
     display.create_global::<Wm, ZwlrScreencopyManagerV1, _>(3, Offer);
@@ -116,7 +119,8 @@ impl Wm {
         heads.iter().find(on).or(heads.first())
     }
 
-    fn window_picture(&self, card: &mut Card, id: u32, pointer: bool) -> Result<(u32, Vec<u8>), Box<dyn Error>> {
+    /// A window with its round corners.
+    pub fn window_picture(&self, card: &mut Card, id: u32, pointer: bool) -> Result<Look, Box<dyn Error>> {
         let window = self.windows.get(&id).ok_or("no such window")?;
         if self.is_veiled(&self.setup.veil.pictures, id) {
             return Err("this window is not for pictures".into());

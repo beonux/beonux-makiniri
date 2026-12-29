@@ -58,7 +58,7 @@ smithay::backend::renderer::element::render_elements! {
 }
 
 /// Who sees a picture of a screen. What a person keeps to themselves
-/// ([`makiniri_desk::Veil`]) is left out for the other two.
+/// ([`makiniri_desk::Veil`]) is left out for all others.
 #[derive(Clone, Copy)]
 pub enum Eyes {
     /// The person, on the screen itself.
@@ -67,6 +67,9 @@ pub enum Eyes {
     Picture,
     /// Those the screen is shared with.
     Others,
+    /// A program that works for the person: it sees windows and the
+    /// wallpaper, and no part of the shell.
+    Agent,
 }
 
 /// What a picture of a screen shows.
@@ -183,10 +186,13 @@ impl Wm {
         let veil = match seen.eyes {
             Eyes::Person => None,
             Eyes::Picture => Some(&self.setup.veil.pictures),
-            Eyes::Others => Some(&self.setup.veil.shared),
+            Eyes::Others | Eyes::Agent => Some(&self.setup.veil.shared),
         };
-        pieces.extend(bars(renderer, shaders, (output, Layer::Overlay), veil, scale));
-        if !self.is_full(output) {
+        let agent = matches!(seen.eyes, Eyes::Agent);
+        if !agent {
+            pieces.extend(bars(renderer, shaders, (output, Layer::Overlay), veil, scale));
+        }
+        if !agent && !self.is_full(output) {
             pieces.extend(bars(renderer, shaders, (output, Layer::Top), veil, scale));
         }
         let corner = output.current_location();
@@ -201,7 +207,8 @@ impl Wm {
             }
         }
         pieces.extend(self.rings.pieces(shaders, ARMS, corner, scale));
-        for layer in [Layer::Bottom, Layer::Background] {
+        let below = [Layer::Bottom, Layer::Background];
+        for layer in below.into_iter().skip(usize::from(agent)) {
             pieces.extend(bars(renderer, shaders, (output, layer), veil, scale));
         }
         pieces

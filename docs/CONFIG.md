@@ -155,6 +155,7 @@ and changes nothing. Window rules match by bundle ID: niri's
 | `window-rule` | `match app-id=…`, `default-column-width`, `open-floating`, `open-maximized`, `open-on-workspace` |
 | `window-rule`, `layer-rule` (Linux) | `match app-id=…` or `match namespace=…` with one plain name each, `match app-id=… title=…` for one window of an app, and `block-out-from "screencast"`: left out of a shared screen, or `"screen-capture"`: left out of pictures too. With `open-floating true` the window floats from the start, at the size it chooses |
 | `workspace` | a name |
+| `agents` (Linux) | `"ask"`: a program that works for you may ask to see the desktop, and you answer each time. Without this line it is refused |
 | `binds` | `Mod`, `Ctrl`, `Alt`, `Shift`, `Super` and a key; `Mod` is Option-Command |
 | `gestures` | `hot-corners`: `off`, or `top-left`, `top-right`, `bottom-left`, `bottom-right` |
 | `animations` | `off`, or `slowdown` (0.1 to 10); Makiniri has one glide, so niri's per-animation settings are reported and left |

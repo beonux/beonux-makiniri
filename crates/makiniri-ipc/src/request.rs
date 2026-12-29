@@ -3,6 +3,7 @@
 
 //! What a program can ask.
 
+use crate::agent::Agent;
 use crate::json::{Value, parse};
 
 /// One request, a line.
@@ -26,6 +27,8 @@ pub enum Request {
     EventStream,
     /// What each key says in the layout in use.
     Keys,
+    /// Something about an agent that sees the desktop.
+    Agent(Agent),
     /// Do something.
     Act(Action),
 }
@@ -194,6 +197,10 @@ impl Request {
             return shaped
                 .map(Self::Act)
                 .ok_or_else(|| "unknown change of an output".into());
+        }
+        if let Some(agent) = value.get("BeonuxAgent") {
+            let read = Agent::read(agent).map(Self::Agent);
+            return read.ok_or_else(|| "unknown request about an agent, or wrong words for it".into());
         }
         match value.text() {
             Some("Version") => Ok(Self::Version),

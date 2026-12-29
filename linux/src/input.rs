@@ -101,10 +101,12 @@ impl Wm {
 
     fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {
         self.touched();
+        self.person_is_here();
         match event {
             InputEvent::Keyboard { event } => {
                 self.with_finger(false);
                 let (key, state, time) = (event.key_code(), event.state(), event.time());
+                self.note_agent_key(key, state);
                 if !self.is_early(key, state, time) {
                     self.key(key, state, time);
                 }

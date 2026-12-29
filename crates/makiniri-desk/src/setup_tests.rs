@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Does, Held, Keyboard, Setup, check};
+use super::{Agents, Does, Held, Keyboard, Setup, check};
 use crate::{Desk, hand::After};
 use makiniri_ipc::Shape;
 
@@ -185,6 +185,10 @@ fn the_session_the_layout_and_the_devices_are_read() {
     assert_eq!(setup.env, env);
     assert_eq!(setup.agent, Some(list(&["term", "claude"])));
     assert_eq!(alone("spawn-agent").agent, None);
+    assert_eq!(alone(r#"agents "ask""#).agents, Agents::Ask);
+    for off in ["", "agents", r#"agents "yes""#, r#"agents "ask" "all""#] {
+        assert_eq!(alone(off).agents, Agents::Off, "{off}");
+    }
     assert_eq!((setup.gap, setup.share), (Some(8.0), Some(0.61803)));
     assert_eq!((setup.tap, setup.natural), (true, false));
     let keyboard = Keyboard {

@@ -81,3 +81,35 @@ for people and may change.
 - At most 16 event streams are open at once.
 - Only window-manager requests are offered: no raw Accessibility calls,
   no shell commands, and no window titles or screen contents.
+
+## Agents (Linux)
+
+The Linux window manager speaks niri's protocol, one JSON line each way,
+on the socket in `NIRI_SOCKET`. It adds these requests for an agent, a
+program that works for a person. The permission belongs to the connection
+that asked and ends with it.
+
+| Request, inside `{"BeonuxAgent": …}` | From | Answer |
+| :--- | :--- | :--- |
+| `{"Ask":{"name":"…","use":false}}` | agent | `Handled`; the person is asked. `use` is for clicks and keys and is refused for now |
+| `"Windows"` | agent | the windows: `id`, `app_id`, `title` |
+| `{"See":{"window":12,"largest":1568}}` | agent | a PNG file: `id`, `path`, `width`, `height`. Without `window` it is the screen in use |
+| `"End"` | agent | it gives the permission back |
+| `{"Answer":{"serial":1,"yes":true}}` | shell | the person's answer. A yes counts only from the program that drew the question (`beonux:agent`), within a second of a press on it |
+| `"Resume"` | shell | the same rule, on any part of the shell |
+| `"Stop"` | anyone | it ends |
+
+A refusal begins with one of these words: `off`, `not_granted`, `asking`,
+`refused`, `stopped`, `paused`, `locked`, `off_limits`, `no_window`,
+`no_picture`, `busy`. The agent's connection hears
+`{"BeonuxAgentState":{"state":"asked|working|paused|ended","why":…}}`; an
+event stream hears `BeonuxAgentChanged` with the agent's name, its program
+and its state.
+
+- The name is what the agent says of itself. `program` is the file of the
+  process that started it, which it cannot choose.
+- The rule itself, that nothing but a person's yes or resume lets an agent
+  work and that a touch always pauses it, is proved in Lean
+  (`proofs/anneal/agent`).
+- This guards the door for agents. A program outside a sandbox can still
+  take a picture through the ways of the desktop's own tools.

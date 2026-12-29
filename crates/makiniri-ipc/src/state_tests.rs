@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Mark, Output, Pill, State, Window, Workspace, chosen, failed, keys, text_wanted, touched, used};
+use super::{Mark, Output, Pill, State, Window, Workspace, awake, chosen, failed, keys, text_wanted, touched, used};
 use crate::json::{Value, parse};
 use crate::{Action, Request};
 
@@ -105,6 +105,9 @@ fn the_shell_hears_how_the_work_in_a_window_stands() {
     assert_eq!(used("Super+Q", Some("Close")), line);
     assert_eq!(touched(Some("eDP-1")), r#"{"BeonuxTouchUsed":{"output":"eDP-1"}}"#);
     assert_eq!(touched(None), r#"{"BeonuxTouchUsed":{"output":null}}"#);
+    let film = r#"{"BeonuxAwake":{"app":"org.beonux.Video"}}"#;
+    assert_eq!(awake(Some("org.beonux.Video")), film);
+    assert_eq!(awake(None), r#"{"BeonuxAwake":{"app":null}}"#);
     assert_eq!(text_wanted(true), r#"{"BeonuxTextWanted":{"wanted":true}}"#);
     let line = r#"{"Ok":{"BeonuxKeys":{"layout":"German","layouts":2,"keys":[{"code":16,"says":["q","","^",""],"waits":[false,false,true,false]}]}}}"#;
     assert_eq!(

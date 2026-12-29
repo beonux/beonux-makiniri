@@ -11,6 +11,17 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- On Linux, an agent (a program that works for a person) can ask to see the
+  desktop, over the window manager's own socket. It is off until the config
+  file says `agents "ask"`. The person is asked each time, and only a press
+  of a person on the question says yes. The agent then sees windows and the
+  wallpaper, never a panel, a message, the question itself or a window that
+  a rule keeps private. A key, a button or a finger pauses it until the
+  person lets it go on; Super+Alt+Escape stops it in every app; so do the
+  lock and the end of the shell that shows the Stop button. It cannot click
+  or type yet.
+- On Linux, the shell hears which app keeps the screen awake
+  (`BeonuxAwake`), so the bar can say it while a film plays.
 - A rule can keep one window of an app out of a shared screen, by its title.
 - The README has the form and the words of the other Beonux repositories.
   Its demo shows the Linux window manager, filmed with `make demo`. The

@@ -7,6 +7,7 @@ a sandbox, who draws a frame, a pointer of their own, menus that move.
 Run it as `session_test.py` is run. It takes about twenty seconds.
 """
 
+import json
 import os
 import select
 import shutil
@@ -322,6 +323,14 @@ class ProgramTests(Programs):
             focused = next(w["id"] for w in self.ask("Windows")["Ok"]["Windows"] if w["is_focused"])
             self.assertEqual(focused, 2)
 
+    def awake(self):
+        """The app that keeps the screen awake, as a shell that begins to listen hears it."""
+        with socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(self.env["NIRI_SOCKET"])
+            shell.settimeout(3)
+            shell.sendall(b'"EventStream"\n')
+            return next(json.loads(line)["BeonuxAwake"]["app"] for line in shell.makefile() if "BeonuxAwake" in line)
+
     def test_a_film_that_ends_lets_the_screen_rest(self):
         """Nobody touches anything for half a second then."""
         program = self.program()
@@ -334,8 +343,11 @@ class ProgramTests(Programs):
         program.send(notifier, 1, notice, 500, program.seat)
         program.look(1)
         self.assertIsNone(program.last_of(notice, 0))
+        app = self.ask("FocusedWindow")["Ok"]["FocusedWindow"]["app_id"]
+        self.assertEqual(self.awake(), app, "the bar can name it")
         program.send(film, 0)
         program.look(1)
+        self.assertIsNone(self.awake())
         self.assertIsNotNone(program.last_of(notice, 0))
 
     def test_a_lock_taken_back_opens_the_screen(self):
