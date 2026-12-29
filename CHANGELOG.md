@@ -24,7 +24,8 @@ All notable changes are recorded here, in the form of
   with Super to apps as one with Control: Super and C copies. Terminals get
   Control and Shift, and apps that show another computer get the key as it is.
   A terminal hears only of the letters it has a use for (C, V, T, N, W and the
-  size of its letters); any other one it wrote out as signs.
+  size of its letters); any other one it wrote out as signs. Kitty also gets
+  A, F, S, X and Z, for the text editor that runs in it.
 - On Linux, a touch into a field for text that is already in use, or into a
   terminal, asks for the keyboard on the screen again after it was closed.
 - On Linux, a corner of the screen shows all windows, those of the app in use,

@@ -29,6 +29,11 @@ const TERMINALS: [&str; 9] = [
 /// own, or write the key out as signs.
 const IN_TERMINALS: &str = "cvtnw+=-";
 
+/// What the text editor of Beonux answers to besides: all, find, save, cut
+/// and undo. It runs in kitty, whose settings keep these keys from every
+/// other program there.
+const IN_EDITOR: &str = "afsxz";
+
 /// Apps that show another computer, which wants the key itself.
 const OTHERS: [&str; 5] = [
     "virt-manager",
@@ -96,7 +101,8 @@ pub fn for_app(held: Held, key: char, app: &str) -> Option<Held> {
     let fits = held.logo && !held.ctrl && !held.alt && key.is_ascii_graphic() && !ours;
     let app = app.to_ascii_lowercase();
     let terminal = is_terminal(&app);
-    let known = !terminal || IN_TERMINALS.contains(key.to_ascii_lowercase());
+    let known = |keys: &str| keys.contains(key.to_ascii_lowercase());
+    let known = !terminal || known(IN_TERMINALS) || app.starts_with("kitty") && known(IN_EDITOR);
     let other = OTHERS.iter().any(|name| app.starts_with(name));
     (fits && known && !other).then_some(Held {
         ctrl: true,
@@ -245,6 +251,11 @@ mod tests {
     fn a_terminal_hears_only_of_keys_it_has_a_use_for() {
         for key in ['d', 'i', 'j', 'u', '1', ','] {
             assert_eq!(for_app(SUPER, key, "kitty"), None, "{key}");
+        }
+        for key in ['s', 'z', 'a', 'f', 'X'] {
+            assert!(for_app(SUPER, key, "kitty").is_some(), "{key}");
+            assert_eq!(for_app(SUPER, key, "foot"), None, "{key}");
+            assert_eq!(for_app(SUPER, key, "org.beonux.install"), None, "{key}");
         }
         assert!(
             ['c', 'v', 'T', 'n', 'w', '+', '=']
