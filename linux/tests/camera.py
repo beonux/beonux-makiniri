@@ -64,7 +64,8 @@ def main():
         if code == 3:
             print("failed", flush=True)
             return
-        if code == 2:
+        # The first picture may be there before the second wish arrives, which ends the connection.
+        if code == 2 and how != "twice":
             break
     file.seek(0)
     pixels = file.read()

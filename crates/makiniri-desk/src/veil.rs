@@ -1,24 +1,35 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What nobody else sees when a person shares the screen.
+//! What nobody else sees when a person shares the screen or takes a picture.
 //!
 //! **Data.** A list of the plain names of panels, and one of apps, where an
-//! app can come with the title of its one window that is meant. The file says
-//! them as niri does, a `layer-rule` or a `window-rule` with
-//! `block-out-from "screencast"`. A rule that cannot be followed is told,
-//! because a person who hides something counts on it.
+//! app can come with the title of its one window that is meant: once for a
+//! shared screen, once for pictures. The file says them as niri does, a
+//! `layer-rule` or a `window-rule` with `block-out-from "screencast"`, or with
+//! `"screen-capture"` for both. A rule that cannot be followed is told,
+//! because a person who hides something counts on it. For the same reason
+//! another word than these two hides from both.
 
 use makiniri_layout::kdl::{Node, Value};
 
-/// The panels and windows that are left out of a shared screen.
+/// The panels and windows that others do not see.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Veil {
+    /// Left out of a shared screen.
+    pub shared: Names,
+    /// Left out of a picture that the person takes: each is in `shared` too.
+    pub pictures: Names,
+}
+
+/// Names of panels and windows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Names {
     panels: Vec<String>,
     windows: Vec<(String, Option<String>)>,
 }
 
-impl Veil {
+impl Names {
     /// Whether this panel is left out.
     #[must_use]
     pub fn hides_panel(&self, name: &str) -> bool {
@@ -32,6 +43,13 @@ impl Veil {
         self.windows.iter().any(same)
     }
 
+    fn extend(&mut self, more: Self) {
+        self.panels.extend(more.panels);
+        self.windows.extend(more.windows);
+    }
+}
+
+impl Veil {
     /// Take a rule that hides something. The answer is what of it cannot be
     /// followed, and why.
     pub(crate) fn read(&mut self, node: &Node) -> Vec<String> {
@@ -44,10 +62,13 @@ impl Veil {
             return Vec::new();
         };
         let why = |line, why: &str| format!("line {line}: {}: {why}", node.name);
-        if hides.args != [Value::Str("screencast".into())] {
-            return vec![why(hides.line, "block-out-from takes \"screencast\"")];
-        }
+        let is = |word: &str| hides.args == [Value::Str(word.into())];
         let mut left = Vec::new();
+        if !is("screencast") && !is("screen-capture") {
+            let words = "block-out-from takes \"screencast\" or \"screen-capture\", so this hides from both";
+            left.push(why(hides.line, words));
+        }
+        let mut names = Names::default();
         let mut any = false;
         for child in node
             .children
@@ -55,16 +76,22 @@ impl Veil {
             .filter(|c| matches!(c.name.as_str(), "match" | "exclude"))
         {
             any = true;
-            if let Err(wrong) = self.take(panel, child) {
+            if let Err(wrong) = names.take(panel, child) {
                 left.push(why(child.line, wrong));
             }
         }
         if !any {
             left.push(why(node.line, "names nothing to hide"));
         }
+        if !is("screencast") {
+            self.pictures.extend(names.clone());
+        }
+        self.shared.extend(names);
         left
     }
+}
 
+impl Names {
     /// Take one `match`, or say why it cannot be followed.
     fn take(&mut self, panel: bool, node: &Node) -> Result<(), &'static str> {
         const PLAIN: &str = "takes one plain name, such as ^dms:launcher$";
@@ -109,11 +136,44 @@ mod tests {
              window-rule { match app-id=\"^org\\\\.beonux\\\\.Security$\"; block-out-from \"screencast\"; }",
         );
         assert_eq!(setup.left, Vec::<String>::new());
-        let veil = &setup.veil;
+        let veil = &setup.veil.shared;
         assert!(veil.hides_panel("dms:notification-popup") && veil.hides_panel("dms:clipboard"));
         assert!(veil.hides_window("org.beonux.Security", "") && veil.hides_window("org.beonux.Security", "Any"));
         assert!(!veil.hides_panel("dms:clipboard-more") && !veil.hides_panel("org.beonux.Security"));
         assert!(!veil.hides_window("orgxbeonux.Security", "") && !veil.hides_window("dms:clipboard", ""));
+    }
+
+    #[test]
+    fn a_rule_can_be_for_pictures_too() {
+        let setup = read(
+            "window-rule { match app-id=\"^a$\"; block-out-from \"screencast\"; }\n\
+             window-rule { match app-id=\"^b$\"; block-out-from \"screen-capture\"; }\n\
+             layer-rule { match namespace=\"^c$\"; block-out-from \"screen-capture\"; }",
+        );
+        assert_eq!(setup.left, Vec::<String>::new());
+        let veil = &setup.veil;
+        assert!(veil.shared.hides_window("a", "") && !veil.pictures.hides_window("a", ""));
+        assert!(veil.shared.hides_window("b", "") && veil.pictures.hides_window("b", ""));
+        assert!(veil.shared.hides_panel("c") && veil.pictures.hides_panel("c"));
+    }
+
+    #[test]
+    fn a_word_that_is_not_known_hides_from_both_and_is_told() {
+        for word in ["\"screen\"", "", "1", "\"screencast\" \"screencast\""] {
+            let setup = read(&format!(
+                "window-rule {{ match app-id=\"^a$\"; block-out-from {word}; }}"
+            ));
+            let veil = &setup.veil;
+            assert!(
+                veil.shared.hides_window("a", "") && veil.pictures.hides_window("a", ""),
+                "{word}"
+            );
+            assert!(
+                setup.left.len() == 1 && setup.left[0].contains("hides from both"),
+                "{:?}",
+                setup.left
+            );
+        }
     }
 
     #[test]
@@ -122,7 +182,7 @@ mod tests {
             "window-rule { match app-id=\"^shell$\" title=\"^Demande d\u{2019}accès$\"; match title=\"^Two words$\" app-id=\"^shell$\"; block-out-from \"screencast\"; }",
         );
         assert_eq!(setup.left, Vec::<String>::new());
-        let veil = &setup.veil;
+        let veil = &setup.veil.shared;
         assert!(veil.hides_window("shell", "Demande d\u{2019}accès") && veil.hides_window("shell", "Two words"));
         assert!(
             !veil.hides_window("shell", "Two")
@@ -174,10 +234,6 @@ mod tests {
             (
                 "exclude namespace=\"^a$\"; block-out-from \"screencast\";",
                 "one name alone",
-            ),
-            (
-                "match namespace=\"^a$\"; block-out-from \"screen-capture\";",
-                "takes \"screencast\"",
             ),
             ("block-out-from \"screencast\";", "names nothing"),
         ] {

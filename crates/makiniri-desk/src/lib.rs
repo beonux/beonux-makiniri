@@ -54,4 +54,4 @@ pub use shelf::Way;
 pub use shell::Effect;
 pub use status::{By, Offer, Role, Signal, Status, offers};
 pub use swipe::Swipe;
-pub use veil::Veil;
+pub use veil::{Names, Veil};

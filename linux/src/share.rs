@@ -15,7 +15,7 @@ use crate::kept::kept;
 use crate::{
     card::{Card, Head},
     copy::{paint, store},
-    draw::{Piece, Seen, window_pieces},
+    draw::{Eyes, Piece, Seen, window_pieces},
     wm::{Wm, trusted},
 };
 use makiniri_desk::Listed;
@@ -227,13 +227,13 @@ impl Wm {
                 let seen = Seen {
                     hidden,
                     pointer,
-                    shared: true,
+                    eyes: Eyes::Others,
                 };
                 Some(self.pieces(&mut card.renderer, &card.shaders, head, seen))
             }
             Of::Window(_) if hidden => None,
             // Black, so that the other side sees that something is kept back.
-            Of::Window(id) if self.is_veiled(&self.setup.veil, *id) => Some(Vec::new()),
+            Of::Window(id) if self.is_veiled(&self.setup.veil.shared, *id) => Some(Vec::new()),
             Of::Window(id) => {
                 let window = self.windows.get(id)?;
                 let mut pieces = match self.desk.place_of(*id) {

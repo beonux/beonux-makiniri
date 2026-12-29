@@ -12,7 +12,7 @@ use crate::{
     round::{Drawn, Rounded, Shaders},
     wm::Wm,
 };
-use makiniri_desk::{ARMS, EDGES, Veil};
+use makiniri_desk::{ARMS, EDGES, Names};
 use smithay::{
     backend::{
         drm::compositor::{FrameFlags, PrimaryPlaneElement},
@@ -57,16 +57,26 @@ smithay::backend::renderer::element::render_elements! {
     Frost=Frost,
 }
 
-/// For whom a picture of a screen is.
+/// Who sees a picture of a screen. What a person keeps to themselves
+/// ([`makiniri_desk::Veil`]) is left out for the other two.
 #[derive(Clone, Copy)]
-#[allow(clippy::struct_excessive_bools)] // three answers, each yes or no
+pub enum Eyes {
+    /// The person, on the screen itself.
+    Person,
+    /// Whoever gets the picture that the person takes.
+    Picture,
+    /// Those the screen is shared with.
+    Others,
+}
+
+/// What a picture of a screen shows.
+#[derive(Clone, Copy)]
 pub struct Seen {
     /// The desktop is locked: it is the lock's surface and nothing else.
     pub hidden: bool,
     /// With the pointer.
     pub pointer: bool,
-    /// Others see it, so what a person keeps to themselves is left out.
-    pub shared: bool,
+    pub eyes: Eyes,
 }
 
 impl Wm {
@@ -102,7 +112,7 @@ impl Wm {
         let seen = Seen {
             hidden,
             pointer: true,
-            shared: false,
+            eyes: Eyes::Person,
         };
         let pieces = self.pieces(renderer, shaders, head, seen);
         let drawn = head
@@ -170,7 +180,11 @@ impl Wm {
             }
             return pieces;
         }
-        let veil = seen.shared.then_some(&self.setup.veil);
+        let veil = match seen.eyes {
+            Eyes::Person => None,
+            Eyes::Picture => Some(&self.setup.veil.pictures),
+            Eyes::Others => Some(&self.setup.veil.shared),
+        };
         pieces.extend(bars(renderer, shaders, (output, Layer::Overlay), veil, scale));
         if !self.is_full(output) {
             pieces.extend(bars(renderer, shaders, (output, Layer::Top), veil, scale));
@@ -199,7 +213,7 @@ impl Wm {
         &self,
         renderer: &mut GlesRenderer,
         shaders: &Shaders,
-        (output, veil): (&Output, Option<&Veil>),
+        (output, veil): (&Output, Option<&Names>),
         corner: Point<i32, Logical>,
     ) -> Vec<Piece> {
         let scale = Scale::from(output.current_scale().fractional_scale());
@@ -229,8 +243,8 @@ impl Wm {
         pieces
     }
 
-    /// Whether this window is left out when the screen is shared.
-    pub fn is_veiled(&self, veil: &Veil, id: u32) -> bool {
+    /// Whether this window is one of those that are left out.
+    pub fn is_veiled(&self, veil: &Names, id: u32) -> bool {
         let top = self.windows.get(&id).and_then(Window::toplevel);
         top.is_some_and(|top| {
             let told = self.told(top);
@@ -411,7 +425,7 @@ fn bars(
     renderer: &mut GlesRenderer,
     shaders: &Shaders,
     (output, layer): (&Output, Layer),
-    veil: Option<&Veil>,
+    veil: Option<&Names>,
     scale: Scale<f64>,
 ) -> Vec<Piece> {
     let map = layer_map_for_output(output);

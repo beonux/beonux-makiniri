@@ -53,6 +53,26 @@ class VeilTests(blur_test.Glass):
         time.sleep(1)
         self.assertIn(bytes(share_test.OTHER).hex(), self.next(self.caller("screen"))[2:])
 
+    def camera(self):
+        """The colours in a picture that the person takes."""
+        camera = self.start([sys.executable, str(HERE / "camera.py"), "all", "now"])
+        return camera.communicate(timeout=5)[0].split()[2:]
+
+    def test_a_picture_shows_what_a_person_sees_but_no_password(self):
+        """One word leaves a window out of a shared screen, the other out of pictures too."""
+        self.secret()
+        self.assertIn(bytes(share_test.OTHER).hex(), self.camera())
+        for word in "screen-capture", "a-word-that-nobody-knows":
+            self.config.write_text(VEIL.replace("screencast", word), encoding="utf-8")
+            time.sleep(1)
+            self.assertIn(bytes(share_test.OTHER), trial.colours(self.card), "the person sees it")
+            self.assertNotIn(bytes(share_test.OTHER).hex(), self.camera())
+            self.assertIn(bytes(WINDOW).hex(), self.camera())
+            path = pathlib.Path(self.folder.name) / "alone.png"
+            self.act("ScreenshotWindow", id=None, path=str(path), write_to_disk=True, show_pointer=False)
+            self.assertFalse(path.exists(), "the hidden window has the focus, and no picture of its own")
+            self.assertNotIn(bytes(share_test.OTHER).hex(), self.next(self.caller("screen"))[2:])
+
     def test_a_title_hides_one_window_of_an_app(self):
         """The same app with another title is shared."""
         rule = 'window-rule { match app-id="^shell$" title="^Demande d’accès$"; block-out-from "screencast"; }'
