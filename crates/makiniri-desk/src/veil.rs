@@ -1,0 +1,193 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What nobody else sees when a person shares the screen.
+//!
+//! **Data.** A list of the plain names of panels, and one of apps, where an
+//! app can come with the title of its one window that is meant. The file says
+//! them as niri does, a `layer-rule` or a `window-rule` with
+//! `block-out-from "screencast"`. A rule that cannot be followed is told,
+//! because a person who hides something counts on it.
+
+use makiniri_layout::kdl::{Node, Value};
+
+/// The panels and windows that are left out of a shared screen.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Veil {
+    panels: Vec<String>,
+    windows: Vec<(String, Option<String>)>,
+}
+
+impl Veil {
+    /// Whether this panel is left out.
+    #[must_use]
+    pub fn hides_panel(&self, name: &str) -> bool {
+        self.panels.iter().any(|p| p == name)
+    }
+
+    /// Whether the window of this app with this title is left out.
+    #[must_use]
+    pub fn hides_window(&self, app: &str, title: &str) -> bool {
+        let same = |(a, t): &(String, Option<String>)| a == app && t.as_ref().is_none_or(|t| t == title);
+        self.windows.iter().any(same)
+    }
+
+    /// Take a rule that hides something. The answer is what of it cannot be
+    /// followed, and why.
+    pub(crate) fn read(&mut self, node: &Node) -> Vec<String> {
+        let panel = match node.name.as_str() {
+            "layer-rule" => true,
+            "window-rule" => false,
+            _ => return Vec::new(),
+        };
+        let Some(hides) = node.children.iter().find(|c| c.name == "block-out-from") else {
+            return Vec::new();
+        };
+        let why = |line, why: &str| format!("line {line}: {}: {why}", node.name);
+        if hides.args != [Value::Str("screencast".into())] {
+            return vec![why(hides.line, "block-out-from takes \"screencast\"")];
+        }
+        let mut left = Vec::new();
+        let mut any = false;
+        for child in node
+            .children
+            .iter()
+            .filter(|c| matches!(c.name.as_str(), "match" | "exclude"))
+        {
+            any = true;
+            if let Err(wrong) = self.take(panel, child) {
+                left.push(why(child.line, wrong));
+            }
+        }
+        if !any {
+            left.push(why(node.line, "names nothing to hide"));
+        }
+        left
+    }
+
+    /// Take one `match`, or say why it cannot be followed.
+    fn take(&mut self, panel: bool, node: &Node) -> Result<(), &'static str> {
+        const PLAIN: &str = "takes one plain name, such as ^dms:launcher$";
+        let one = |key: &str| {
+            let found = node.props.iter().find(|(k, _)| k == key);
+            found.map(|(_, value)| match value {
+                Value::Str(pattern) => plain(pattern).ok_or(PLAIN),
+                _ => Err(PLAIN),
+            })
+        };
+        let known = node.name == "match" && node.args.is_empty();
+        match (panel, node.props.len(), one("namespace"), one("app-id"), one("title")) {
+            (true, 1, Some(name), ..) if known => self.panels.push(name?),
+            (false, 1, _, Some(app), _) if known => self.windows.push((app?, None)),
+            (false, 2, _, Some(app), Some(title)) if known => self.windows.push((app?, Some(title?))),
+            _ => return Err("takes match with one name alone, or app-id with title"),
+        }
+        Ok(())
+    }
+}
+
+/// A regular expression that is one whole name, as that name. A title can have
+/// spaces and the letters of any language.
+fn plain(pattern: &str) -> Option<String> {
+    let name = pattern.strip_prefix('^')?.strip_suffix('$')?.replace("\\.", ".");
+    let fits = |c: char| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | ' ' | '\'' | '\u{2019}');
+    (!name.is_empty() && name.chars().all(fits)).then_some(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::setup::Setup;
+
+    fn read(text: &str) -> Setup {
+        Setup::read(text, &|_| None).unwrap()
+    }
+
+    #[test]
+    fn a_rule_hides_panels_and_apps() {
+        let setup = read(
+            "layer-rule { match namespace=\"^dms:notification-popup$\"; match namespace=\"^dms:clipboard$\"; block-out-from \"screencast\"; }\n\
+             window-rule { match app-id=\"^org\\\\.beonux\\\\.Security$\"; block-out-from \"screencast\"; }",
+        );
+        assert_eq!(setup.left, Vec::<String>::new());
+        let veil = &setup.veil;
+        assert!(veil.hides_panel("dms:notification-popup") && veil.hides_panel("dms:clipboard"));
+        assert!(veil.hides_window("org.beonux.Security", "") && veil.hides_window("org.beonux.Security", "Any"));
+        assert!(!veil.hides_panel("dms:clipboard-more") && !veil.hides_panel("org.beonux.Security"));
+        assert!(!veil.hides_window("orgxbeonux.Security", "") && !veil.hides_window("dms:clipboard", ""));
+    }
+
+    #[test]
+    fn a_title_means_one_window_of_the_app() {
+        let setup = read(
+            "window-rule { match app-id=\"^shell$\" title=\"^Demande d\u{2019}accès$\"; match title=\"^Two words$\" app-id=\"^shell$\"; block-out-from \"screencast\"; }",
+        );
+        assert_eq!(setup.left, Vec::<String>::new());
+        let veil = &setup.veil;
+        assert!(veil.hides_window("shell", "Demande d\u{2019}accès") && veil.hides_window("shell", "Two words"));
+        assert!(
+            !veil.hides_window("shell", "Two")
+                && !veil.hides_window("shell", "")
+                && !veil.hides_window("other", "Two words")
+        );
+    }
+
+    #[test]
+    fn a_window_needs_its_app_and_plain_names() {
+        for (rule, why) in [
+            ("match title=\"^a$\"", "app-id with title"),
+            ("match app-id=\"^a$\" is-floating=true", "app-id with title"),
+            ("match app-id=\"^a$\" title=\"b\"", "plain name"),
+            ("match app-id=\"a\" title=\"^b$\"", "plain name"),
+            ("match app-id=1", "plain name"),
+            ("match \"^a$\" app-id=\"^a$\"", "app-id with title"),
+        ] {
+            let setup = read(&format!("window-rule {{ {rule}; block-out-from \"screencast\"; }}"));
+            assert_eq!(setup.veil, super::Veil::default(), "{rule}");
+            assert!(
+                setup.left.len() == 1 && setup.left[0].contains(why),
+                "{rule}: {:?}",
+                setup.left
+            );
+        }
+    }
+
+    #[test]
+    fn other_rules_hide_nothing() {
+        let setup = read(
+            "layer-rule { match namespace=\"^dms:wallpaper$\"; place-within-backdrop true; }\n\
+             window-rule { match app-id=\"^a$\"; open-floating true; }\nprefer-no-csd",
+        );
+        assert_eq!(setup, Setup::default());
+    }
+
+    #[test]
+    fn a_rule_that_cannot_be_followed_is_told() {
+        for (rule, why) in [
+            (
+                "match namespace=\"^dms:(a|b)$\"; block-out-from \"screencast\";",
+                "plain name",
+            ),
+            ("match namespace=\"dms\"; block-out-from \"screencast\";", "plain name"),
+            ("match namespace=\"^dms\"; block-out-from \"screencast\";", "plain name"),
+            ("match namespace=\"^$\"; block-out-from \"screencast\";", "plain name"),
+            ("match app-id=\"^a$\"; block-out-from \"screencast\";", "one name alone"),
+            (
+                "exclude namespace=\"^a$\"; block-out-from \"screencast\";",
+                "one name alone",
+            ),
+            (
+                "match namespace=\"^a$\"; block-out-from \"screen-capture\";",
+                "takes \"screencast\"",
+            ),
+            ("block-out-from \"screencast\";", "names nothing"),
+        ] {
+            let setup = read(&format!("layer-rule {{ {rule} }}"));
+            assert_eq!(setup.veil, super::Veil::default(), "{rule}");
+            assert!(
+                setup.left.len() == 1 && setup.left[0].contains(why),
+                "{rule}: {:?}",
+                setup.left
+            );
+        }
+    }
+}

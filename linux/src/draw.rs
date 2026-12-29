@@ -12,7 +12,7 @@ use crate::{
     round::{Drawn, Rounded, Shaders},
     wm::Wm,
 };
-use makiniri_desk::{ARMS, EDGES};
+use makiniri_desk::{ARMS, EDGES, Veil};
 use smithay::{
     backend::{
         drm::compositor::{FrameFlags, PrimaryPlaneElement},
@@ -57,6 +57,18 @@ smithay::backend::renderer::element::render_elements! {
     Frost=Frost,
 }
 
+/// For whom a picture of a screen is.
+#[derive(Clone, Copy)]
+#[allow(clippy::struct_excessive_bools)] // three answers, each yes or no
+pub struct Seen {
+    /// The desktop is locked: it is the lock's surface and nothing else.
+    pub hidden: bool,
+    /// With the pointer.
+    pub pointer: bool,
+    /// Others see it, so what a person keeps to themselves is left out.
+    pub shared: bool,
+}
+
 impl Wm {
     /// Draw every screen that changed and is ready for a new picture.
     pub fn draw(&mut self) {
@@ -87,7 +99,12 @@ impl Wm {
 
     fn draw_head(&self, renderer: &mut GlesRenderer, shaders: &Shaders, head: &mut Head) {
         let hidden = self.locked.state.hides();
-        let pieces = self.pieces(renderer, shaders, head, (hidden, true));
+        let seen = Seen {
+            hidden,
+            pointer: true,
+            shared: false,
+        };
+        let pieces = self.pieces(renderer, shaders, head, seen);
         let drawn = head
             .drm
             .render_frame(renderer, &pieces, [0.0, 0.0, 0.0, 1.0], FrameFlags::DEFAULT)
@@ -132,24 +149,16 @@ impl Wm {
         head.now = if added.is_ok() { Now::Waits } else { Now::Ready };
     }
 
-    /// Everything on this screen, the front first. `hidden` is a locked
-    /// desktop: then it is the lock's surface and nothing else. A picture
-    /// may be without the `pointer`.
-    pub fn pieces(
-        &self,
-        renderer: &mut GlesRenderer,
-        shaders: &Shaders,
-        head: &Head,
-        (hidden, pointer): (bool, bool),
-    ) -> Vec<Piece> {
+    /// Everything on this screen, the front first.
+    pub fn pieces(&self, renderer: &mut GlesRenderer, shaders: &Shaders, head: &Head, seen: Seen) -> Vec<Piece> {
         let output = &head.output;
         let scale = Scale::from(output.current_scale().fractional_scale());
-        let mut pieces = if pointer {
+        let mut pieces = if seen.pointer {
             self.pointer_pieces(renderer, output.current_location(), scale)
         } else {
             Vec::new()
         };
-        if hidden {
+        if seen.hidden {
             if let Some(lock) = self.lock_surface(output) {
                 pieces.extend(tree(
                     renderer,
@@ -161,24 +170,25 @@ impl Wm {
             }
             return pieces;
         }
-        pieces.extend(bars(renderer, shaders, output, Layer::Overlay, scale));
+        let veil = seen.shared.then_some(&self.setup.veil);
+        pieces.extend(bars(renderer, shaders, (output, Layer::Overlay), veil, scale));
         if !self.is_full(output) {
-            pieces.extend(bars(renderer, shaders, output, Layer::Top, scale));
+            pieces.extend(bars(renderer, shaders, (output, Layer::Top), veil, scale));
         }
         let corner = output.current_location();
         pieces.extend(self.rings.pieces(shaders, EDGES, corner, scale));
         match self.parts_on(output) {
-            None => pieces.extend(self.window_pieces(renderer, shaders, output, corner)),
+            None => pieces.extend(self.window_pieces(renderer, shaders, (output, veil), corner)),
             Some(parts) => {
                 for (n, part) in parts.into_iter().enumerate() {
-                    let whole = self.window_pieces(renderer, shaders, output, corner - Point::from(part.by));
+                    let whole = self.window_pieces(renderer, shaders, (output, veil), corner - Point::from(part.by));
                     pieces.extend(cut(whole, (n, part), corner, scale));
                 }
             }
         }
         pieces.extend(self.rings.pieces(shaders, ARMS, corner, scale));
         for layer in [Layer::Bottom, Layer::Background] {
-            pieces.extend(bars(renderer, shaders, output, layer, scale));
+            pieces.extend(bars(renderer, shaders, (output, layer), veil, scale));
         }
         pieces
     }
@@ -189,21 +199,23 @@ impl Wm {
         &self,
         renderer: &mut GlesRenderer,
         shaders: &Shaders,
-        output: &Output,
+        (output, veil): (&Output, Option<&Veil>),
         corner: Point<i32, Logical>,
     ) -> Vec<Piece> {
         let scale = Scale::from(output.current_scale().fractional_scale());
         let mut pieces = Vec::new();
         let small = self.desk.is_small();
         let radius = if self.is_full(output) { 0 } else { self.desk.radius() };
+        let mut windows = self.drawn_on(output);
+        windows.retain(|(id, _)| !veil.is_some_and(|veil| self.is_veiled(veil, *id)));
         // An open menu lies over every window, also over the one beside.
-        for (id, [x, y, ..]) in self.drawn_on(output).into_iter().rev() {
+        for &(id, [x, y, ..]) in windows.iter().rev() {
             if let Some(top) = self.windows.get(&id).filter(|_| !small).and_then(Window::toplevel) {
                 let at = Point::from((x, y)) - corner;
                 pieces.extend(menu_pieces(renderer, shaders, top.wl_surface(), at, scale));
             }
         }
-        for (id, [x, y, w, h]) in self.drawn_on(output).into_iter().rev() {
+        for (id, [x, y, w, h]) in windows.into_iter().rev() {
             let Some(window) = self.windows.get(&id) else { continue };
             let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
             pieces.extend(if small {
@@ -215,6 +227,15 @@ impl Wm {
         }
         pieces.extend(self.rings.pieces(shaders, 0, corner, scale)); // the shadows
         pieces
+    }
+
+    /// Whether this window is left out when the screen is shared.
+    pub fn is_veiled(&self, veil: &Veil, id: u32) -> bool {
+        let top = self.windows.get(&id).and_then(Window::toplevel);
+        top.is_some_and(|top| {
+            let told = self.told(top);
+            veil.hides_window(&told.app, &told.title)
+        })
     }
 
     /// The pointer, as seen from `corner`.
@@ -385,17 +406,19 @@ fn small_pieces(
         .collect()
 }
 
-/// The bars of one layer, the front first.
+/// The bars of one layer, the front first, without those that are veiled.
 fn bars(
     renderer: &mut GlesRenderer,
     shaders: &Shaders,
-    output: &Output,
-    layer: Layer,
+    (output, layer): (&Output, Layer),
+    veil: Option<&Veil>,
     scale: Scale<f64>,
 ) -> Vec<Piece> {
     let map = layer_map_for_output(output);
     let mut pieces = Vec::new();
-    for bar in in_front(&map, layer) {
+    let mut bars = in_front(&map, layer);
+    bars.retain(|bar| !veil.is_some_and(|veil| veil.hides_panel(bar.namespace())));
+    for bar in bars {
         if let Some(area) = map.layer_geometry(&bar) {
             pieces.extend(menu_pieces(renderer, shaders, bar.wl_surface(), area.loc, scale));
             pieces.extend(panel(renderer, shaders, bar.wl_surface(), area.loc, scale));

@@ -8,13 +8,14 @@
 //! its own, and gets the pictures from here. Each picture waits until
 //! something changed, or for a second: who joins late has missed the ones
 //! before. While the screen is locked, a shared window stands still, and a
-//! shared screen shows the lock.
+//! shared screen shows the lock. What a person keeps to themselves
+//! ([`makiniri_desk::Veil`]) is not on a shared screen, and black by itself.
 
 use crate::kept::kept;
 use crate::{
     card::{Card, Head},
     copy::{paint, store},
-    draw::{Piece, window_pieces},
+    draw::{Piece, Seen, window_pieces},
     wm::{Wm, trusted},
 };
 use makiniri_desk::Listed;
@@ -223,9 +224,16 @@ impl Wm {
         match of {
             Of::Screen(output) => {
                 let head = card.heads.iter().find(|h| h.output == *output)?;
-                Some(self.pieces(&mut card.renderer, &card.shaders, head, (hidden, pointer)))
+                let seen = Seen {
+                    hidden,
+                    pointer,
+                    shared: true,
+                };
+                Some(self.pieces(&mut card.renderer, &card.shaders, head, seen))
             }
             Of::Window(_) if hidden => None,
+            // Black, so that the other side sees that something is kept back.
+            Of::Window(id) if self.is_veiled(&self.setup.veil, *id) => Some(Vec::new()),
             Of::Window(id) => {
                 let window = self.windows.get(id)?;
                 let mut pieces = match self.desk.place_of(*id) {

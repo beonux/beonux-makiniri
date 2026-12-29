@@ -11,6 +11,25 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- A rule can keep one window of an app out of a shared screen, by its title.
+- The README has the form and the words of the other Beonux repositories.
+  Its demo shows the Linux window manager, filmed with `make demo`. The
+  keys of the Mac app and its guide are in `docs/MAC.md`.
+- `--tile --latency` also reports, per app, how long each moved window
+  took to show at its new frame on screen: from the layout's decision to
+  the window server drawing it there, read without any permission and
+  without window titles. Timeouts and waits cut short by a newer layout
+  are counted apart, never timed.
+- `make perf`, a gate for this Mac's real apps: one app per kind
+  (terminal, Chromium, WebKit, Electron, AppKit, SwiftUI) is tiled with
+  two fixture apps, driven through a fixed set of actions, and held to
+  the p95 budgets in `.perf-budgets`. It moves the owner's windows and
+  puts them back, so CI does not run it.
+- On Linux, a person can keep panels and apps to themselves: with
+  `block-out-from "screencast"` in a `layer-rule` or a `window-rule`, they
+  are missing on a screen that is shared, and such a window shared alone is
+  black. A picture that the person takes shows them. A rule that cannot be
+  followed is named when the file is read.
 - The shell hears of a shortcut after the work of it is done, so its sign
   stands on the screen that a window or the focus went to.
 - The answer to `Windows` says where each window that is seen stands on its
