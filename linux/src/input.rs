@@ -394,9 +394,20 @@ impl Wm {
             .or_else(|| bar(Layer::Background))
     }
 
+    /// A shortcut or a new window takes the keys out of a panel. A window that
+    /// closes behind one does not: the next letter is meant for the panel.
+    fn leave_panel(&mut self) {
+        let has = self.desk.focused();
+        let had = std::mem::replace(&mut self.had_focus, has);
+        if has.is_some() && has != had && had.is_none_or(|id| self.windows.contains_key(&id)) {
+            self.bar = None;
+        }
+    }
+
     /// The keyboard goes to the lock, else to a bar that takes it, else to
     /// the window with the focus.
     pub fn give_focus(&mut self) {
+        self.leave_panel();
         let keyboard = self.keyboard.clone();
         let locked = self.locked.state.hides();
         let to = if locked {

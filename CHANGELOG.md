@@ -655,6 +655,9 @@ All notable changes are recorded here, in the form of
 
 ### Fixed
 
+- A panel in which a person types, such as the notepad, has the keys as soon as
+  it opens. It needed a click first, and the letters went to the window behind.
+  A shortcut to a window, or a new window, takes the keys there.
 - On Linux, a touch opened the keyboard on the screen in any window of a
   Qt app, with a field for text or without one. A field counts now when
   the app says what is written in it.

@@ -126,6 +126,8 @@ pub struct Wm {
     pub new: Vec<Window>,
     /// The bar or launcher that was clicked and takes the keyboard.
     pub bar: Option<WlSurface>,
+    /// The window that had the focus when the keyboard was last given.
+    pub had_focus: Option<u32>,
     pub locked: Locked,
     pub idle: Idle,
     pub shell: Shell,
@@ -182,6 +184,15 @@ pub fn trusted(client: &Client) -> bool {
     client.get_data::<Program>().is_some_and(|p| !p.sandboxed)
 }
 
+/// The programs that will be started, with what the config file tells them all.
+fn programs(setup: &Setup) -> Programs {
+    let mut programs = Programs::default();
+    for (name, value) in &setup.env {
+        programs.tell(name, value.as_deref());
+    }
+    programs
+}
+
 impl Wm {
     /// Start: the socket for programs, the seat, and the screens.
     pub fn new(events: &LoopHandle<'static, Self>, config: Option<PathBuf>) -> Result<Self, Box<dyn Error>> {
@@ -192,10 +203,7 @@ impl Wm {
         let mut seat = protocols.seats.new_wl_seat(&handle, "seat0");
         let (keyboard, mouse) = (add_keyboard(&mut seat, &setup)?, seat.add_pointer());
         let session = crate::input::start(events)?;
-        let mut programs = Programs::default();
-        for (name, value) in &setup.env {
-            programs.tell(name, value.as_deref());
-        }
+        let mut programs = programs(&setup);
         programs.tell("WAYLAND_DISPLAY", Some(&listen(display, events)?));
         let shell = Shell::listen(events)?;
         programs.tell("NIRI_SOCKET", Some(&shell.path.display().to_string()));
@@ -221,6 +229,7 @@ impl Wm {
             windows: BTreeMap::new(),
             new: Vec::new(),
             bar: None,
+            had_focus: None,
             locked: Locked::default(),
             shell,
             rings: Rings::default(),
