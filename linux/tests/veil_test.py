@@ -7,6 +7,7 @@ Run it as `lock_test.py` is run. It takes about ten seconds.
 """
 
 import pathlib
+import select
 import sys
 import time
 import unittest
@@ -170,6 +171,21 @@ class NamedTests(blur_test.Glass):
         self.config.write_text(self.start_of_all, encoding="utf-8")
         time.sleep(1)
         self.assertEqual(self.camera(), share_test.names(BLACK, WINDOW, ACCENT), "without the line each one may")
+
+    def test_a_stranger_cannot_draw_what_a_person_answers(self):
+        """A click on the pill or on the question of an agent counts as their word. Another name is anybody's."""
+        for part, line, drawn in (
+            ("pill", f'pictures-by "{sys.executable}"', False),
+            ("agent", f'pictures-by "{sys.executable}"', False),
+            ("bar", f'pictures-by "{sys.executable}"', True),
+            ("pill", "", True),
+        ):
+            with self.subTest(part, line=line):
+                self.config.write_text(line, encoding="utf-8")
+                time.sleep(1)
+                shown = self.start([sys.executable, str(HERE / "guest.py"), part])
+                self.assertEqual(bool(select.select([shown.stdout], [], [], 2)[0]), drawn)
+                shown.kill()
 
 
 if __name__ == "__main__":

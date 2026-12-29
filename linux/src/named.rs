@@ -5,7 +5,8 @@
 //! `pictures-by` in the config file only those that it names, by the file
 //! that runs. A named program that another one started, such as the
 //! screenshot tool in the hands of a script, may not: all who stand between
-//! it and the session have to be named as well.
+//! it and the session have to be named as well. The same programs alone may
+//! draw the parts of the desktop on which a person gives their word.
 //!
 //! This stops programs that look at the screen by the usual way. A program
 //! of the same person that wants to get around it, by letting systemd start
@@ -55,6 +56,13 @@ pub fn trusted(client: &Client) -> bool {
 pub fn looks(client: &Client) -> bool {
     let named = |p: &Program| p.looks.get().is_some_and(|looks| *looks);
     trusted(client) && client.get_data::<Program>().is_some_and(named)
+}
+
+/// Whether a program may draw a surface with this name. The pill, the question
+/// of an agent and the keyboard belong to the desktop: what a person presses
+/// there counts as their word, so a stranger must not draw them.
+pub fn may_draw(client: &Client, namespace: &str) -> bool {
+    !namespace.starts_with("beonux:") || looks(client)
 }
 
 /// The part of a program that the surfaces need.

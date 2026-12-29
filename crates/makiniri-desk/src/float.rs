@@ -63,6 +63,7 @@ fn golden(wide: f64, high: f64) -> (f64, f64) {
 
 impl Desk {
     /// Whether this window floats, and is on a workspace.
+    #[must_use]
     pub fn floats(&self, id: u32) -> bool {
         self.homes().contains_key(&id) && !self.places().contains_key(&id)
     }

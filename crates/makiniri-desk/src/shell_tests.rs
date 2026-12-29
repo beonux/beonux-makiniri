@@ -51,6 +51,12 @@ fn some_things_only_the_host_can_do() {
     );
     let next = asks(r#"{"Action":{"SwitchLayout":{"layout":"Next"}}}"#);
     assert_eq!(next, Ok(Some(Effect::Keyboard(Key::NextLayout))));
+}
+
+#[test]
+fn a_window_is_closed_by_its_number_or_because_it_is_in_use() {
+    let mut desk = desk(1);
+    let mut asks = |line| act(&mut desk, line);
     assert_eq!(
         asks(r#"{"Action":{"CloseWindow":{"id":1}}}"#),
         Ok(Some(Effect::Close(vec![1])))

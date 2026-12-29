@@ -25,6 +25,8 @@ All notable changes are recorded here, in the form of
   its size.
 - On Linux, `pictures-by` names the programs that may take pictures of the
   screen without a question. A script that starts one of them gets none.
+  Nobody else can draw the pill, the question of an agent or the keyboard,
+  where a click counts as the word of a person.
 - On Linux, a window that floats by a rule may choose another size later:
   the window of a film takes the shape of the film.
 - On Linux, the shell hears which app keeps the screen awake

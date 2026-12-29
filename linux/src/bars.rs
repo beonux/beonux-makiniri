@@ -7,12 +7,15 @@
 use std::cell::Cell;
 
 use crate::kept::kept;
-use crate::{typing, wm::Wm};
+use crate::{named, typing, wm::Wm};
 use smithay::{
     backend::renderer::utils::with_renderer_surface_state,
     desktop::{LayerMap, LayerSurface, PopupKind, WindowSurfaceType, layer_map_for_output},
     output::Output,
-    reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface},
+    reexports::wayland_server::{
+        Resource,
+        protocol::{wl_output::WlOutput, wl_surface::WlSurface},
+    },
     wayland::{
         compositor::with_states,
         shell::{
@@ -180,6 +183,10 @@ impl WlrLayerShellHandler for Wm {
     }
 
     fn new_layer_surface(&mut self, surface: WlrLayerSurface, output: Option<WlOutput>, _: Layer, namespace: String) {
+        let client = surface.wl_surface().client();
+        if !client.is_some_and(|client| named::may_draw(&client, &namespace)) {
+            return surface.send_close();
+        }
         let output = output
             .as_ref()
             .and_then(Output::from_resource)
