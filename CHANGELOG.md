@@ -11,6 +11,9 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- The answer to `Windows` says where each window that is seen stands on its
+  screen (`tile_pos_in_workspace_view`), so a tap can choose one for a
+  picture. Events do not say it.
 - On Linux, what lies behind a bar, a menu or a window is soft where its
   program asks for it (`ext-background-effect-v1`). It is worked out again
   only when something behind it changes, from a copy an eighth as wide and

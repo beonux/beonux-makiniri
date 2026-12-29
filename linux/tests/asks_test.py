@@ -55,9 +55,7 @@ class AskTests(Trial):
     def test_it_is_as_wide_as_it_asked(self):
         """Twice the same is not back again, and it is told each time."""
         own = self.size()
-        first, again, back, still = (
-            self.wish(words)["layout"]["window_size"][0] for words in ("wide", "wide", "own", "own")
-        )
+        first, again, back, still = (self.wish(words)["layout"]["window_size"][0] for words in ("wide", "wide", "own", "own"))
         self.assertGreater(first, own[0] * 1.5)
         self.assertEqual((again, still), (first, back))
         self.assertAlmostEqual(back, own[0], delta=1)
@@ -71,6 +69,12 @@ class AskTests(Trial):
         self.assertEqual(full, [output["logical"]["width"], output["logical"]["height"]])
         self.assertEqual(self.wish("window")["layout"]["window_size"], own)
         self.assertEqual(self.states(), [[], [FULL], []])
+
+    def test_the_picture_tool_is_told_where_it_stands(self):
+        """A person taps a window to take a picture of it."""
+        corner, wide = ([w["layout"][name] for w in map(self.window, (1, 2))] for name in ("tile_pos_in_workspace_view", "window_size"))
+        self.assertEqual(corner[0][1], corner[1][1])
+        self.assertGreater(corner[1][0], corner[0][0] + wide[0][0])
 
     def test_its_names_are_heard(self):
         """The bar and the dock show them."""

@@ -194,6 +194,7 @@ impl Desk {
             outputs: self.screens.iter().chain(&self.dark).map(output).collect(),
             workspaces: self.told_workspaces(),
             windows: self.told_windows(),
+            corners: self.corners(),
             overview: self.overview,
             pill: self.pill(),
         }
@@ -218,6 +219,19 @@ impl Desk {
                 })
             })
             .collect()
+    }
+
+    /// Where each window that is seen stands on its screen; none does in the
+    /// overview, nor while the desktop is shown.
+    fn corners(&self) -> BTreeMap<u64, (i32, i32)> {
+        let away = self.overview || self.aside.wanted;
+        let screens = self.screens.iter().enumerate().filter(|_| !away);
+        let seen = screens.flat_map(|(at, screen)| {
+            let [left, top, ..] = screen.area;
+            let shown = self.shown_on(at).into_iter();
+            shown.map(move |(id, [x, y, ..])| (u64::from(id), (x - left, y - top)))
+        });
+        seen.collect()
     }
 
     fn told_windows(&self) -> Vec<Window> {

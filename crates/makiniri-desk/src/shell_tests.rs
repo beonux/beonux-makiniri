@@ -222,3 +222,14 @@ fn the_shell_hears_of_a_screen_that_is_off() {
     assert_eq!(told, [("S0", Some(0)), ("S1", None)]);
     assert!(state.workspaces.iter().all(|w| w.output == "S0"));
 }
+
+#[test]
+fn a_window_stands_somewhere_on_its_own_screen() {
+    let mut desk = desk(2);
+    let corners = desk.state().corners;
+    assert_eq!(corners[&1], (13, 52));
+    assert_eq!(corners[&2], corners[&1], "measured from its own screen");
+    let line = r#"{"Action":{"ToggleOverview":{}}}"#;
+    assert_eq!(act(&mut desk, line), Ok(None));
+    assert!(desk.state().corners.is_empty(), "all are small now");
+}

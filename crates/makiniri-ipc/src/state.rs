@@ -5,6 +5,7 @@
 
 use crate::json::{Value, map};
 use crate::request::{Request, TURNS};
+use std::collections::BTreeMap;
 
 /// A screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -114,6 +115,10 @@ pub struct State {
     pub workspaces: Vec<Workspace>,
     /// The windows.
     pub windows: Vec<Window>,
+    /// The upper left corner of each window that is seen, on its screen,
+    /// by number. Only an answer tells it: an event for every step of a
+    /// window that is dragged would keep the shell busy.
+    pub corners: BTreeMap<u64, (i32, i32)>,
     /// Whether all windows are shown.
     pub overview: bool,
     /// The pill that is seen, if there is one.
@@ -220,9 +225,12 @@ impl State {
             Request::Version => ("Version", version.into()),
             Request::Outputs => ("Outputs", self.outputs()),
             Request::Workspaces => ("Workspaces", self.workspaces()),
-            Request::Windows => ("Windows", self.windows()),
+            Request::Windows => (
+                "Windows",
+                Value::List(self.windows.iter().map(|w| self.placed(w)).collect()),
+            ),
             Request::OverviewState => ("OverviewState", self.overview()),
-            Request::FocusedWindow => ("FocusedWindow", self.focused_window().map(window).into()),
+            Request::FocusedWindow => ("FocusedWindow", self.focused_window().map(|w| self.placed(w)).into()),
             Request::FocusedOutput => ("FocusedOutput", self.focused_output().map(output).into()),
         };
         ok(map([(name, value)]))
@@ -273,8 +281,12 @@ impl State {
         Value::List(self.workspaces.iter().map(workspace).collect())
     }
 
+    fn placed(&self, w: &Window) -> Value {
+        window(w, self.corners.get(&w.id))
+    }
+
     fn windows(&self) -> Value {
-        Value::List(self.windows.iter().map(window).collect())
+        Value::List(self.windows.iter().map(|w| window(w, None)).collect())
     }
 }
 
@@ -335,7 +347,7 @@ fn workspace(w: &Workspace) -> Value {
     ])
 }
 
-fn window(w: &Window) -> Value {
+fn window(w: &Window, corner: Option<&(i32, i32)>) -> Value {
     let (wide, high) = w.size;
     let tile = vec![f64::from(wide), f64::from(high)];
     let layout = map([
@@ -345,7 +357,10 @@ fn window(w: &Window) -> Value {
         ),
         ("tile_size", tile.into()),
         ("window_size", vec![wide, high].into()),
-        ("tile_pos_in_workspace_view", Value::Null),
+        (
+            "tile_pos_in_workspace_view",
+            corner.map(|(x, y)| vec![f64::from(*x), f64::from(*y)]).into(),
+        ),
         ("window_offset_in_tile", vec![0.0, 0.0].into()),
     ]);
     let offers = w.mark.offers.iter().map(|[name, label, keys]| {

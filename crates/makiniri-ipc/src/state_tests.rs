@@ -51,6 +51,7 @@ fn state() -> State {
             window(8, None, Some(2)),
             window(9, None, None),
         ],
+        corners: [(8, (12, 34))].into(),
         overview: false,
         pill: None,
     }
@@ -72,6 +73,20 @@ fn list(value: Value) -> Vec<Value> {
         Value::List(all) => all,
         other => vec![other],
     }
+}
+
+#[test]
+fn a_question_and_no_event_tells_where_a_window_stands() {
+    let corner = |w: &Value| member(w, "layout.tile_pos_in_workspace_view");
+    let windows = list(ask(&state(), &Request::Windows, "Windows"));
+    let corners: Vec<_> = windows.iter().map(corner).collect();
+    assert_eq!(corners, ["null", "[12.0,34.0]", "null"]);
+    let focused = ask(&state(), &Request::FocusedWindow, "FocusedWindow");
+    assert_eq!(corner(&focused), "[12.0,34.0]");
+    let mut moved = state();
+    moved.corners.clear();
+    assert_eq!(moved.events(Some(&state())), [] as [String; 0]);
+    assert!(!state().events(None).concat().contains("[12.0,34.0]"));
 }
 
 #[test]
