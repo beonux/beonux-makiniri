@@ -13,8 +13,16 @@ import os
 import struct
 import subprocess
 import sys
+import threading
 
 from locker import Wayland, paint
+
+
+def grow(way, shm, surface):
+    """Draw it at each size that comes on the input, such as 400x225: its own wish."""
+    for line in sys.stdin:
+        size = tuple(map(int, line.split("x")))
+        paint(way, shm, surface, size, int(sys.argv[1], 16))
 
 
 def main():
@@ -35,6 +43,7 @@ def main():
     if os.environ.get("TITLE"):
         way.send(top, 2, os.environ["TITLE"])
     way.send(surface, 6)
+    threading.Thread(target=grow, args=(way, shm, surface), daemon=True).start()
     size, child = (0, 0), None
     while True:
         thing, code, body = way.next()

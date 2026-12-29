@@ -20,6 +20,8 @@ All notable changes are recorded here, in the form of
   person lets it go on; Super+Alt+Escape stops it in every app; so do the
   lock and the end of the shell that shows the Stop button. It cannot click
   or type yet.
+- On Linux, a window that floats by a rule may choose another size later:
+  the window of a film takes the shape of the film.
 - On Linux, the shell hears which app keeps the screen awake
   (`BeonuxAwake`), so the bar can say it while a film plays.
 - A rule can keep one window of an app out of a shared screen, by its title.

@@ -153,7 +153,7 @@ and changes nothing. Window rules match by bundle ID: niri's
 | `layout` | `gaps`, `center-focused-column`, `always-center-single-column`, `preset-column-widths` (proportions), `preset-window-heights` (proportions), `default-column-width` (a proportion), `default-column-display` (`"normal"` or `"tabbed"`) |
 | `input` | `focus-follows-mouse`, `warp-mouse-to-focus`, `workspace-auto-back-and-forth` |
 | `window-rule` | `match app-id=…`, `default-column-width`, `open-floating`, `open-maximized`, `open-on-workspace` |
-| `window-rule`, `layer-rule` (Linux) | `match app-id=…` or `match namespace=…` with one plain name each, `match app-id=… title=…` for one window of an app, and `block-out-from "screencast"`: left out of a shared screen, or `"screen-capture"`: left out of pictures too. With `open-floating true` the window floats from the start, at the size it chooses |
+| `window-rule`, `layer-rule` (Linux) | `match app-id=…` or `match namespace=…` with one plain name each, `match app-id=… title=…` for one window of an app, and `block-out-from "screencast"`: left out of a shared screen, or `"screen-capture"`: left out of pictures too. With `open-floating true` the window floats from the start, at the size it chooses, and follows another one that it chooses later |
 | `workspace` | a name |
 | `agents` (Linux) | `"ask"`: a program that works for you may ask to see the desktop, and you answer each time. Without this line it is refused |
 | `binds` | `Mod`, `Ctrl`, `Alt`, `Shift`, `Super` and a key; `Mod` is Option-Command |

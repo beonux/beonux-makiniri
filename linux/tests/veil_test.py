@@ -102,6 +102,35 @@ class VeilTests(blur_test.Glass):
             if size:
                 self.assertEqual(newest["layout"]["window_size"], size)
 
+    def test_a_window_that_floats_may_choose_another_size_later(self):
+        """A film that begins has another shape. Its middle stays, and it is never larger than the room."""
+        self.config.write_text('window-rule { match app-id="^film$"; open-floating true; }', encoding="utf-8")
+        time.sleep(1)
+        self.env["APP"] = "film"
+        film = self.start([sys.executable, str(HERE / "window.py"), bytes(share_test.OTHER).hex()])
+        film.stdout.readline()
+        for wish, given in ("640x360", [640, 360]), ("300x400", [300, 400]), ("9000x9000", None):
+            with self.subTest(wish):
+                before = self.film()
+                print(wish, file=film.stdin, flush=True)
+                time.sleep(0.5)
+                after = self.film()
+                if given:
+                    self.assertEqual(after["window_size"], given)
+                    middle = [
+                        [at + size / 2 for at, size in zip(each["tile_pos_in_workspace_view"], each["window_size"], strict=True)]
+                        for each in (before, after)
+                    ]
+                    self.assertEqual(*middle)
+                else:
+                    (output,) = self.ask("Outputs")["Ok"]["Outputs"].values()
+                    self.assertLessEqual(after["window_size"][0], output["logical"]["width"])
+                    self.assertLessEqual(after["window_size"][1], output["logical"]["height"])
+
+    def film(self):
+        """Where the newest window stands."""
+        return max(self.ask("Windows")["Ok"]["Windows"], key=lambda w: w["id"])["layout"]
+
     def test_a_panel_is_seen_by_the_person_alone(self):
         """What lies under it is shared, as if it were not there."""
         colour = int.from_bytes(bytes(SHEET), "big") | 0xFF000000

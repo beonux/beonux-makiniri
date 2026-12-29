@@ -150,13 +150,27 @@ impl Wm {
             .get(&id)
             .and_then(Window::toplevel)
             .and_then(|top| shape(top).1);
-        if only.is_some_and(|only| self.desk.fit(id, only)) {
+        let wish = only.or_else(|| self.wishes(id).then_some(size));
+        if wish.is_some_and(|wish| self.desk.fit(id, wish)) {
             return self.place_windows();
         }
         if size.0 > 0 && size.1 > 0 && self.sizeless.contains(&id) {
             self.sizeless.retain(|other| *other != id);
             self.desk.fit(id, size);
         }
+    }
+
+    /// Whether a window that floats by a rule knows its size, so that another
+    /// one is its own wish: a film that begins has another shape. While a
+    /// person pulls at it, the hand decides.
+    fn wishes(&self, id: u32) -> bool {
+        let top = self.windows.get(&id).and_then(Window::toplevel);
+        let (Some(top), Some((_, [_, _, w, h])), None) = (top, self.desk.place_of(id), &self.drag) else {
+            return false;
+        };
+        let told = self.told(top);
+        let knows = top.with_committed_state(|state| state.and_then(|s| s.size));
+        knows == Some((w, h).into()) && self.setup.floats.has_window(&told.app, &told.title)
     }
 
     /// Tell every window its size and whether it has the focus.
