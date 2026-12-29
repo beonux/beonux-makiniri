@@ -114,6 +114,7 @@ mod tests {
                 "plain name",
             ),
             ("match namespace=\"dms\"; block-out-from \"screencast\";", "plain name"),
+            ("match namespace=\"^dms\"; block-out-from \"screencast\";", "plain name"),
             ("match namespace=\"^$\"; block-out-from \"screencast\";", "plain name"),
             ("match app-id=\"^a$\"; block-out-from \"screencast\";", "one name alone"),
             (
