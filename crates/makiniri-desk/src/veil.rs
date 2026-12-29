@@ -137,6 +137,7 @@ mod tests {
             ("match title=\"^a$\"", "app-id with title"),
             ("match app-id=\"^a$\" is-floating=true", "app-id with title"),
             ("match app-id=\"^a$\" title=\"b\"", "plain name"),
+            ("match app-id=\"a\" title=\"^b$\"", "plain name"),
             ("match app-id=1", "plain name"),
             ("match \"^a$\" app-id=\"^a$\"", "app-id with title"),
         ] {
