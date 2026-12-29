@@ -71,6 +71,8 @@ jobs:
       - name: Install reuse
         run: pipx install "reuse[charset-normalizer]==6.2.0"
       - run: cargo xtask shared
+      - name: The layout stays within its time
+        run: cargo xtask bench
 
   msrv:
     name: Rust 1.85 (MSRV)
