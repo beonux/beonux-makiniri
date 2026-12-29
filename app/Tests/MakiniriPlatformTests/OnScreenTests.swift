@@ -62,19 +62,20 @@ import Testing
         #expect(OnScreen.targets(in: nil).isEmpty)
     }
 
-    /// The probe looks on its own queue until nothing is left to wait for.
+    /// The probe looks on its own queue, again and again, until nothing is
+    /// left to wait for: this window shows at the third look.
     @Test func itLooksOffTheMainThreadUntilShown() throws {
         let calls = Mutex(0)
         let probe = OnScreen(listing: {
-            calls.withLock { $0 += 1 }
-            return [.init(pid: 9, rect: CGRect(x: 0, y: 0, width: 10, height: 10))]
+            let look = calls.withLock { $0 += 1; return $0 }
+            return look < 3 ? [] : [.init(pid: 9, rect: CGRect(x: 0, y: 0, width: 10, height: 10))]
         }, every: .milliseconds(1))
         probe.expect([.init(pid: 9, rect: CGRect(x: 0, y: 0, width: 10, height: 10))])
         try wait("shown", seconds: 5) { probe.samples[9]?.count == 1 }
         #expect(probe.samples[9]?.first?.outcome == .success)
         let looked = calls.withLock { $0 }
         usleep(20_000)
-        #expect(calls.withLock { $0 } == looked, "stops looking once shown")
+        #expect(looked == 3 && calls.withLock { $0 } == looked, "stops looking once shown")
     }
 
     @Test func onlyMovedFramesWhollyOnADisplayAreWaitedFor() {
