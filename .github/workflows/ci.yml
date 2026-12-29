@@ -115,6 +115,8 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           cargo check --target wasm32-unknown-unknown --manifest-path ../Cargo.toml --locked -p makiniri-desk
+      - name: Every page writes the name Beonux
+        run: python3 ../scripts/test_name.py
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
