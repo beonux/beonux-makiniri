@@ -106,6 +106,9 @@ pub struct Setup {
     pub agent: Option<Vec<String>>,
     /// What agents may do that would like to see the desktop.
     pub agents: Agents,
+    /// The files of the programs that may take pictures of the screen
+    /// without a question. Without this line each program may.
+    pub pictures: Option<Vec<String>>,
     /// Names for the programs we start; no value takes one away.
     pub env: Vec<(String, Option<String>)>,
     /// Commands for the layout, such as the widths of columns.
@@ -173,6 +176,7 @@ impl Setup {
             "spawn-at-startup" => self.start.push(words(node)),
             "spawn-agent" => self.agent = Some(words(node)).filter(|w| !w.is_empty()),
             "agents" => self.agents = Agents::read(node),
+            "pictures-by" => self.pictures = Some(words(node)),
             "spawn-sh-at-startup" => self.start.push(in_shell(node)),
             "environment" => {
                 let named = node.children.iter().map(|n| (n.name.clone(), text_of(n)));

@@ -140,5 +140,37 @@ class VeilTests(blur_test.Glass):
         self.assertEqual(self.next(self.caller("screen"))[2:], share_test.names(BLACK, WINDOW, ACCENT))
 
 
+class NamedTests(blur_test.Glass):
+    """Pictures of the screen only for programs that the config file names."""
+
+    def call(self):
+        """Python is named, and the window manager starts a camera of its own, once the window is there."""
+        python = str(pathlib.Path(sys.executable).resolve())
+        self.config, self.shot = (pathlib.Path(self.folder.name) / name for name in ("config.kdl", "shot"))
+        code = self.config.with_name("later.py")
+        code.write_text(
+            f"import runpy, sys, time\ntime.sleep(3)\nsys.path.insert(0, {str(HERE)!r})\n"
+            f"sys.stdout = open({str(self.shot)!r}, 'w')\nsys.argv[1:] = ['all', 'now']\n"
+            f"runpy.run_path({str(HERE / 'camera.py')!r}, run_name='__main__')\n",
+            encoding="utf-8",
+        )
+        self.start_of_all = f'spawn-at-startup "{python}" "{code}"\n'
+        self.config.write_text(f'{self.start_of_all}pictures-by "{python}"\n', encoding="utf-8")
+        return [trial.PROGRAM, "-c", str(self.config)]
+
+    camera = VeilTests.camera
+
+    def test_only_the_session_starts_a_program_that_may_look(self):
+        """The camera of the session has its picture. The same one in the hands of the test, which is not named, has none."""
+        time.sleep(4)
+        self.assertEqual(self.shot.read_text(encoding="utf-8").split()[2:], share_test.names(BLACK, WINDOW, ACCENT))
+        self.assertEqual(self.camera(), [])
+        shares = self.start([sys.executable, str(HERE / "caller.py"), "screen"])
+        self.assertEqual(shares.communicate(timeout=5)[0], "", "nor does it get the screen as a film")
+        self.config.write_text(self.start_of_all, encoding="utf-8")
+        time.sleep(1)
+        self.assertEqual(self.camera(), share_test.names(BLACK, WINDOW, ACCENT), "without the line each one may")
+
+
 if __name__ == "__main__":
     unittest.main()

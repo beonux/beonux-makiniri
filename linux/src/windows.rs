@@ -4,10 +4,7 @@
 //! The windows of programs, and their menus.
 
 use crate::kept::kept;
-use crate::{
-    plain,
-    wm::{Wm, surfaces_of},
-};
+use crate::{named::surfaces_of, plain, wm::Wm};
 use makiniri_desk::Told;
 use smithay::{
     backend::renderer::utils::on_commit_buffer_handler,
@@ -70,7 +67,7 @@ fn sandbox(pid: Option<i32>) -> Option<String> {
 
 /// The program that started this one, the one that started that, and so on.
 /// None when it cannot be known, as for a program that has ended.
-fn parents(pid: Option<i32>) -> Vec<i32> {
+pub fn parents(pid: Option<i32>) -> Vec<i32> {
     let parent = |pid: &i32| {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
         plain::parent(&stat).filter(|p| *p > 1)

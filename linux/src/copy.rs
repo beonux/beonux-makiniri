@@ -12,9 +12,10 @@ use crate::kept::kept;
 use crate::{
     card::{Card, Head, pixels},
     draw::{Eyes, Piece, Seen, window_pieces},
+    named::looks,
     plain, png,
     round::Shaders,
-    wm::{Wm, trusted},
+    wm::Wm,
 };
 use smithay::{
     backend::{
@@ -229,7 +230,7 @@ impl GlobalDispatch2<ZwlrScreencopyManagerV1, Wm> for Offer {
     }
 
     fn can_view(&self, client: &Client) -> bool {
-        trusted(client)
+        looks(client)
     }
 }
 

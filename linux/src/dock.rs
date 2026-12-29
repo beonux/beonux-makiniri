@@ -7,7 +7,7 @@
 //! and closes one. The list is the desk's; here is only what each dock was
 //! told last, so that it hears of changes and of nothing else.
 
-use crate::wm::{Wm, trusted};
+use crate::{named::trusted, wm::Wm};
 use makiniri_desk::Listed;
 use smithay::{
     reexports::{

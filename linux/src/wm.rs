@@ -11,6 +11,7 @@ use crate::{
     dock::Docks,
     idle::Idle,
     lock::Locked,
+    named::{Program, trusted},
     pill::Clocks,
     pointers::Pointers,
     rings::Rings,
@@ -37,15 +38,14 @@ use smithay::{
         input::Device,
         wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode,
         wayland_server::{
-            Client, Display, DisplayHandle, Resource,
-            backend::ClientData,
+            Display, DisplayHandle, Resource,
             protocol::{wl_buffer::WlBuffer, wl_surface::WlSurface},
         },
     },
     wayland::{
         background_effect::BackgroundEffectState,
         buffer::BufferHandler,
-        compositor::{CompositorClientState, CompositorState},
+        compositor::CompositorState,
         cursor_shape::CursorShapeManagerState,
         dmabuf::DmabufState,
         fractional_scale::FractionalScaleManagerState,
@@ -169,22 +169,6 @@ pub struct Wm {
     pub pads: Vec<Device>,
     /// The keyboards that are plugged in.
     pub boards: Vec<Device>,
-}
-
-/// What we know of a program.
-#[derive(Default)]
-pub struct Program {
-    compositor: CompositorClientState,
-    /// It runs in a sandbox, such as one from Flathub.
-    sandboxed: bool,
-}
-
-impl ClientData for Program {}
-
-/// Whether a program may draw over others, lock the screen and read the
-/// clipboard unasked: not from a sandbox.
-pub fn trusted(client: &Client) -> bool {
-    client.get_data::<Program>().is_some_and(|p| !p.sandboxed)
 }
 
 /// The programs that will be started, with what the config file tells them all.
@@ -398,7 +382,10 @@ fn listen(display: Display<Wm>, events: &LoopHandle<'static, Wm>) -> Result<Stri
     let name = socket.socket_name().to_string_lossy().into_owned();
     println!("WAYLAND_DISPLAY={name}");
     events.insert_source(socket, |stream, (), wm| {
-        let _ = wm.display.insert_client(stream, Arc::new(Program::default()));
+        let program = Arc::new(Program::default());
+        if let Ok(client) = wm.display.insert_client(stream, program.clone()) {
+            program.connected(&client, &wm.display, wm.setup.pictures.as_deref());
+        }
     })?;
     let display = Generic::new(display, Interest::READ, Wakes::Level);
     #[allow(unsafe_code)]
@@ -410,21 +397,10 @@ fn listen(display: Display<Wm>, events: &LoopHandle<'static, Wm>) -> Result<Stri
     Ok(name)
 }
 
-/// The part of a program that the surfaces need.
-pub fn surfaces_of(client: &Client) -> &CompositorClientState {
-    static NONE: std::sync::OnceLock<CompositorClientState> = std::sync::OnceLock::new();
-    client
-        .get_data::<Program>()
-        .map_or_else(|| NONE.get_or_init(CompositorClientState::default), |p| &p.compositor)
-}
-
 impl SecurityContextHandler for Wm {
     fn context_created(&mut self, source: SecurityContextListenerSource, _: SecurityContext) {
         let added = self.events.insert_source(source, |stream, (), wm| {
-            let program = Program {
-                sandboxed: true,
-                ..Program::default()
-            };
+            let program = Program::in_a_sandbox();
             let _ = wm.display.insert_client(stream, Arc::new(program));
         });
         kept(added, "a sandbox could not connect");

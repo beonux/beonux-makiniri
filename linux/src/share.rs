@@ -16,7 +16,8 @@ use crate::{
     card::{Card, Head},
     copy::{paint, store},
     draw::{Eyes, Piece, Seen, window_pieces},
-    wm::{Wm, trusted},
+    named::{looks, trusted},
+    wm::Wm,
 };
 use makiniri_desk::Listed;
 use smithay::{
@@ -87,9 +88,9 @@ impl Share {
     /// Let programs that run outside a sandbox ask.
     pub fn offer(d: &DisplayHandle) -> Self {
         Self {
-            screens: OutputCaptureSourceState::new_with_filter::<Wm, _>(d, trusted),
-            windows: ToplevelCaptureSourceState::new_with_filter::<Wm, _>(d, trusted),
-            copies: ImageCopyCaptureState::new_with_filter::<Wm, _>(d, trusted),
+            screens: OutputCaptureSourceState::new_with_filter::<Wm, _>(d, looks),
+            windows: ToplevelCaptureSourceState::new_with_filter::<Wm, _>(d, looks),
+            copies: ImageCopyCaptureState::new_with_filter::<Wm, _>(d, looks),
             list: ForeignToplevelListState::new_with_filter::<Wm>(d, trusted),
             told: BTreeMap::new(),
             casts: Vec::new(),

@@ -186,6 +186,10 @@ fn the_session_the_layout_and_the_devices_are_read() {
     assert_eq!(setup.agent, Some(list(&["term", "claude"])));
     assert_eq!(alone("spawn-agent").agent, None);
     assert_eq!(alone(r#"agents "ask""#).agents, Agents::Ask);
+    assert_eq!(alone("").pictures, None);
+    assert_eq!(alone("pictures-by").pictures, Some(vec![]));
+    let by = alone(r#"pictures-by "/usr/bin/dms" "/usr/bin/grim""#);
+    assert_eq!(by.pictures, Some(list(&["/usr/bin/dms", "/usr/bin/grim"])));
     for off in ["", "agents", r#"agents "yes""#, r#"agents "ask" "all""#] {
         assert_eq!(alone(off).agents, Agents::Off, "{off}");
     }

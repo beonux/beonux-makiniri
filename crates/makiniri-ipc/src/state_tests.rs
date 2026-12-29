@@ -125,6 +125,11 @@ fn the_shell_hears_how_the_work_in_a_window_stands() {
     );
     let asked = Request::parse(r#""BeonuxKeys""#).unwrap();
     assert_eq!(state().answer(&asked, ""), failed("no keyboard"));
+    let asked = Request::parse(r#"{"BeonuxAgent":"Windows"}"#).unwrap();
+    assert_eq!(
+        state().answer(&asked, ""),
+        failed("off: agents cannot see this desktop")
+    );
 }
 
 #[test]

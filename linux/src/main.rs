@@ -27,6 +27,7 @@ mod input;
 mod kept;
 mod lights;
 mod lock;
+mod named;
 mod night;
 mod parts;
 mod pill;

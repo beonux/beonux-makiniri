@@ -289,7 +289,7 @@ class StopTests(Agents):
             self.assertEqual(Connection(self).ask("Stop"), "Handled")
             self.assertEqual(agent.until("ended")["why"], "stopped")
 
-    def test_the_lock_ends_it(self):
+    def test_the_lock_ends_what_an_agent_may(self):
         """After it, a new question is needed."""
         with pointer() as go:
             agent, _ = self.allowed(go)
