@@ -59,14 +59,14 @@ extension WindowTests {
         #expect(tiler.tiled.count == 2)
         #expect(tiler.tiled.values.allSatisfy { !Tiler.gone($0.element, pid: $0.pid) })
         // An app too busy to answer says nothing either way: not gone.
-        #expect(Fixtures.request("stall 1500", .d) == "stalling 1500")
+        #expect(Fixtures.request("stall 4000", .d) == "stalling 4000")
         #expect(tiler.tiled.values.allSatisfy { !Tiler.gone($0.element, pid: $0.pid) })
         let window = try #require(tiler.tiled.values.first)
         // Its traits read while it stalls are no evidence, though they
         // say "not tileable": the stall can start after the role is read.
         let unanswered = RealWindows.traits(of: window.element)
         #expect(!unanswered.answered && !unanswered.tileable)
-        try wait("D answers again", seconds: 5) { Fixtures.request("ping", .d) != nil }
+        try wait("D answers again", seconds: 9) { Fixtures.request("ping", .d) != nil }
         #expect(Fixtures.request("close", .d) == "1")
         try wait("the window closes", seconds: 5) { AXWindows.windows(of: pid).count == 1 }
         let left = AXWindows.windows(of: pid)

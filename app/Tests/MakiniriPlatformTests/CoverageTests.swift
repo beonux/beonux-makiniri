@@ -60,10 +60,10 @@ extension WindowTests {
         host.menuNeedsUpdate(menu)
         #expect(host.appsNote.stringValue == lines.joined(separator: "\n"), "said in Settings")
         // A busy app is said to be busy, never refused.
-        #expect(Fixtures.request("stall 1500", .a) == "stalling 1500")
+        #expect(Fixtures.request("stall 4000", .a) == "stalling 4000")
         let busy = host.tiling.coverage().first?.line
         #expect(busy == "\(names[0]) is not answering; Makiniri will look again next time")
-        try wait("A answers again", seconds: 5) { Fixtures.request("ping", .a) != nil }
+        try wait("A answers again", seconds: 9) { Fixtures.request("ping", .a) != nil }
     }
 
     @Test func losingControlOfAWindowIsSaidOnce() throws {
