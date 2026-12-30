@@ -38,6 +38,24 @@ impl Strip {
         }
     }
 
+    /// Swap the focused column with its left neighbour; focus follows it.
+    pub fn move_left(&mut self) {
+        if self.focus > 0 && !self.on_loose() {
+            self.columns.swap(self.focus, self.focus - 1);
+            self.focus -= 1;
+        }
+        self.reveal_focus();
+    }
+
+    /// Swap the focused column with its right neighbour; focus follows it.
+    pub fn move_right(&mut self) {
+        if self.focus + 1 < self.columns.len() && !self.on_loose() {
+            self.columns.swap(self.focus, self.focus + 1);
+            self.focus += 1;
+        }
+        self.reveal_focus();
+    }
+
     /// Whether this strip can hold `other`'s focused column with every row
     /// at least a point tall; true when `other` has no column,
     /// or a floating window has the focus and moves instead.
