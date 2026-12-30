@@ -23,7 +23,11 @@ use smithay::{
     reexports::calloop::timer::{TimeoutAction, Timer},
     utils::{Logical, Physical, Point, Rectangle, Scale, Size, Transform},
 };
-use std::{collections::BTreeMap, path::PathBuf, time::Duration};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 /// The theme that GTK brings along.
 const LAST: &str = "Adwaita";
@@ -64,12 +68,11 @@ fn folders() -> Vec<PathBuf> {
 
 /// The first file with one of these names, in this theme or in one that it
 /// or its parents name.
-fn find(theme: &str, names: &[&str]) -> Option<Vec<u8>> {
-    let folders = folders();
+fn find(folders: &[impl AsRef<Path>], theme: &str, names: &[&str]) -> Option<Vec<u8>> {
     let mut themes = vec![theme.to_owned()];
     let mut at = 0;
     while let Some(theme) = themes.get(at).cloned() {
-        for folder in folders.iter().map(|f| f.join(&theme)) {
+        for folder in folders.iter().map(|f| f.as_ref().join(&theme)) {
             let mut files = names.iter().map(|name| folder.join("cursors").join(name));
             if let Some(file) = files.find_map(|path| std::fs::read(path).ok()) {
                 return Some(file);
@@ -102,12 +105,12 @@ fn signed((a, b): (u32, u32)) -> (i32, i32) {
 }
 
 impl Shape {
-    fn read(theme: &str, icon: CursorIcon, side: u32) -> Self {
+    fn read(folders: &[impl AsRef<Path>], theme: &str, icon: CursorIcon, side: u32) -> Self {
         let names: Vec<&str> = [icon.name()].iter().chain(icon.alt_names()).copied().collect();
         let plain = CursorIcon::Default;
         let arrow: Vec<&str> = [plain.name()].iter().chain(plain.alt_names()).copied().collect();
         let read = |names: &[&str]| {
-            let found = cursor::pictures(&find(theme, names)?, side);
+            let found = cursor::pictures(&find(folders, theme, names)?, side);
             (!found.is_empty()).then_some(found)
         };
         if let Some(found) = read(&names).or_else(|| read(&arrow)) {
@@ -200,7 +203,7 @@ impl Wm {
             let side = self.pointers.side(output.current_scale().fractional_scale());
             let theme = self.pointers.told().0.to_owned();
             let shape = self.pointers.shapes.entry((icon.name(), side));
-            let shape = shape.or_insert_with(|| Shape::read(&theme, icon, side));
+            let shape = shape.or_insert_with(|| Shape::read(&folders(), &theme, icon, side));
             next = cursor::turn(&shape.times, now).1;
         }
         let Some(next) = next.filter(|_| !self.desk.is_still() && !self.pointers.ticks) else {
@@ -213,5 +216,77 @@ impl Wm {
             TimeoutAction::Drop
         });
         self.pointers.ticks = added.is_ok();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CursorIcon, LAST, Shape, find};
+    use std::{fs, io, path::PathBuf};
+
+    /// A folder with themes, gone at the end.
+    struct Themes(PathBuf);
+
+    impl Drop for Themes {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    impl Themes {
+        fn new(name: &str) -> io::Result<Self> {
+            let folder = std::env::temp_dir().join(format!("makiniri-{name}-{}", std::process::id()));
+            fs::create_dir_all(&folder)?;
+            Ok(Self(folder))
+        }
+
+        /// A theme with the parents in `index`, and with one shape.
+        fn theme(&self, name: &str, index: &str, shape: &str, file: &[u8]) -> io::Result<()> {
+            let folder = self.0.join(name).join("cursors");
+            fs::create_dir_all(&folder)?;
+            fs::write(self.0.join(name).join("index.theme"), index)?;
+            fs::write(folder.join(shape), file)
+        }
+    }
+
+    /// A cursor file with one picture of one point, for `time` milliseconds.
+    fn one_point(time: u32) -> Vec<u8> {
+        let (header, list) = ([16, 0x1_0000, 1], [0xFFFD_0002, 24, 28]);
+        let picture = [36, 0xFFFD_0002, 24, 1, 1, 1, 0, 0, time, 0xFFFF_FFFF];
+        let numbers = header.into_iter().chain(list).chain(picture);
+        let file = b"Xcur".iter().copied().chain(numbers.flat_map(u32::to_le_bytes));
+        file.collect()
+    }
+
+    #[test]
+    fn a_shape_that_a_theme_lacks_comes_from_its_parent_or_from_the_last_theme() -> io::Result<()> {
+        let themes = Themes::new("parents")?;
+        themes.theme("Child", "[Icon Theme]\nInherits=Child,Parent\n", "text", b"text")?;
+        themes.theme("Parent", "Inherits=Child\n", "hand", b"hand")?;
+        themes.theme(LAST, "", "wait", b"wait")?;
+        let of = |name| find(&[&themes.0], "Child", &[name]);
+        for name in ["text", "hand", "wait"] {
+            assert_eq!(of(name).as_deref(), Some(name.as_bytes()), "{name}");
+        }
+        assert_eq!(of("move"), None, "themes that name each other come to an end");
+        Ok(())
+    }
+
+    #[test]
+    fn a_shape_that_no_theme_has_is_an_arrow() -> io::Result<()> {
+        let themes = Themes::new("arrow")?;
+        let drawn = Shape::read(&[&themes.0], "Nowhere", CursorIcon::Text, 24);
+        assert_eq!((drawn.pictures[0].size, drawn.times.len()), ((24, 24), 0), "our own");
+        themes.theme("Ours", "", "default", &one_point(70))?;
+        themes.theme("Broken", "Inherits=Ours", "text", b"no picture")?;
+        for theme in ["Ours", "Broken"] {
+            let shape = Shape::read(&[&themes.0], theme, CursorIcon::Text, 24);
+            assert_eq!(
+                (shape.pictures[0].size, &shape.times[..]),
+                ((1, 1), &[70][..]),
+                "{theme}"
+            );
+        }
+        Ok(())
     }
 }

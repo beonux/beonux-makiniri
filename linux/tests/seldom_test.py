@@ -157,12 +157,19 @@ binds {
         self.start([sys.executable, str(HERE / "window.py"), "1e6b52"]).stdout.readline()
         self.bar(program, 3, 15, 0, 1)
         self.press("a")
-        manager, token = program.bind("xdg_activation_v1"), program.new()
-        program.send(manager, 1, token)
-        program.send(token, 3)
+        manager, names = program.bind("xdg_activation_v1"), []
+        for token in (program.new(), program.new()):
+            program.send(manager, 1, token)
+            program.send(token, 3)
+            program.look()
+            names.append(program.last_of(token, 0)[4:].rstrip(b"\0").decode())
+        bare = program.new()
+        program.send(program.compositor, 0, bare)
+        program.send(manager, 2, names[0], bare)
         program.look()
-        name = program.last_of(token, 0)[4:].rstrip(b"\0").decode()
-        program.send(manager, 2, name, first)
+        front = self.ask("FocusedWindow")["Ok"]["FocusedWindow"] or {}
+        self.assertNotEqual(front.get("id"), 2, "what is no window comes nowhere")
+        program.send(manager, 2, names[1], first)
         program.look()
         self.assertEqual(self.ask("FocusedWindow")["Ok"]["FocusedWindow"]["id"], 2)
 
