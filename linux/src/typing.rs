@@ -48,8 +48,12 @@ pub struct Typing {
     touch: bool,
     /// That person is in a field for text.
     text: bool,
+    /// When the finger that came down last opened the keyboard, once.
+    given: Option<Instant>,
     /// The app in use has such a field in use, touched or not.
     field: bool,
+    /// The one that says that it is in use, until it has said all.
+    asks: Option<ObjectId>,
     /// The one that said what is written in it, until it has said all.
     kind: Option<ObjectId>,
     /// Where the next letter goes in that window.
@@ -124,7 +128,7 @@ impl Wm {
         let owner = keyboard.and_then(|s| s.client());
         let owner = owner.and_then(|client| client.get_credentials(&self.display).ok());
         self.hands.typing.owner = owner.map(|o| o.pid);
-        self.hands.typing.left = None;
+        (self.hands.typing.left, self.hands.typing.given) = (None, None);
     }
 
     /// It goes up again.
@@ -147,7 +151,7 @@ impl Wm {
         let typing = &mut self.hands.typing;
         let on = on && typing.touch && typing.is_near();
         if on || typing.text {
-            typing.text = on;
+            (typing.text, typing.given) = (on, on.then(Instant::now));
             self.tell_all(&text_wanted(on));
         }
     }
@@ -169,6 +173,12 @@ impl Wm {
         }
     }
 
+    /// A field says that it is in use. One that is in use already asks for the
+    /// keyboard, as GTK does for a finger in a text.
+    pub fn hears_use(&mut self, field: &ZwpTextInputV3) {
+        self.hands.typing.asks = Some(field.id());
+    }
+
     /// A field says what is written in it.
     pub fn hears_kind(&mut self, field: &ZwpTextInputV3) {
         self.hands.typing.kind = Some(field.id());
@@ -184,7 +194,9 @@ impl Wm {
     /// in use again because a panel closed did not ask for anything.
     pub fn hears_field(&mut self, field: &ZwpTextInputV3) {
         let said = self.hands.typing.kind.take() == Some(field.id());
+        let asks = self.hands.typing.asks.take() == Some(field.id());
         let mut used = false;
+        let guesses = !hand::is_terminal(&self.app_in_use());
         let texts = self.seat.text_input().clone();
         texts.with_active_text_input(|active, _| used = active == field);
         let typing = &mut self.hands.typing;
@@ -197,10 +209,11 @@ impl Wm {
         if moves {
             (typing.caret, typing.moved) = (caret, Some(Instant::now()));
         }
+        let again = asks && used && typing.field && typing.is_near() && typing.given.is_none();
         let new = said && used && !std::mem::replace(&mut typing.field, true);
         let there = texts.focus().map(|surface| root(&surface).id());
         let here = typing.owner.is_some() || typing.place == there;
-        if here && (new || moves && typing.field && is_fresh(typing.beside)) {
+        if here && (new || again || guesses && moves && typing.field && is_fresh(typing.beside)) {
             self.with_text(true);
         }
     }
@@ -209,7 +222,8 @@ impl Wm {
     /// field is in use, so a touch into its window asks for the keyboard again,
     /// which may be closed: on the line of the caret, or where the caret goes
     /// then. A button beside the field does not. A terminal is such a field,
-    /// whatever it says.
+    /// whatever it says, but ours asks by itself: a tap on what it wrote before
+    /// can move its caret and is no wish to write.
     pub fn tapped(&mut self) {
         let Some(at) = self.hands.tap.take().map(|tap| tap.at()) else {
             return;
@@ -218,15 +232,16 @@ impl Wm {
             return;
         };
         let touched = root(&surface);
+        let app = self.app_in_use();
         let typing = &mut self.hands.typing;
         let on = typing
             .caret
             .is_none_or(|caret| surface == touched && is_on_line(at.y - corner.y, caret));
-        let means = on || is_fresh(typing.moved);
+        let means = on || !hand::is_terminal(&app) && is_fresh(typing.moved);
         typing.beside = (!means).then(Instant::now);
         let used = self.seat.text_input().focus().map(|surface| root(&surface));
         let window = self.window_of(&touched);
-        let terminal = hand::is_all_text(&self.app_in_use()) && window.is_some() && window == self.desk.focused();
+        let terminal = hand::is_all_text(&app) && window.is_some() && window == self.desk.focused();
         if terminal || (means && self.hands.typing.field && used == Some(touched)) {
             self.with_text(true);
         }

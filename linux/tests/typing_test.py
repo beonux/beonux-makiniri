@@ -256,6 +256,36 @@ class TypingTests(Trial):
         self.tap(0.75, 0.6)
         self.assertEqual(told(), [True], "on the line of the caret")
 
+    def test_our_terminal_asks_for_the_keyboard_by_itself(self):
+        """A tap on what it wrote before chose that block, moved the caret and covered half of the screen with keys."""
+        ((_, top),) = self.app.windows.values()
+        self.app.send(top, 3, "org.beonux.Terminal")
+        manager = self.app.bind("zwp_text_input_manager_v3")
+        field = self.app.new()
+        self.app.send(manager, 1, field, self.app.seat)
+        self.app.look(0.2)
+
+        def says(down, *first):
+            """The place of the caret, after the requests before it."""
+            for request in first:
+                self.app.send(field, *request)
+            self.app.send(field, 6, 0, down, 2, 20)
+            self.app.send(field, 7)
+            self.app.look(0.1)
+
+        says(-900, (1,), (5, 0, 0))
+        told = self.wishes()
+        time.sleep(1.1)
+        self.tap(0.75, 0.6)
+        says(-800)
+        self.tap(0.75, 0.6)
+        self.assertEqual(told(), [], "the caret moved, before a tap and after one")
+        says(-800, (1,))
+        self.assertEqual(told(), [True], "it says again that it is in use")
+        time.sleep(1.1)
+        says(-800, (1,))
+        self.assertEqual(told(), [], "without a finger nothing opens")
+
     def test_a_field_for_text_opens_the_keyboard(self):
         """When a finger is in it. Nothing is asked of apps before, nor after a real key."""
         manager = self.app.bind("zwp_text_input_manager_v3")

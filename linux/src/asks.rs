@@ -23,6 +23,8 @@ use std::any::Any;
 enum Said {
     /// Nothing.
     Nothing,
+    /// It is in use, or a person asks for the keyboard again.
+    Used,
     /// What is written in it.
     Kind,
     /// Where the next letter goes: left, top, width and height in the window.
@@ -39,6 +41,7 @@ fn said(request: &dyn Any) -> Said {
         return Said::New;
     }
     match request.downcast_ref() {
+        Some(Request::Enable) => Said::Used,
         Some(Request::SetContentType { .. }) => Said::Kind,
         Some(Request::SetCursorRectangle { x, y, width, height }) => Said::Caret([*x, *y, *width, *height]),
         Some(Request::Commit) => Said::Done,
@@ -65,6 +68,7 @@ where
         data.request(state, client, resource, request, display, init);
         let field = (resource as &dyn Any).downcast_ref::<ZwpTextInputV3>();
         match (said, field) {
+            (Said::Used, Some(field)) => state.hears_use(field),
             (Said::Kind, Some(field)) => state.hears_kind(field),
             (Said::Caret(place), Some(field)) => state.hears_caret(field, place),
             (Said::Done, Some(field)) => state.hears_field(field),

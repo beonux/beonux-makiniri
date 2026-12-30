@@ -9,6 +9,7 @@ All notable changes are recorded here, in the form of
 
 ## [0.0.1] - Unreleased
 
+- On a touch screen, an app that says again that its field is in use gets the keyboard on the screen, once for each finger. A tap on old text of Beonux Terminal no longer opens it.
 - All windows: the frame of a workspace is as wide as its row of windows. They stood out of it on one side before.
 - Linux: a program that shows small pictures of windows, such as the dock, finds each one by the number that
   `makiniri windows` gives. The pictures in the dock were empty before.
