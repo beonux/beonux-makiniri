@@ -38,9 +38,10 @@ impl Desk {
         let ids = self.shown().into_iter().map(|(id, _)| id);
         let floating = ids.filter(|id| self.floats(*id) && !self.is_full(*id));
         let place = |id| {
-            let (screen, place) = self.place_of(id)?;
-            let (free, area) = (screen.free, screen.area);
-            Some((id, Before { place, free, area }))
+            self.place_of(id).map(|(screen, place)| {
+                let (free, area) = (screen.free, screen.area);
+                (id, Before { place, free, area })
+            })
         };
         floating.filter_map(place).collect()
     }

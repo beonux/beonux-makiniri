@@ -151,6 +151,12 @@ mod tests {
         let to = |which| Request::Act(Action::FocusWorkspace(which));
         assert_eq!(read("action focus-workspace 2"), to(Which::Index(2)));
         assert_eq!(read("action focus-workspace mail"), to(Which::Name("mail".into())));
+        let screen = Action::FocusMonitor("DP-1".into());
+        assert_eq!(read("action focus-monitor DP-1"), Request::Act(screen));
+    }
+
+    #[test]
+    fn words_give_a_screen_its_shape() {
         let shape = |shape| Request::Act(Action::ShapeScreen("DP-1".into(), shape));
         let mode = Shape::Mode(Some((1920, 1080, Some(59.9))));
         assert_eq!(read("output DP-1 mode 1920x1080@59.9"), shape(mode));
@@ -167,8 +173,6 @@ mod tests {
         assert_eq!(read("output DP-1 transform normal"), shape(Shape::Turn(0)));
         assert_eq!(read("output DP-1 transform 270"), shape(Shape::Turn(3)));
         assert_eq!(read("output DP-1 transform flipped-90"), shape(Shape::Turn(5)));
-        let screen = Action::FocusMonitor("DP-1".into());
-        assert_eq!(read("action focus-monitor DP-1"), Request::Act(screen));
     }
 
     #[test]

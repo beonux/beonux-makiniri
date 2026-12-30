@@ -37,6 +37,7 @@ mod part;
 mod pill;
 mod rim;
 mod ring;
+mod row;
 pub mod setup;
 mod shelf;
 mod shell;

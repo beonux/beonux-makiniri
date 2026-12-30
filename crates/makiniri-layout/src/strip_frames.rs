@@ -7,8 +7,9 @@
 use super::{Column, EPSILON, Extent, Rect, Strip, Width, WindowId, count};
 
 impl Strip {
-    /// Every window's frame on screen, column by column, top to bottom,
-    /// then the floating ones, bottom to top: the order to draw them in.
+    /// Every window's frame on screen in the order to draw them in: the
+    /// floating windows that are behind, the columns, each top to bottom,
+    /// and the other floating ones, bottom to top.
     #[must_use]
     pub fn frames(&self) -> Vec<(WindowId, Rect)> {
         let mut frames = Vec::new();
@@ -21,8 +22,7 @@ impl Strip {
     /// window on every command, and nested iterator adaptors cost several
     /// times the arithmetic.
     pub fn each_frame(&self, mut each: impl FnMut(WindowId, Rect)) {
-        self.walk(false, |window, rect, _| each(window, rect));
-        self.each_loose(each);
+        self.each_in_order(false, |window, rect, _| each(window, rect));
     }
 
     /// Call `each` with each window [`Strip::each_frame`] gives, in the
@@ -32,13 +32,12 @@ impl Strip {
     /// glides in and out of view; farther, its frame would change with
     /// every step along the strip, and nobody would see it.
     pub fn each_placed(&self, mut each: impl FnMut(WindowId, Option<Rect>)) {
-        self.walk(true, |window, rect, away| each(window, (!away).then_some(rect)));
-        self.each_loose(|window, rect| each(window, Some(rect)));
+        self.each_in_order(true, |window, rect, away| each(window, (!away).then_some(rect)));
     }
 
     /// The frames, column by column, each with whether it is parked: with
     /// `park`, a column wholly more than a screen beyond either edge.
-    fn walk(&self, park: bool, mut each: impl FnMut(WindowId, Rect, bool)) {
+    pub(super) fn walk(&self, park: bool, mut each: impl FnMut(WindowId, Rect, bool)) {
         let full = self.row_height(1);
         let top = self.viewport.y + self.gap;
         let (near, far) = (

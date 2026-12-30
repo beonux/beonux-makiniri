@@ -97,15 +97,26 @@ impl Desk {
         Some(self.tiles_on(at).into_iter().map(way).collect())
     }
 
-    /// Every window of screen `at` that is seen from so far.
+    /// Every window of screen `at` that is seen from so far. Those of a
+    /// workspace where one would not be seen go into a row on the way.
     fn camera(&self, screen: &Screen, at: usize, far: i32) -> Vec<(u32, [i32; 4])> {
         let (middle, mut all) = (self.middle(at), Vec::new());
-        self.layout.each_everywhere(|display, place, window, rect| {
-            let area = small(screen, steps(place, middle), rect, size_at(far));
-            if display == at && touch(area, screen.area) {
-                all.push((window.0, area));
+        for (place, windows) in self.windows_on(at) {
+            let steps = steps(place, middle);
+            let lower = steps * f64::from(screen.area[3]) * (SIZE + SPACE);
+            if let Some(row) = self.row_of(screen, &windows, lower) {
+                let from = windows.iter().map(|(_, rect)| small(screen, steps, *rect, 1.0));
+                all.extend(from.zip(row).map(|(from, (id, to))| (id, between(from, to, far))));
+            } else {
+                let size = size_at(far);
+                all.extend(
+                    windows
+                        .iter()
+                        .map(|(id, rect)| (id.0, small(screen, steps, *rect, size))),
+                );
             }
-        });
+        }
+        all.retain(|(_, area)| touch(*area, screen.area));
         all
     }
 

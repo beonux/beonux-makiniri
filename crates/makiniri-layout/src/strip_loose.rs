@@ -95,6 +95,9 @@ pub(crate) struct Loose {
     /// The window it belongs to: a dialog's program window.
     parent: Option<WindowId>,
     spot: Spot,
+    /// Whether it is behind the columns: it covered the window in use there,
+    /// and has not been used since.
+    pub(super) behind: bool,
 }
 
 impl Loose {
@@ -102,11 +105,21 @@ impl Loose {
         self.window
     }
 
+    /// Where it is.
+    pub(super) fn frame(&self) -> Rect {
+        self.spot.rect()
+    }
+
     /// A window of `size` over the middle of `over`, within `area`.
     pub(crate) fn new(window: WindowId, parent: Option<WindowId>, (w, h): (f64, f64), over: Rect, area: Rect) -> Self {
         let size = Spot::of(Rect { x: 0.0, y: 0.0, w, h });
         let spot = size.amid(Spot::of(over)).inside(Spot::of(area));
-        Self { window, parent, spot }
+        Self {
+            window,
+            parent,
+            spot,
+            behind: false,
+        }
     }
 }
 
@@ -190,7 +203,12 @@ impl Strip {
     /// Move the focus from the columns to the floating windows, or back;
     /// it stays when there is nothing on the other side.
     pub fn switch_layer(&mut self) {
-        self.on_loose = !self.on_loose();
+        let top = self.loose.last().map(Loose::window);
+        match top.filter(|_| !self.on_loose()) {
+            Some(top) => self.raise(top),
+            None => self.on_loose = false,
+        }
+        self.uncover();
     }
 
     /// Bring a floating window and its dialogs above the others and focus
@@ -198,6 +216,9 @@ impl Strip {
     pub(super) fn raise(&mut self, window: WindowId) {
         if self.floats(window) {
             let mut family = self.take_loose(window);
+            for l in &mut family {
+                l.behind = false;
+            }
             self.loose.append(&mut family);
             self.on_loose = true;
         }
@@ -251,6 +272,7 @@ impl Strip {
         if let Some(l) = self.loose.iter_mut().find(|l| l.window == window) {
             l.spot = Spot::of(to(l.spot.rect())).inside(area);
         }
+        self.uncover();
     }
 
     /// The area changed from `old`: each floating window keeps its place
@@ -299,7 +321,16 @@ impl Strip {
         // Below its own dialogs, which stay above it.
         let at = self.loose.iter().position(|l| l.parent == Some(window));
         let (parent, at) = (None, at.unwrap_or(self.loose.len()));
-        self.loose.insert(at, Loose { window, parent, spot });
+        let behind = false;
+        self.loose.insert(
+            at,
+            Loose {
+                window,
+                parent,
+                spot,
+                behind,
+            },
+        );
         self.raise(window);
     }
 
@@ -311,6 +342,7 @@ impl Strip {
         let loose = self.take_loose(window);
         self.settle_pin();
         let column = self.set_aside(window).map(|(_, column, _)| column);
+        self.uncover();
         Group { column, loose }
     }
 
@@ -324,6 +356,7 @@ impl Strip {
         let column = self.take_focused();
         let windows = column.iter().flat_map(|c| c.windows.clone());
         let loose = windows.flat_map(|w| self.take_loose(w)).collect();
+        self.uncover();
         Group { column, loose }
     }
 
@@ -338,15 +371,18 @@ impl Strip {
 
     /// Put a group in: its column right of the focus, its floating
     /// windows on top, within the area. It has the focus after.
-    pub(crate) fn put_group(&mut self, group: Group, from: Rect) {
-        if let Some(column) = group.column {
-            self.on_loose = false;
+    pub(crate) fn put_group(&mut self, Group { column, loose }: Group, from: Rect) {
+        self.on_loose = !loose.is_empty() || (self.on_loose && column.is_none());
+        let kept = std::mem::replace(&mut self.loose, loose);
+        self.reframe_loose(from);
+        for l in &mut self.loose {
+            l.behind = false;
+        }
+        self.loose.splice(0..0, kept);
+        if let Some(column) = column {
             self.put(column);
         }
-        self.on_loose |= !group.loose.is_empty();
-        let kept = std::mem::replace(&mut self.loose, group.loose);
-        self.reframe_loose(from);
-        self.loose.splice(0..0, kept);
+        self.uncover();
     }
 
     /// The floating windows' invariants.
