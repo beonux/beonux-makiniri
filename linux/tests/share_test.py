@@ -91,7 +91,7 @@ class ShareTests(Trial):
         self.second()
         told = self.start([sys.executable, str(HERE / "caller.py"), "list"]).communicate(timeout=5)[0].split()
         windows = self.ask("Windows")["Ok"]["Windows"]
-        self.assertEqual(sorted(told), sorted(f"window-{window['id']}" for window in windows))
+        self.assertEqual(sorted(told), sorted(str(window["id"]) for window in windows))
 
     def test_a_still_window_is_sent_again(self):
         """Who joins a call late has missed the first picture. One each second is enough."""

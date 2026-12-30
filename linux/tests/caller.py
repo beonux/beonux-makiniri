@@ -94,13 +94,15 @@ class Call:
 
 def identifiers():
     """What each window in the list is called for good."""
-    way, called = Wayland(), []
+    way, called, handles = Wayland(), [], set()
     way.find()
-    way.bind("ext_foreign_toplevel_list_v1")
+    listed = way.bind("ext_foreign_toplevel_list_v1")
     done = way.new()
     way.send(1, 0, done)
     while (event := way.next())[0] != done:
-        if event[1] == 4 and event[2][4:].startswith(b"window-"):
+        if event[:2] == (listed, 0):
+            handles.add(struct.unpack("<I", event[2])[0])
+        elif event[0] in handles and event[1] == 4:
             called.append(event[2][4:].rstrip(b"\0").decode())
     return called
 

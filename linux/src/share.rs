@@ -103,8 +103,9 @@ impl Share {
             let handle = self.list.new_toplevel_with_identifier::<Wm>(
                 window.title.as_str(),
                 window.app.as_str(),
-                // The shell asks which window this is; its number is never given again.
-                format!("window-{}", window.id),
+                // The number that `makiniri windows` gives. The shell finds the picture of a window by it, and it is never
+                // given again.
+                window.id.to_string(),
             );
             self.told.insert(window.id, handle);
             return;

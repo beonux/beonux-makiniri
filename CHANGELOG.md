@@ -9,6 +9,9 @@ All notable changes are recorded here, in the form of
 
 ## [0.0.1] - Unreleased
 
+- All windows: the frame of a workspace is as wide as its row of windows. They stood out of it on one side before.
+- Linux: a program that shows small pictures of windows, such as the dock, finds each one by the number that
+  `makiniri windows` gives. The pictures in the dock were empty before.
 - Linux and macOS: a window made narrower step by step stops at 377 points, the width of a phone, so that its text can still
   be read. It went down to a twentieth of the screen, where an editor showed two letters in a line.
 - Linux: an accent and a letter write one sign in every app, as ^ and e write ê. GTK left that to the window manager, and the

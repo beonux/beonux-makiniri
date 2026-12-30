@@ -181,7 +181,8 @@ impl Desk {
     }
 
     /// What lies behind the windows of the overview: a card for each
-    /// workspace, with a line around the one in use.
+    /// workspace, as wide as its row of windows, with a line around the one
+    /// in use.
     pub(crate) fn cards(&self) -> Vec<Line> {
         // A desk that nobody draws has no clock.
         let far = if self.zoom.0.moves(self.zoom.1) {
@@ -193,7 +194,11 @@ impl Desk {
             return self.dimmed(far);
         }
         let used = self.layout.spaces().find(|s| s.focused).map(|s| s.number);
-        let all = (0..self.screens.len()).flat_map(|at| self.cards_at(at, far));
+        let all = self.screens.iter().enumerate().flat_map(|(at, screen)| {
+            let windows = self.camera(screen, at, far);
+            let card = move |(number, area)| (number, around(area, &windows));
+            self.cards_at(at, far).into_iter().map(card)
+        });
         all.flat_map(|(number, area)| ring::card(area, self.small_radius(), used == Some(number), self.look.card, far))
             .collect()
     }
@@ -214,6 +219,19 @@ impl Desk {
         let mut spaces = self.layout.spaces();
         spaces.find(|s| s.shown && Some(s.key) == key).map_or(0, |s| s.place)
     }
+}
+
+/// The card at `area`, wide enough for those of these windows that stand in
+/// it, with the same room beside them as above them.
+fn around([x, y, w, h]: [i32; 4], windows: &[(u32, [i32; 4])]) -> [i32; 4] {
+    let inside = windows.iter().map(|(_, area)| *area);
+    let inside = inside.filter(|[_, top, _, high]| (y..y + h).contains(&(top + high / 2)));
+    let room = inside.clone().map(|[_, top, ..]| top - y).min().unwrap_or(0).max(0);
+    let left = inside.clone().map(|[left, ..]| left - room).fold(x, i32::min);
+    let right = inside
+        .map(|[left, _, wide, _]| left + wide + room)
+        .fold(x + w, i32::max);
+    [left, y, right - left, h]
 }
 
 #[cfg(test)]
@@ -246,6 +264,28 @@ mod tests {
         );
         assert_eq!(desk.drawn_on(1).len(), 1, "each screen has its own");
         assert_eq!(desk.drawn_on(7), []);
+    }
+
+    #[test]
+    fn a_card_is_as_wide_as_its_row_of_windows() {
+        let card = [500, 300, 700, 400];
+        assert_eq!(super::around(card, &[]), card);
+        assert_eq!(
+            super::around(card, &[(1, [600, 320, 300, 360])]),
+            card,
+            "all of it is inside"
+        );
+        let row = [
+            (1, [100, 320, 600, 360]),
+            (2, [710, 320, 600, 360]),
+            (3, [0, 800, 3000, 360]),
+        ];
+        assert_eq!(
+            super::around(card, &row),
+            [80, 300, 1250, 400],
+            "the last one is on another card"
+        );
+        assert_eq!(super::around(card, &[(1, [400, 290, 300, 420])]), [400, 300, 800, 400]);
     }
 
     #[test]
