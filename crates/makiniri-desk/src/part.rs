@@ -156,6 +156,16 @@ impl Desk {
         }
     }
 
+    /// One step from the desktop to the windows and on to all of them, or back.
+    pub(crate) fn step_view(&mut self, up: bool) {
+        match (up, self.is_aside(), self.in_overview()) {
+            (true, true, _) => self.set_aside(false),
+            (true, false, _) => self.set_overview(true),
+            (false, _, true) => self.set_overview(false),
+            (false, _, false) => self.set_aside(true),
+        }
+    }
+
     /// Whether the windows are aside: a click goes to the desktop.
     #[must_use]
     pub fn is_aside(&self) -> bool {
@@ -280,6 +290,25 @@ mod tests {
             assert!(desk.is_aside() && !desk.in_overview());
             way(&mut desk);
             assert!(!desk.is_aside(), "{n}");
+        }
+    }
+
+    #[test]
+    fn each_step_goes_between_the_desktop_and_all_windows() {
+        let mut desk = desk(1);
+        let mut step = |up| {
+            desk.act(&makiniri_ipc::Action::StepView { up }).unwrap();
+            (desk.is_aside(), desk.in_overview())
+        };
+        let (desktop, windows, all) = ((true, false), (false, false), (false, true));
+        assert_eq!(
+            [true, true, false, false, false].map(&mut step),
+            [all, all, windows, desktop, desktop]
+        );
+        assert_eq!([true, true].map(&mut step), [windows, all]);
+        for shown in [true, false] {
+            desk.act(&makiniri_ipc::Action::ShowDesktop).unwrap();
+            assert_eq!((desk.is_aside(), desk.in_overview()), (shown, false));
         }
     }
 

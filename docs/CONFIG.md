@@ -79,6 +79,14 @@ rested there for 144 ms: `"windows"` (the overview, as without a word),
 move aside). A corner that is not named does nothing. The keys can do the
 same with `toggle-overview`, `show-app-windows` and `show-desktop`.
 
+Four fingers on a touchpad or on the screen go up to all windows and down
+to the desktop, one step for each stretch of the way.
+
+Without a settings file these keys hold on Linux: Super+Return opens a
+terminal, Super+Q closes the window, Super+M puts it away, Super+Tab shows
+all windows, Super+Alt with an arrow goes to the next window, and
+Ctrl+Alt+Delete leaves. The whole list is `linux/src/default.kdl`.
+
 ```kdl
 gestures {
     hot-corners {

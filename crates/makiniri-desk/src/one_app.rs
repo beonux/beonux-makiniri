@@ -196,6 +196,20 @@ mod tests {
     }
 
     #[test]
+    fn a_program_can_name_a_window_of_the_app() {
+        let mut desk = three();
+        let show = |id| makiniri_ipc::Action::ShowApp(id);
+        assert_eq!(desk.act(&show(Some(2))), Ok(None));
+        let seen = |desk: &Desk| desk.drawn_on(0).iter().map(|(id, _)| *id).collect::<Vec<_>>();
+        assert_eq!((desk.in_overview(), seen(&desk)), (true, vec![2]));
+        assert!(desk.act(&show(Some(9))).is_err());
+        assert_eq!(desk.act(&show(Some(1))), Ok(None));
+        assert_eq!((desk.in_overview(), seen(&desk)), (true, vec![1, 3]));
+        assert_eq!(desk.act(&show(None)), Ok(None));
+        assert!(!desk.in_overview(), "asked twice, the desk is back");
+    }
+
+    #[test]
     fn they_move_to_their_places() {
         let mut desk = three();
         desk.glide(0, false);

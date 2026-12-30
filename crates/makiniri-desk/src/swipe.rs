@@ -4,7 +4,7 @@
 //! Three or four fingers that move over a touchpad together.
 //!
 //! Three fingers go along the strip, or to the workspace above or below;
-//! four open the overview or leave it. The desktop follows the fingers, as
+//! four go up to all windows, and down to the desktop. The desktop follows the fingers, as
 //! a sheet of paper does: to the left brings what is on the right.
 //!
 //! A swipe keeps the direction it began with, and does one step for each
@@ -62,7 +62,7 @@ impl Swipe {
         self.done += if back { -1 } else { 1 };
         match (self.all_windows, along) {
             (true, true) => None,
-            (true, false) => Some(Action::Overview(Some(!back))),
+            (true, false) => Some(Action::StepView { up: !back }),
             (false, true) => Some(Action::FocusColumn { left: back }),
             (false, false) => Some(Action::StepWorkspace { up: back }),
         }
@@ -100,9 +100,9 @@ mod tests {
     }
 
     #[test]
-    fn four_fingers_show_all_windows() {
-        assert_eq!(does(4, &[(0.0, -80.0)]), [Action::Overview(Some(true))]);
-        assert_eq!(does(4, &[(0.0, 80.0)]), [Action::Overview(Some(false))]);
+    fn four_fingers_show_all_windows_or_the_desktop() {
+        assert_eq!(does(4, &[(0.0, -80.0)]), [Action::StepView { up: true }]);
+        assert_eq!(does(4, &[(0.0, 80.0)]), [Action::StepView { up: false }]);
         assert_eq!(does(4, &[(80.0, 0.0)]), []);
     }
 

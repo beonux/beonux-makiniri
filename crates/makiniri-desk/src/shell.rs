@@ -63,23 +63,15 @@ impl Desk {
             }
             Action::Full(id) => self.fill(*id)?,
             Action::Float(id) => self.pop_out(self.meant(*id)?),
-            Action::Overview(open) => self.set_overview(open.unwrap_or(!self.overview)),
-            Action::StepWorkspace { up } => {
-                self.aside.wanted = false;
-                self.layout.switch_workspace(*up);
-            }
-            Action::WorkspaceBefore => {
-                self.aside.wanted = false;
-                self.layout.focus_workspace_previous();
-            }
-            Action::FocusColumn { left } => self.layout.focus_column(*left),
-            Action::FocusWorkspace(which) => {
-                self.workspace(Some(which)).and_then(|n| self.layout.go_to(n))?;
-            }
-            Action::FocusMonitor(name) => {
-                let key = self.screen_key(name).ok_or("no such output")?;
-                self.layout.go_to_display(key)?;
-            }
+            Action::Overview(_)
+            | Action::ShowApp(_)
+            | Action::ShowDesktop
+            | Action::StepView { .. }
+            | Action::StepWorkspace { .. }
+            | Action::WorkspaceBefore
+            | Action::FocusColumn { .. }
+            | Action::FocusWorkspace(_)
+            | Action::FocusMonitor(_) => self.look(action)?,
             Action::MoveWorkspace { index, which } => {
                 self.move_workspace(*index, which.as_ref())?;
             }
@@ -105,6 +97,48 @@ impl Desk {
             }
         }
         Ok(None)
+    }
+
+    /// Show another part of the desk, or see it in another way.
+    fn look(&mut self, action: &Action) -> Result<(), String> {
+        match action {
+            Action::Overview(open) => self.set_overview(open.unwrap_or(!self.overview)),
+            Action::ShowApp(id) => self.show_app_of(*id)?,
+            Action::ShowDesktop => self.set_aside(!self.is_aside()),
+            Action::StepView { up } => self.step_view(*up),
+            Action::StepWorkspace { up } => {
+                self.aside.wanted = false;
+                self.layout.switch_workspace(*up);
+            }
+            Action::WorkspaceBefore => {
+                self.aside.wanted = false;
+                self.layout.focus_workspace_previous();
+            }
+            Action::FocusColumn { left } => self.layout.focus_column(*left),
+            Action::FocusWorkspace(which) => {
+                self.workspace(Some(which)).and_then(|n| self.layout.go_to(n))?;
+            }
+            Action::FocusMonitor(name) => {
+                let key = self.screen_key(name).ok_or("no such output")?;
+                self.layout.go_to_display(key)?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Show the windows of the app of this window, or of the one in use.
+    fn show_app_of(&mut self, id: Option<u64>) -> Result<(), String> {
+        if let Some(id) = id {
+            let id = self.window(id)?;
+            // Another app than the one that is shown: go over to it, do not end.
+            if self.windows.get(&id).map(|w| &w.app) != self.only.as_ref() {
+                self.only = None;
+            }
+            self.focus(id);
+        }
+        self.show_app();
+        Ok(())
     }
 
     /// Let this window, or the one in use, fill its screen, or no longer.

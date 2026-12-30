@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn four_fingers_open_the_overview() {
         let mut glass = Glass::default();
-        assert_eq!(hand(&mut glass, 4, (0.0, -100.0)), [Action::Overview(Some(true))]);
+        assert_eq!(hand(&mut glass, 4, (0.0, -100.0)), [Action::StepView { up: true }]);
     }
 
     #[test]

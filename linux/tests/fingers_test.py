@@ -66,6 +66,14 @@ class FingersTests(Trial):
         self.swipe(2, down=15)
         self.assertEqual((opened(), self.used()), (False, 3), "two fingers scroll")
 
+    def test_four_fingers_go_down_to_the_desktop(self):
+        """Down once more moves the windows aside, so the way up to all of them is one step longer."""
+        seen = []
+        for way in (15, -15, -15):
+            self.swipe(4, down=way)
+            seen.append(self.ask("OverviewState")["Ok"]["OverviewState"]["is_open"])
+        self.assertEqual(seen, [False, False, True])
+
 
 class SetupTests(Trial):
     """A touchpad that is plugged in while the config file changes."""

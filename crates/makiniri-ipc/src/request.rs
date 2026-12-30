@@ -109,6 +109,15 @@ pub enum Action {
     },
     /// Show all windows, or the desk; none is the other one.
     Overview(Option<bool>),
+    /// Show all windows of the app of this window, or of the one in use; again for the desk.
+    ShowApp(Option<u64>),
+    /// Move the windows aside to show the desktop, or bring them back.
+    ShowDesktop,
+    /// From the desktop to the windows and on to all of them, or the way back.
+    StepView {
+        /// Towards all of them.
+        up: bool,
+    },
     /// Show the workspace above, or below.
     StepWorkspace {
         /// Above.
@@ -300,6 +309,7 @@ impl Action {
             "ToggleOverview" => Some(Self::Overview(None)),
             "OpenOverview" => Some(Self::Overview(Some(true))),
             "CloseOverview" => Some(Self::Overview(Some(false))),
+            "ShowDesktop" => Some(Self::ShowDesktop),
             "FocusWorkspaceUp" => Some(Self::StepWorkspace { up: true }),
             "FocusWorkspaceDown" => Some(Self::StepWorkspace { up: false }),
             "FocusWorkspacePrevious" => Some(Self::WorkspaceBefore),
@@ -322,6 +332,9 @@ impl Action {
                 path: named("path").filter(|p| p.starts_with('/'))?,
                 pointer: words.get("show_pointer").and_then(Value::truth).unwrap_or(false),
             }),
+            "ShowAppWindows" => matches!(words.get("id"), None | Some(Value::Null))
+                .then_some(Self::ShowApp(None))
+                .or(id.map(|id| Self::ShowApp(Some(id)))),
             "FullscreenWindow" => matches!(words.get("id"), None | Some(Value::Null))
                 .then_some(Self::Full(None))
                 .or(id.map(|id| Self::Full(Some(id)))),

@@ -107,6 +107,12 @@ class TouchTests(Trial):
             self.tap.hand(4, down=way)
             self.assertEqual(self.ask("OverviewState")["Ok"]["OverviewState"]["is_open"], wanted)
 
+    def test_four_fingers_on_the_screen_go_down_to_the_desktop(self):
+        """The windows go aside, and the first way up brings them back."""
+        for way, wanted in ((0.2, False), (-0.2, False), (-0.2, True)):
+            self.tap.hand(4, down=way)
+            self.assertEqual(self.ask("OverviewState")["Ok"]["OverviewState"]["is_open"], wanted)
+
     def test_the_glass_does_not_turn_with_the_picture(self):
         """On a screen on its side, each corner of the glass is another one."""
         (name,) = self.ask("Outputs")["Ok"]["Outputs"]

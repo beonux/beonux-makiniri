@@ -174,6 +174,9 @@ fn the_overview_and_the_ways_through_it_are_understood() {
         ("{\"ToggleOverview\":{}}", Action::Overview(None)),
         ("{\"OpenOverview\":{}}", Action::Overview(Some(true))),
         ("{\"CloseOverview\":{}}", Action::Overview(Some(false))),
+        ("{\"ShowAppWindows\":{\"id\":7}}", Action::ShowApp(Some(7))),
+        ("{\"ShowAppWindows\":{}}", Action::ShowApp(None)),
+        ("{\"ShowDesktop\":{}}", Action::ShowDesktop),
         ("{\"FocusWorkspaceUp\":{}}", Action::StepWorkspace { up: true }),
         ("{\"FocusWorkspaceDown\":{}}", Action::StepWorkspace { up: false }),
         ("{\"FocusWorkspacePrevious\":{}}", Action::WorkspaceBefore),
@@ -187,6 +190,7 @@ fn a_wrong_word_never_passes_for_the_window_or_workspace_in_use() {
     for words in [
         "{\"CloseWindow\":{\"id\":\"7\"}}",
         "{\"CloseWindow\":{\"id\":-7}}",
+        "{\"ShowAppWindows\":{\"id\":\"7\"}}",
         "{\"FocusWindow\":{}}",
         "{\"FocusWorkspace\":{}}",
         "{\"FocusWorkspace\":{\"reference\":{\"Id\":-1}}}",

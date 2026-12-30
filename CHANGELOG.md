@@ -12,6 +12,9 @@ All notable changes are recorded here, in the form of
 - Linux: an accent and a letter write one sign in every app, as ^ and e write ê. GTK left that to the window manager, and the
   accent was lost with French, German, Spanish and Portuguese keyboards. It holds for the keyboard on the screen too.
 - Linux: a floating window has its size and place again when the keyboard on the screen closes.
+- Linux: four fingers go down to the desktop, as they go up to all windows, on the touchpad and on the screen.
+- Linux: the desktop shell can ask for all windows of one app (`ShowAppWindows`) and for the desktop (`ShowDesktop`).
+- The window in use is never behind a floating one, and all windows show every window once, none behind another.
 - Linux: a tap opens the keyboard on the screen only on the line of the text cursor, or where the cursor goes then.
 - Linux: without a config file there are a few shortcuts, so that a person can open a terminal and leave.
 - No crate has unsafe code, except three files of the Linux part that start the graphics card. `make check` holds that.
