@@ -108,8 +108,8 @@ class TouchTests(Trial):
             self.assertEqual(self.ask("OverviewState")["Ok"]["OverviewState"]["is_open"], wanted)
 
     def test_four_fingers_on_the_screen_go_down_to_the_desktop(self):
-        """The windows go aside, and the first way up brings them back."""
-        for way, wanted in ((0.2, False), (-0.2, False), (-0.2, True)):
+        """One step for a short way. A long one goes from all windows to the desktop at once."""
+        for way, wanted in ((0.12, False), (-0.12, False), (-0.12, True), (0.3, False), (-0.12, False)):
             self.tap.hand(4, down=way)
             self.assertEqual(self.ask("OverviewState")["Ok"]["OverviewState"]["is_open"], wanted)
 
