@@ -3,9 +3,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Every shortcut that the image ships is pressed, on an English, a German and a French keyboard.
 
-Run it as `session_test.py` is run, with `beonux-core` beside this repository:
-the list is read there, so that no copy of it can grow old. Each shortcut makes
-a file here instead of what it does. It takes about half a minute.
+Run it as `session_test.py` is run. The keys that hold without a settings file
+are in this repository. With `beonux-core` beside it, those of the image are
+pressed too: the list is read there, so that no copy of it can grow old. Each
+shortcut makes a file here instead of what it does. It takes about half a minute.
 """
 
 import pathlib
@@ -16,6 +17,7 @@ import unittest
 import trial
 from keyboard import EV_KEY, EV_SYN, plugged
 
+BUILT_IN = pathlib.Path(__file__).resolve().parents[1] / "src/default.kdl"
 SHIPPED = pathlib.Path(__file__).resolve().parents[3] / "beonux-core/mkosi.extra/usr/share/beonux/niri/config.kdl"
 # The kernel of the test machine hears this one too, and starts it again.
 NOT_PRESSED = "Ctrl+Alt+Delete"
@@ -36,12 +38,18 @@ MOVED = {
 HELD = {"mod": 125, "alt": 56, "ctrl": 29, "shift": 42}
 
 
-def shipped():
-    """The names of all shortcuts, such as Mod+Alt+Left."""
-    text = SHIPPED.read_text(encoding="utf-8")
+def names_in(settings):
+    """The names of all shortcuts of a settings file, such as Mod+Alt+Left."""
+    text = settings.read_text(encoding="utf-8")
     body = text.split("\nbinds {\n", 1)[1].split("\n}\n", 1)[0]
     lines = [line.strip() for line in body.splitlines()]
     return [re.split(r"[ {]", line)[0] for line in lines if line and not line.startswith("//")]
+
+
+def all_names():
+    """Those of every settings file that is here, each once."""
+    files = [settings for settings in (BUILT_IN, SHIPPED) if settings.exists()]
+    return list(dict.fromkeys(name for settings in files for name in names_in(settings)))
 
 
 class ShortcutTests(trial.Trial):
@@ -51,7 +59,7 @@ class ShortcutTests(trial.Trial):
 
     def call(self):
         """The same names, and nothing else of the setup."""
-        self.names = shipped()
+        self.names = all_names()
         made = pathlib.Path(self.folder.name)
         made.chmod(0o755)
         binds = "".join(f'{name} repeat=false {{ spawn "touch" "{made}/{at}"; }}\n' for at, name in enumerate(self.names))
@@ -81,8 +89,10 @@ class ShortcutTests(trial.Trial):
 
     def expect_all(self):
         """Only the one that is not pressed has made nothing."""
-        self.assertGreater(len(self.names), 50)
-        self.assertEqual(len(self.names), len(set(self.names)), "a shortcut is there twice")
+        for settings, least in ((BUILT_IN, 15), (SHIPPED, 50)):
+            names = names_in(settings) if settings.exists() else []
+            self.assertTrue(not settings.exists() or len(names) > least, f"{settings} has too few shortcuts")
+            self.assertEqual(len(names), len(set(names)), f"{settings} has a shortcut twice")
         self.assertEqual(self.press_all(), [NOT_PRESSED])
 
 

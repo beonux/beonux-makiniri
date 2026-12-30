@@ -192,8 +192,11 @@ class TypingTests(Trial):
         def written():
             """The text that the field got, and what waits in it."""
             self.app.look(0.2)
-            said = [(code, body[4 : 4 + struct.unpack("<I", body[:4])[0] - 1].decode()) for sender, code, body in self.app.heard
-                    if sender == field and code in (2, 3) and body[:4] != bytes(4)]
+            said = [
+                (code, body[4 : 4 + struct.unpack("<I", body[:4])[0] - 1].decode())
+                for sender, code, body in self.app.heard
+                if sender == field and code in (2, 3) and body[:4] != bytes(4)
+            ]
             return [text for code, text in said if code == 3], [text for code, text in said if code == 2]
 
         with keyboard() as press:
