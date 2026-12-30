@@ -8,7 +8,10 @@
 //! A refusal begins with one word that never changes, for the program, and
 //! goes on with a sentence, for whoever reads it.
 
-use crate::json::{Value, map};
+use crate::{
+    act::Act,
+    json::{Value, map},
+};
 
 /// The longest name that a person is shown.
 const NAME: usize = 40;
@@ -40,7 +43,11 @@ pub enum Agent {
         serial: u64,
         /// Yes.
         yes: bool,
+        /// It may click and type too. Without this it only sees.
+        uses: bool,
     },
+    /// It clicks or types.
+    Act(Act),
     /// The person lets it go on.
     Resume,
     /// The person stops it. Anyone may ask this: it only takes away.
@@ -69,11 +76,14 @@ impl Agent {
                 largest: u32::try_from(see.get("largest")?.count()?).ok()?,
             });
         }
-        let answer = value.get("Answer")?;
-        Some(Self::Answer {
-            serial: answer.get("serial")?.count()?,
-            yes: answer.get("yes")?.truth()?,
-        })
+        if let Some(answer) = value.get("Answer") {
+            return Some(Self::Answer {
+                serial: answer.get("serial")?.count()?,
+                yes: answer.get("yes")?.truth()?,
+                uses: answer.get("use").map_or(Some(false), Value::truth)?,
+            });
+        }
+        Act::read(value).map(Self::Act)
     }
 }
 
@@ -97,6 +107,8 @@ pub struct Asks {
     pub name: String,
     /// The program that started it, from the root of the disk.
     pub program: String,
+    /// It wants to click and type, or may.
+    pub uses: bool,
     /// `asked`, `working` or `paused`.
     pub state: &'static str,
 }
@@ -110,6 +122,7 @@ pub fn agent_changed(agent: Option<&Asks>) -> String {
             ("serial", a.serial.into()),
             ("name", a.name.as_str().into()),
             ("program", a.program.as_str().into()),
+            ("use", a.uses.into()),
             ("state", a.state.into()),
         ])
     });
@@ -172,8 +185,16 @@ mod tests {
         assert_eq!(read(r#""End""#), Some(Agent::End));
         assert_eq!(read(r#""Resume""#), Some(Agent::Resume));
         assert_eq!(read(r#""Stop""#), Some(Agent::Stop));
-        let answer = Agent::Answer { serial: 3, yes: true };
-        assert_eq!(read(r#"{"Answer":{"serial":3,"yes":true}}"#), Some(answer));
+        let answer = |uses| Agent::Answer {
+            serial: 3,
+            yes: true,
+            uses,
+        };
+        assert_eq!(read(r#"{"Answer":{"serial":3,"yes":true}}"#), Some(answer(false)));
+        assert_eq!(
+            read(r#"{"Answer":{"serial":3,"yes":true,"use":true}}"#),
+            Some(answer(true))
+        );
     }
 
     #[test]
@@ -188,6 +209,7 @@ mod tests {
             r#"{"See":{"largest":"big"}}"#,
             r#"{"Answer":{"serial":"3","yes":true}}"#,
             r#"{"Answer":{"serial":3,"yes":"yes"}}"#,
+            r#"{"Answer":{"serial":3,"yes":true,"use":1}}"#,
             r#"{"Ask":{"name":7}}"#,
             r#"{"Ask":{}}"#,
             r#"{"Ask":{"name":" "}}"#,
@@ -217,10 +239,10 @@ mod tests {
             serial: 3,
             name: "Codex".into(),
             program: "/usr/bin/node".into(),
+            uses: true,
             state: "asked",
         };
-        let said =
-            r#"{"BeonuxAgentChanged":{"agent":{"serial":3,"name":"Codex","program":"/usr/bin/node","state":"asked"}}}"#;
+        let said = r#"{"BeonuxAgentChanged":{"agent":{"serial":3,"name":"Codex","program":"/usr/bin/node","use":true,"state":"asked"}}}"#;
         assert_eq!(agent_changed(Some(&asks)), said);
         assert_eq!(agent_changed(None), r#"{"BeonuxAgentChanged":{"agent":null}}"#);
         assert_eq!(

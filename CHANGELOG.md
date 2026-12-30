@@ -18,8 +18,12 @@ All notable changes are recorded here, in the form of
   wallpaper, never a panel, a message, the question itself or a window that
   a rule keeps private. A key, a button or a finger pauses it until the
   person lets it go on; Super+Alt+Escape stops it in every app; so do the
-  lock and the end of the shell that shows the Stop button. It cannot click
-  or type yet.
+  lock and the end of the shell that shows the Stop button.
+- On Linux, an agent can ask to click and type too, and the person may let it
+  look only. It clicks on what its newest picture shows; if another window is
+  there now, nothing happens. Letters go to the window that it saw in use.
+  Terminals, System Settings, the shell and private windows are closed to it,
+  and no key of an agent reaches the desktop's own shortcuts.
 - On Linux, each window hears on which screen it is, and one that floats is
   no longer told that it has neighbours. GTK never let such a window change
   its size.

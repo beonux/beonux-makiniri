@@ -14,6 +14,7 @@
 //! in through an [`Inbox`], and lines come out into an [`Outbox`]. Both
 //! have a limit, because any program of the person can connect.
 
+mod act;
 mod agent;
 pub mod client;
 pub mod json;
@@ -21,6 +22,7 @@ mod pipes;
 mod request;
 mod state;
 
+pub use act::{Act, Button, Spot};
 pub use agent::{Agent, Asks, agent_changed, agent_picture, agent_state, agent_windows};
 pub use pipes::{Full, Inbox, MAX_LINE, MAX_WAITING, Outbox};
 pub use request::{Action, Key, Request, Shape, TURNS, Which};

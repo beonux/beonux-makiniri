@@ -8,6 +8,7 @@
 //! says it, on macOS and on Linux alike, and [`makiniri_rules`] says when a
 //! locked desktop may be seen again, and when an agent may see it.
 
+mod acts;
 mod agent;
 mod ask;
 mod asks;

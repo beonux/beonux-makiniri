@@ -11,7 +11,7 @@
 //! the person stops it, when the screen locks, and when the agent or the
 //! shell that shows the Stop button is gone.
 
-use crate::{kept::kept, wm::Wm};
+use crate::{acts::Shown, kept::kept, wm::Wm};
 use makiniri_desk::setup::Agents as May;
 use makiniri_ipc::{Agent, Asks, agent_changed, agent_state, agent_windows, failed, handled};
 use makiniri_rules::agent::{Event, Grant};
@@ -52,7 +52,7 @@ pub struct Agents {
     shell: Option<i32>,
     asked: Instant,
     /// Since when the question is on the screen.
-    shown: Option<Instant>,
+    read: Option<Instant>,
     /// When a person last used the desktop.
     used: Instant,
     /// The person has just answered, and still moves the pointer.
@@ -69,6 +69,10 @@ pub struct Agents {
     told: (Option<Asks>, &'static str),
     /// How many pictures were made. Each has its number.
     pub pictures: u64,
+    /// What the newest one shows.
+    pub shown: Shown,
+    /// The window in use when the agent last saw or chose one.
+    pub used_window: Option<u32>,
 }
 
 impl Default for Agents {
@@ -81,11 +85,12 @@ impl Default for Agents {
                 serial: 0,
                 name: String::new(),
                 program: String::new(),
+                uses: false,
                 state: "asked",
             },
             shell: None,
             asked: now,
-            shown: None,
+            read: None,
             used: now,
             begins: false,
             press: None,
@@ -94,6 +99,8 @@ impl Default for Agents {
             why: "gone",
             told: (None, "ended"),
             pictures: 0,
+            shown: Shown::default(),
+            used_window: None,
         }
     }
 }
@@ -102,6 +109,22 @@ impl Agents {
     /// The rule needs a look when no event comes: time goes by.
     pub fn waits(&self) -> bool {
         self.grant == Grant::Asked || self.begins
+    }
+
+    /// Whether the person allowed more than looking.
+    pub fn may_use(&self) -> bool {
+        self.asks.uses
+    }
+
+    /// The program with the Stop button.
+    pub fn shell(&self) -> Option<i32> {
+        self.shell
+    }
+
+    /// Whether the agent may act in a place now. `closed` and `same` are as
+    /// the rule has them.
+    pub fn may_act(&self, closed: bool, same: bool) -> bool {
+        !self.begins && self.grant.may_act(self.asks.uses, closed, same)
     }
 
     /// What the shell shows.
@@ -139,9 +162,8 @@ impl Wm {
     /// Answer what a program asks about agents.
     pub fn agent_asked(&mut self, id: u64, pid: Option<i32>, asked: Agent) -> String {
         match asked {
-            Agent::Ask { uses: true, .. } => no("off_limits", "an agent can look, not click or type"),
-            Agent::Ask { name, .. } => self.agent_asks(id, pid, name),
-            Agent::Answer { serial, yes } => self.agent_answered(serial, yes, pid),
+            Agent::Ask { name, uses } => self.agent_asks(id, pid, name, uses),
+            Agent::Answer { serial, yes, uses } => self.agent_answered(serial, yes.then_some(uses), pid),
             Agent::Resume => self.agent_goes_on(pid),
             Agent::Stop => {
                 self.end_agent("stopped");
@@ -153,15 +175,16 @@ impl Wm {
                 }
                 handled()
             }
-            Agent::Windows | Agent::See { .. } => match (self.agent_may(id), asked) {
+            Agent::Windows | Agent::See { .. } | Agent::Act(_) => match (self.agent_may(id), asked) {
                 (Err((word, why)), _) => no(word, why),
                 (Ok(()), Agent::See { window, largest }) => self.agent_sees(window, largest),
+                (Ok(()), Agent::Act(act)) => self.agent_acts(&act).unwrap_or_else(|(word, why)| no(word, why)),
                 (Ok(()), _) => self.agent_windows(),
             },
         }
     }
 
-    fn agent_asks(&mut self, id: u64, pid: Option<i32>, name: String) -> String {
+    fn agent_asks(&mut self, id: u64, pid: Option<i32>, name: String, uses: bool) -> String {
         if self.setup.agents == May::Off {
             return no(
                 "off",
@@ -184,26 +207,29 @@ impl Wm {
         agents.grant = agents.grant.after(Event::Ask);
         agents.asker = id;
         agents.asks.serial += 1;
-        agents.asks.name = name;
+        (agents.asks.name, agents.asks.uses) = (name, uses);
         agents.asks.program = pid.and_then(started_by).unwrap_or_default();
-        (agents.shell, agents.shown, agents.begins) = (None, None, false);
+        (agents.shell, agents.read, agents.begins) = (None, None, false);
+        (agents.shown, agents.used_window) = (Shown::default(), None);
         agents.asked = Instant::now();
         handled()
     }
 
-    fn agent_answered(&mut self, serial: u64, yes: bool, pid: Option<i32>) -> String {
+    /// The person says no, or yes, and whether it may click and type too.
+    fn agent_answered(&mut self, serial: u64, yes: Option<bool>, pid: Option<i32>) -> String {
         if self.agents.grant != Grant::Asked || self.agents.asks.serial != serial {
             return no("not_granted", "there is no such question");
         }
-        if !yes {
+        let Some(uses) = yes else {
             self.end_agent("refused");
             return handled();
-        }
-        let read = self.agents.shown.is_some_and(|since| since.elapsed() >= READ);
+        };
+        let read = self.agents.read.is_some_and(|since| since.elapsed() >= READ);
         if !self.agent_pressed(pid, |name| name == QUESTION) || !read {
             return no("not_granted", "only a person can allow this, on the question");
         }
         self.agents.shell = pid;
+        self.agents.asks.uses &= uses;
         self.agent_begins(Event::Yes);
         handled()
     }
@@ -315,8 +341,8 @@ impl Wm {
     }
 
     fn agent_waited(&mut self) {
-        if self.agents.grant == Grant::Asked && self.agents.shown.is_none() && self.question_is_there() {
-            self.agents.shown = Some(Instant::now());
+        if self.agents.grant == Grant::Asked && self.agents.read.is_none() && self.question_is_there() {
+            self.agents.read = Some(Instant::now());
         }
         let holds = !self.keyboard.pressed_keys().is_empty() || self.mouse.is_grabbed();
         if self.agents.begins && !holds && self.agents.used.elapsed() >= QUIET {

@@ -6,6 +6,7 @@
 //! and no question, and no window that a person keeps from a shared screen.
 
 use crate::{
+    acts::Shown,
     agent::agent_folder,
     card::{Card, pixels},
     copy::{Look, paint},
@@ -43,6 +44,7 @@ impl Wm {
 
     fn picture_for_agent(&mut self, window: Option<u32>, largest: u32) -> Result<String, Box<dyn Error>> {
         let mut card = self.card.take().ok_or("there is no screen")?;
+        let area = self.area_shown(&card, window);
         let picture = match window {
             Some(id) => self.window_picture(&mut card, id, false),
             None => self.screen_picture(&mut card),
@@ -58,10 +60,39 @@ impl Wm {
         let _ = std::fs::remove_dir_all(&folder);
         DirBuilder::new().mode(0o700).create(&folder)?;
         self.agents.pictures += 1;
+        self.agents.shown = Shown {
+            picture: self.agents.pictures,
+            size,
+            ..area
+        };
+        self.agents.used_window = self.desk.focused();
         let path = folder.join(format!("{}.png", self.agents.pictures));
         let mut to = File::options().write(true).create_new(true).mode(0o600).open(&path)?;
         to.write_all(&file)?;
         Ok(agent_picture(self.agents.pictures, &path.display().to_string(), size))
+    }
+
+    /// The part of the desktop that a picture shows, and the windows there.
+    /// Of a window that is on no screen it is nothing: nobody can click it.
+    fn area_shown(&self, card: &Card, window: Option<u32>) -> Shown {
+        let used = window.or(self.desk.focused()).unwrap_or_default();
+        let Some(head) = self.head_of(&card.heads, used) else {
+            return Shown::default();
+        };
+        let corner = head.output.current_location();
+        let (size, scale) = (pixels(&head.output), head.output.current_scale().fractional_scale());
+        let whole = [
+            f64::from(corner.x),
+            f64::from(corner.y),
+            f64::from(size.w) / scale,
+            f64::from(size.h) / scale,
+        ];
+        let place = window.map(|id| self.desk.place_of(id).map_or([0; 4], |(_, area)| area));
+        Shown {
+            area: place.map_or(whole, |area| area.map(f64::from)),
+            windows: self.windows_on(&head.output),
+            ..Shown::default()
+        }
     }
 
     /// The screen in use, upright, also when it is turned.

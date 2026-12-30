@@ -65,9 +65,9 @@ class Connection:
             self.news.append(json.loads(self.lines.readline())["BeonuxAgentState"])
         return self.news[-1]
 
-    def begin(self, name="Codex"):
-        """Ask for the permission."""
-        return self.ask({"Ask": {"name": name, "use": False}})
+    def begin(self, name="Codex", use=False):
+        """Ask for the permission, to see or to use the desktop."""
+        return self.ask({"Ask": {"name": name, "use": use}})
 
     def see(self, window=None, largest=1568):
         """Ask for a picture."""
@@ -99,14 +99,15 @@ class Agents(Trial):
         said = json.loads(shown.stdout.readline())
         return "Ok" if "Ok" in said else said["Err"].partition(":")[0]
 
-    def allowed(self, go):
+    def allowed(self, go, asks=False, may=False):
         """An agent that a person let work, and the program with the Stop button."""
         agent = Connection(self)
-        self.assertEqual(agent.begin(), "Handled")
+        self.assertEqual(agent.begin(use=asks), "Handled")
         shown = self.question()
         go(0.5, 0.03)
         time.sleep(0.2)
-        self.assertEqual(self.through(shown, {"Answer": {"serial": self.serial(), "yes": True}}), "Ok")
+        answer = {"serial": self.serial(), "yes": True, "use": may}
+        self.assertEqual(self.through(shown, {"Answer": answer}), "Ok")
         agent.until("working")
         return agent, shown
 
@@ -132,12 +133,11 @@ class QuestionTests(Agents):
         """It is told how things stand, and the shell what to ask."""
         agent = Connection(self)
         self.assertEqual(agent.see(), "not_granted")
-        self.assertEqual(agent.ask({"Ask": {"name": "Codex", "use": True}}), "off_limits")
         self.assertEqual(agent.begin("Claude\u202e Code"), "Handled")
         agent.until("asked")
         self.assertEqual((agent.see(), agent.ask("Windows")), ("asking", "asking"))
         told = self.told()
-        self.assertEqual((told["name"], told["state"]), ("Claude Code", "asked"))
+        self.assertEqual((told["name"], told["state"], told["use"]), ("Claude Code", "asked", False))
         self.assertEqual(told["program"], os.readlink(f"/proc/{os.getppid()}/exe"))
         self.assertEqual(Connection(self).begin(), "busy")
 

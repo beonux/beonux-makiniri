@@ -27,6 +27,11 @@ pub const NAME: &str = "beonux:keyboard";
 const LEFT: Duration = Duration::from_secs(1);
 const LOCK: u32 = 1 << 1;
 const CONTROL: u32 = 1 << 2;
+const ALT: u32 = 1 << 3;
+
+/// A key, and what must be held for what it shall say.
+#[derive(Clone, Copy)]
+pub struct Sign(Keycode, u32);
 
 /// A person at the keyboard on the screen.
 #[derive(Default)]
@@ -79,6 +84,15 @@ fn says(map: &xkb::Keymap, code: u32, layout: u32, level: u32) -> (String, bool)
     }
     let accent = hand::accent(&xkb::keysym_get_name(*sym));
     (accent.unwrap_or_default().to_owned(), accent.is_some())
+}
+
+/// What must be held for this level of a key: of the ways to it the shortest,
+/// and never with Caps Lock.
+fn way(map: &xkb::Keymap, key: Keycode, layout: u32, level: u32) -> Option<u32> {
+    let mut masks = [0; 8];
+    let count = map.key_get_mods_for_level(key, layout, level, &mut masks);
+    let ways = masks.iter().take(count).filter(|m| *m & LOCK == 0);
+    ways.min_by_key(|m| m.count_ones()).copied()
 }
 
 impl Wm {
@@ -202,24 +216,42 @@ impl Wm {
         keys(map.layout_get_name(layout), map.num_layouts(), &all.collect::<Vec<_>>())
     }
 
+    /// The key that writes this sign in the layout in use, or that has this
+    /// name, whatever is held.
+    pub fn sign(&mut self, wanted: &str, named: bool) -> Option<Sign> {
+        let (layout, map) = self.layout()?;
+        let sym = match wanted {
+            "\n" => xkb::keysyms::KEY_Return.into(),
+            "\t" => xkb::keysyms::KEY_Tab.into(),
+            name if named => xkb::keysym_from_name(hand::plain_name(name), xkb::KEYSYM_CASE_INSENSITIVE),
+            sign => xkb::utf32_to_keysym(sign.chars().next()?.into()),
+        };
+        let (first, last) = (map.min_keycode().raw(), map.max_keycode().raw());
+        let all = (0..4).flat_map(|level| (first..=last).map(move |code| (Keycode::new(code), level)));
+        all.filter(|(key, level)| map.key_get_syms_by_level(*key, layout, *level) == [sym])
+            .find_map(|(key, level)| Some(Sign(key, way(map, key, layout, level)?)))
+    }
+
     /// Press a key in the app in use, and let it go.
     pub fn type_key(&mut self, code: u32, level: u32, ctrl: bool) {
         let key = Keycode::new(code + 8);
         let Some((layout, map)) = self.layout() else { return };
-        let mut masks = [0; 8];
-        let count = map
-            .key_get_mods_for_level(key, layout, level, &mut masks)
-            .min(masks.len());
-        // Of the ways to this sign the shortest, and never with Caps Lock.
-        let ways = masks[..count].iter().filter(|m| *m & LOCK == 0);
-        let shift = ways.min_by_key(|m| m.count_ones()).copied().unwrap_or(0);
-        let keyboard = self.keyboard.clone();
+        let way = way(map, key, layout, level).unwrap_or(0);
+        self.press(Sign(key, way), if ctrl { CONTROL } else { 0 });
+    }
+
+    /// Press this key as if these were held, and let it go. Our own shortcuts
+    /// do not hear of it.
+    pub fn press(&mut self, Sign(key, way): Sign, with: u32) {
+        let Some((layout, _)) = self.layout() else { return };
+        let (keyboard, all) = (self.keyboard.clone(), way | with);
         let mut held = ModifiersState {
-            ctrl,
-            shift: shift & 1 != 0,
+            ctrl: all & CONTROL != 0,
+            alt: all & ALT != 0,
+            shift: all & 1 != 0,
             ..ModifiersState::default()
         };
-        held.serialized.depressed = shift | if ctrl { CONTROL } else { 0 };
+        held.serialized.depressed = all;
         held.serialized.layout_effective = layout;
         self.tell_held(held);
         for state in [KeyState::Pressed, KeyState::Released] {

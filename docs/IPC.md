@@ -91,25 +91,42 @@ that asked and ends with it.
 
 | Request, inside `{"BeonuxAgent": …}` | From | Answer |
 | :--- | :--- | :--- |
-| `{"Ask":{"name":"…","use":false}}` | agent | `Handled`; the person is asked. `use` is for clicks and keys and is refused for now |
+| `{"Ask":{"name":"…","use":false}}` | agent | `Handled`; the person is asked. `use` asks for clicks and keys too, which the person may leave out |
 | `"Windows"` | agent | the windows: `id`, `app_id`, `title` |
 | `{"See":{"window":12,"largest":1568}}` | agent | a PNG file: `id`, `path`, `width`, `height`. Without `window` it is the screen in use |
+| `{"Click":{"picture":7,"x":120,"y":80,"button":"left","count":1}}` | agent | `Handled`. The place is a pixel of the newest picture. `button` (`left`, `right`, `middle`) and `count` (1 to 3) may be left out |
+| `{"Scroll":{"picture":7,"x":120,"y":80,"down":3,"right":0}}` | agent | `Handled`. Steps of the wheel, up to 20; less than 0 is up and left |
+| `{"Type":{"text":"…"}}` | agent | `Handled`. Up to 100 letters, all of them or none, for the window that was in use in the newest picture |
+| `{"Press":{"keys":"Ctrl+S"}}` | agent | `Handled`. The same window. The names are those of the config file; `Super` belongs to the desktop |
+| `{"Focus":{"window":12}}` | agent | `Handled`; the window comes to the front, and letters may go to it |
 | `"End"` | agent | it gives the permission back |
-| `{"Answer":{"serial":1,"yes":true}}` | shell | the person's answer. A yes counts only from the program that drew the question (`beonux:agent`), within a second of a press on it |
+| `{"Answer":{"serial":1,"yes":true,"use":false}}` | shell | the person's answer. `use` allows clicks and keys, if the agent asked for them. A yes counts only from the program that drew the question (`beonux:agent`), within a second of a press on it |
 | `"Resume"` | shell | the same rule, on any part of the shell |
 | `"Stop"` | anyone | it ends |
 
 A refusal begins with one of these words: `off`, `not_granted`, `asking`,
-`refused`, `stopped`, `paused`, `locked`, `off_limits`, `no_window`,
-`no_picture`, `busy`. The agent's connection hears
+`refused`, `stopped`, `paused`, `locked`, `look_only`, `off_limits`,
+`changed`, `untypable`, `no_window`, `no_picture`, `busy`. The agent's connection hears
 `{"BeonuxAgentState":{"state":"asked|working|paused|ended","why":…}}`; an
-event stream hears `BeonuxAgentChanged` with the agent's name, its program
-and its state.
+event stream hears `BeonuxAgentChanged` with the agent's name, its program,
+its state and `use`.
 
 - The name is what the agent says of itself. `program` is the file of the
   process that started it, which it cannot choose.
 - The rule itself, that nothing but a person's yes or resume lets an agent
   work and that a touch always pauses it, is proved in Lean
   (`proofs/anneal/agent`).
+- Clicks and letters go to the window itself. They start no shortcut of the
+  desktop, do not keep the screen awake and do not count as a person.
+- `changed` means that another window is at that place now, or that the
+  window moved: take a new picture. What an app shows inside its window may
+  still have changed.
+- `off_limits` are the windows that only a person uses: terminals (every
+  program that holds one, whatever its name), System Settings, the shell,
+  and the windows that a rule keeps private. A rule for an app that writes
+  passwords belongs in the config file.
+- That an agent acts only while it may see, with a yes to clicks and keys,
+  outside those windows and on what it has seen, is proved in Lean too. What
+  the window manager tells that rule is tested, not proved.
 - This guards the door for agents. A program outside a sandbox can still
   take a picture through the ways of the desktop's own tools.

@@ -138,7 +138,11 @@ pub fn is_terminal(app: &str) -> bool {
 }
 
 /// `Mod+Shift+H`: the keys held, and the key.
-pub(crate) fn chord(name: &str) -> Result<(Held, String), &'static str> {
+///
+/// # Errors
+///
+/// What is wrong with the name.
+pub fn chord(name: &str) -> Result<(Held, String), &'static str> {
     let mut held = Held::default();
     let (before, key) = name.rsplit_once('+').unwrap_or(("", name));
     for part in before.split('+').filter(|p| !p.is_empty()) {
@@ -163,6 +167,19 @@ pub fn common(key: &str) -> &str {
     let old = [("Prior", "Page_Up"), ("Next", "Page_Down")];
     let known = old.iter().find(|(name, _)| key.eq_ignore_ascii_case(name));
     known.map_or(key, |(_, name)| name)
+}
+
+/// The name that xkb has for a key that people call by a shorter one.
+#[must_use]
+pub fn plain_name(key: &str) -> &str {
+    match key {
+        "enter" => "return",
+        "esc" => "escape",
+        "del" => "delete",
+        "pageup" => "page_up",
+        "pagedown" => "page_down",
+        other => other,
+    }
 }
 
 /// The other way round: these keys as the config file names them. A letter
@@ -199,6 +216,20 @@ mod tests {
             }
         }
         assert_eq!(name_of(SUPER, "c"), "Super+C");
+    }
+
+    #[test]
+    fn a_short_name_means_the_same_key() {
+        for (short, long) in [
+            ("enter", "return"),
+            ("esc", "escape"),
+            ("del", "delete"),
+            ("pageup", "page_up"),
+            ("pagedown", "page_down"),
+            ("f5", "f5"),
+        ] {
+            assert_eq!(plain_name(short), long);
+        }
     }
 
     #[test]

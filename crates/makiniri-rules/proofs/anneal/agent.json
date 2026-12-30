@@ -18,7 +18,8 @@
     "roots": [
       "agent::Grant::works",
       "agent::Grant::accepts",
-      "agent::Grant::after"
+      "agent::Grant::after",
+      "agent::Grant::may_act"
     ]
   },
   "proof": {

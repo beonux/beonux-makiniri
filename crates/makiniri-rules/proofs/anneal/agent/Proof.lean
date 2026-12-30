@@ -29,6 +29,7 @@ def after : Grant → Event → Grant
   | .working, .touch => .paused
   | _, .end => .none
   | s, _ => s
+def acts (s : Grant) (uses closed same : Bool) : Bool := works s && uses && !closed && same
 
 /-- A run that keeps the memory gives the whole answer. -/
 theorem of_run {id : Nat} {body : Body} {args : List Val} {cm : CallerMemory} {v : Val}
@@ -81,6 +82,14 @@ theorem after_run (s : Grant) (e : Event) :
   exact of_run (body := Captured.body_2) (fuel := 80) rfl rfl
     ⟨h, rfl, rfl, rfl, rfl⟩ (fun _ => rfl)
 
+theorem acts_run (s : Grant) (uses closed same : Bool) :
+    Runs 3 [.enumVal grantTy s.number, .bool uses, .bool closed, .bool same]
+      (.bool (acts s uses closed same)) := by
+  intro cm h
+  cases s <;> cases uses <;> cases closed <;> cases same <;>
+  exact of_run (body := Captured.body_3) (fuel := 80) rfl rfl
+    ⟨h, rfl, rfl, rfl, rfl⟩ (fun _ => rfl)
+
 /-! ## Every valid argument is one of those above -/
 
 theorem a_grant {v : Val} (h : checkValV2 v (.enum grantTy) = true) :
@@ -116,6 +125,13 @@ theorem an_event {v : Val} (h : checkValV2 v (.enum eventTy) = true) :
   | optionVal o => cases o <;> cases h
   | _ => cases h
 
+theorem a_bool {v : Val} (h : checkValV2 v .bool = true) : ∃ b : Bool, v = .bool b := by
+  cases v with
+  | bool b => exact ⟨b, rfl⟩
+  | boxPtr p l => cases l <;> cases h
+  | optionVal o => cases o <;> cases h
+  | _ => cases h
+
 theorem both {a b : Bool} (h : (a && b) = true) : a = true ∧ b = true := by
   cases a <;> cases b <;> first | exact ⟨rfl, rfl⟩ | cases h
 
@@ -138,6 +154,23 @@ theorem grant_and_event {args : List Val}
   | [v], h => cases (both h).2
   | v :: w :: x :: r, h => cases (both (both h).2).2
 
+theorem grant_and_bools {args : List Val}
+    (h : checkArgsMatchV2 args [.enum grantTy, .bool, .bool, .bool] = true) :
+    ∃ (s : Grant) (a b c : Bool),
+      args = [.enumVal grantTy s.number, .bool a, .bool b, .bool c] := by
+  match args, h with
+  | [v, w, x, y], h =>
+    obtain ⟨s, e⟩ := a_grant (both h).1
+    obtain ⟨a, f⟩ := a_bool (both (both h).2).1
+    obtain ⟨b, g⟩ := a_bool (both (both (both h).2).2).1
+    obtain ⟨c, i⟩ := a_bool (both (both (both (both h).2).2).2).1
+    exact ⟨s, a, b, c, by rw [e, f, g, i]⟩
+  | [], h => cases h
+  | [v], h => cases (both h).2
+  | [v, w], h => cases (both (both h).2).2
+  | [v, w, x], h => cases (both (both (both h).2).2).2
+  | v :: w :: x :: y :: z :: r, h => cases (both (both (both (both h).2).2).2).2
+
 /-! ## The rules -/
 
 theorem idle_after (s : Grant) (e : Event) (h : works s = false)
@@ -152,7 +185,7 @@ theorem idle_runs (es : List Event) : ∀ s, works s = false →
   | cons e es ih =>
     exact fun s h n => ih _ (idle_after s e h (n e (.head _))) fun f m => n f (.tail _ m)
 
-theorem rules : Rules works accepts after where
+theorem rules : Rules works accepts after acts where
   sees s := by cases s <;> simp [works]
   free s := by cases s <;> simp [accepts]
   asks s := by cases s <;> simp [accepts, after]
@@ -160,12 +193,15 @@ theorem rules : Rules works accepts after where
   waits s es := idle_runs es s
   touch s := by cases s <;> rfl
   ends s := by cases s <;> rfl
+  acts s uses closed same := by
+    cases s <;> cases uses <;> cases closed <;> cases same <;> simp [acts, works]
 
 theorem follow : follows Captured.program :=
   ⟨0, ⟨_, rfl, by decide⟩, 1, ⟨_, rfl, by decide⟩, 2, ⟨_, rfl, by decide⟩,
-    grantTy, eventTy, works, accepts, after,
+    3, ⟨_, rfl, by decide⟩, grantTy, eventTy, works, accepts, after, acts,
     fun s cm h => (works_run s cm h).2, fun s cm h => (accepts_run s cm h).2,
-    fun s e cm h => (after_run s e cm h).2, rules⟩
+    fun s e cm h => (after_run s e cm h).2,
+    fun s a b c cm h => (acts_run s a b c cm h).2, rules⟩
 
 public theorem verify : Expected.claim := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, follow⟩
@@ -195,6 +231,14 @@ public theorem verify : Expected.claim := by
     obtain ⟨s, e, f⟩ := grant_and_event valid.2.1
     cases f
     exact (after_run s e cm valid.1).1
-  | _ + 3 => cases found
+  | 3 =>
+    have same : Captured.body_3 = body := Option.some.inj found
+    subst body
+    refine ⟨rfl, rfl, fun q valid _ => ?_⟩
+    obtain ⟨args, cm⟩ := q
+    obtain ⟨s, a, b, c, e⟩ := grant_and_bools valid.2.1
+    cases e
+    exact (acts_run s a b c cm valid.1).1
+  | _ + 4 => cases found
 
 end Proof

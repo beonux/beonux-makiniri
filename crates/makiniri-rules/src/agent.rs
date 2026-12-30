@@ -6,7 +6,8 @@
 //! Such a program can be wrong, or be told by a page on the screen to do
 //! harm. This rule holds whatever it does: it sees something only after a
 //! person said yes, never beside a person who uses the desktop, and after
-//! that only when the person says so again.
+//! that only when the person says so again. It clicks and types only when the
+//! person allowed that too, and never where nobody but a person may.
 
 /// Where the permission stands. One program has it, or none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -42,6 +43,16 @@ impl Grant {
     #[must_use]
     pub const fn works(self) -> bool {
         matches!(self, Self::Working)
+    }
+
+    /// Whether the program may click or type here now.
+    ///
+    /// `uses` says that the person allowed more than looking, `closed` that
+    /// this place is for persons only, or that nobody knows what it is, and
+    /// `same` that it still is what the program has seen.
+    #[must_use]
+    pub const fn may_act(self, uses: bool, closed: bool, same: bool) -> bool {
+        matches!(self, Self::Working) & uses & !closed & same
     }
 
     /// Whether a program that asks is heard: only when none has it.
@@ -80,6 +91,18 @@ mod tests {
                     (Grant::Asked, Event::Yes) | (Grant::Paused, Event::Resume)
                 );
                 assert_eq!(state.after(event).works(), may, "{state:?} {event:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_program_acts_only_where_it_may_and_on_what_it_saw() {
+        for state in STATES {
+            for n in 0..8 {
+                let (uses, closed, same) = (n & 1 > 0, n & 2 > 0, n & 4 > 0);
+                let may = state == Grant::Working && uses && !closed && same;
+                assert_eq!(state.may_act(uses, closed, same), may, "{state:?} {n}");
+                assert!(!may || state.works(), "acting needs seeing");
             }
         }
     }

@@ -40,8 +40,9 @@ def runs (after : Grant → Event → Grant) : Grant → List Event → Grant
   | s, [] => s
   | s, e :: es => runs after (after s e) es
 
-/-- What the three functions compute together. -/
-structure Rules (works accepts : Grant → Bool) (after : Grant → Event → Grant) : Prop where
+/-- What the four functions compute together. -/
+structure Rules (works accepts : Grant → Bool) (after : Grant → Event → Grant)
+    (acts : Grant → Bool → Bool → Bool → Bool) : Prop where
   /-- A program sees the desktop in one state only. -/
   sees : ∀ s, works s = true ↔ s = .working
   /-- A program that asks is heard only when none has the permission. -/
@@ -59,18 +60,27 @@ structure Rules (works accepts : Grant → Bool) (after : Grant → Event → Gr
   touch : ∀ s, works (after s .touch) = false
   /-- The end is the end, in every state. -/
   ends : ∀ s, after s .end = .none
+  /-- A program clicks and types only while it may see, when the person
+  allowed that too, never in a closed place, and only on what it saw. -/
+  acts : ∀ s uses closed same, acts s uses closed same = true ↔
+    works s = true ∧ uses = true ∧ closed = false ∧ same = true
 
 /-- The compiled functions follow the rules, for every state and event. -/
 def follows (program : Program) : Prop :=
   ∃ idWorks, Named program "rust-path-v1::agent::Grant::works" idWorks ∧
   ∃ idAccepts, Named program "rust-path-v1::agent::Grant::accepts" idAccepts ∧
   ∃ idAfter, Named program "rust-path-v1::agent::Grant::after" idAfter ∧
-  ∃ (grant event : EnumTy) (works accepts : Grant → Bool) (after : Grant → Event → Grant),
+  ∃ idActs, Named program "rust-path-v1::agent::Grant::may_act" idActs ∧
+  ∃ (grant event : EnumTy) (works accepts : Grant → Bool) (after : Grant → Event → Grant)
+    (acts : Grant → Bool → Bool → Bool → Bool),
     (∀ s, Returns program idWorks [.enumVal grant s.number] (.bool (works s))) ∧
     (∀ s, Returns program idAccepts [.enumVal grant s.number] (.bool (accepts s))) ∧
     (∀ s e, Returns program idAfter [.enumVal grant s.number, .enumVal event e.number]
       (.enumVal grant (after s e).number)) ∧
-    Rules works accepts after
+    (∀ s uses closed same, Returns program idActs
+      [.enumVal grant s.number, .bool uses, .bool closed, .bool same]
+      (.bool (acts s uses closed same))) ∧
+    Rules works accepts after acts
 
 /-- What Anneal must establish. Nothing is asked of callers. -/
 def specs : SpecsV2 := ⟨fun _ _ => True, follows⟩
