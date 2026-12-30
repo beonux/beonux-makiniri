@@ -102,7 +102,7 @@ fn members(action: &str, words: &[&str]) -> Result<Vec<(String, Value)>, String>
                 ("focus-workspace", place @ Value::Whole(_)) => ("reference".into(), map([("Index", place)])),
                 ("focus-workspace", name) => ("reference".into(), map([("Name", name)])),
                 ("focus-monitor", name) => ("output".into(), name),
-                ("set-column-width", _) => ("change".into(), map([("SetProportion", percent(word)?.into())])),
+                ("set-column-width", _) => ("change".into(), wide(word)?),
                 _ => return Err(format!("{action} takes no {word}")),
             }
         };
@@ -111,10 +111,16 @@ fn members(action: &str, words: &[&str]) -> Result<Vec<(String, Value)>, String>
     Ok(found)
 }
 
-/// `33.3%` as its number.
-fn percent(word: &str) -> Result<f64, String> {
+/// `33.3%` of the screen, or `+10%` and `-10%` of it more and less.
+fn wide(word: &str) -> Result<Value, String> {
     let number = word.strip_suffix('%').and_then(|n| n.parse::<f64>().ok());
-    number.ok_or_else(|| format!("{word} is no part of the screen, such as 50%"))
+    let number = number.ok_or_else(|| format!("{word} is no part of the screen, such as 50%"))?;
+    let what = if word.starts_with(['+', '-']) {
+        "AdjustProportion"
+    } else {
+        "SetProportion"
+    };
+    Ok(map([(what, number.into())]))
 }
 
 fn value(word: &str) -> Value {
@@ -160,6 +166,10 @@ mod tests {
         assert_eq!(read("action focus-workspace mail"), to(Which::Name("mail".into())));
         let half = Request::Act(Action::Width(0.5));
         assert_eq!(read("action set-column-width 50%"), half);
+        for (word, by) in [("+25%", 0.25), ("-25%", -0.25)] {
+            let by = Request::Act(Action::WidthBy(by));
+            assert_eq!(read(&format!("action set-column-width {word}")), by);
+        }
         let screen = Action::FocusMonitor("DP-1".into());
         assert_eq!(read("action focus-monitor DP-1"), Request::Act(screen));
     }

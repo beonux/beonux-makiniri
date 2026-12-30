@@ -245,11 +245,17 @@ fn a_program_gives_the_column_in_use_its_share() {
     let mut desk = desk(1);
     let used = desk.focused().unwrap();
     let wide = |desk: &Desk| desk.place_of(used).unwrap().1[2];
-    let mut set = |percent: f64| {
-        let line = format!(r#"{{"Action":{{"SetColumnWidth":{{"change":{{"SetProportion":{percent}}}}}}}}}"#);
+    let mut change = |how: &str, percent: f64| {
+        let line = format!(r#"{{"Action":{{"SetColumnWidth":{{"change":{{"{how}":{percent}}}}}}}}}"#);
         assert_eq!(act(&mut desk, &line), Ok(None));
         wide(&desk)
     };
-    let (part, half, all) = (set(25.0), set(50.0), set(100.0));
+    let (part, half, all) = (
+        change("SetProportion", 25.0),
+        change("SetProportion", 50.0),
+        change("SetProportion", 100.0),
+    );
     assert!(part * 2 <= half && half * 2 <= all, "{part} {half} {all}");
+    assert_eq!(change("AdjustProportion", -50.0), half);
+    assert_eq!(change("AdjustProportion", 50.0), all);
 }

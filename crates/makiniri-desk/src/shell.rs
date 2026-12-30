@@ -62,6 +62,7 @@ impl Desk {
                 self.focus(id);
             }
             Action::Width(share) => self.command(&["share", &share.to_string()])?,
+            Action::WidthBy(by) => self.command(&["width-by", &by.to_string()])?,
             Action::Full(id) => self.fill(*id)?,
             Action::Float(id) => self.pop_out(self.meant(*id)?),
             Action::Overview(_)

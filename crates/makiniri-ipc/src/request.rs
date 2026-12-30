@@ -109,6 +109,8 @@ pub enum Action {
     },
     /// Give the column in use this share of its screen, from 0.05 to 1.
     Width(f64),
+    /// Make the column in use wider by this share of its screen, or narrower below 0.
+    WidthBy(f64),
     /// Show all windows, or the desk; none is the other one.
     Overview(Option<bool>),
     /// Show all windows of the app of this window, or of the one in use; again for the desk.
@@ -344,7 +346,12 @@ impl Action {
                 .then_some(Self::Float(None))
                 .or(id.map(|id| Self::Float(Some(id)))),
             "SetColumnWidth" => {
-                let percent = words.get("change")?.get("SetProportion")?.number()?;
+                let change = words.get("change")?;
+                if let Some(by) = change.get("AdjustProportion") {
+                    let by = by.number()?;
+                    return (by.abs() <= 100.0).then_some(Self::WidthBy(by / 100.0));
+                }
+                let percent = change.get("SetProportion")?.number()?;
                 (5.0..=100.0).contains(&percent).then_some(Self::Width(percent / 100.0))
             }
             "FocusWorkspace" => Which::read(words, "reference").ok()?.map(Self::FocusWorkspace),
