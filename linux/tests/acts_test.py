@@ -17,7 +17,7 @@ from agent_test import SECRET, Agents
 from keyboard import keyboard, pointer
 from trial import HERE
 
-LEFT, RIGHT = 0x110, 0x111
+LEFT, RIGHT, MIDDLE = 0x110, 0x111, 0x112
 SHIFT, CONTROL, ALT = 1, 4, 8
 
 
@@ -77,6 +77,8 @@ class ClickTests(Acts):
             self.assertEqual([w for w in heard if "button" in w], [f"button {LEFT} 1", f"button {LEFT} 0"])
             self.assertEqual(self.click(agent, picture, button="right", count=2), "Handled")
             self.assertEqual([w for w in hears() if "button" in w], [f"button {RIGHT} 1", f"button {RIGHT} 0"] * 2)
+            self.assertEqual(self.click(agent, picture, button="middle"), "Handled")
+            self.assertEqual([w for w in hears() if "button" in w], [f"button {MIDDLE} 1", f"button {MIDDLE} 0"])
             self.assertIn("Picture", agent.see(), "its own click is no person who comes")
 
     def place(self, window):
@@ -162,6 +164,16 @@ class LetterTests(Acts):
                 found.append((word, held))
         return found
 
+    def test_a_tab_goes_to_the_next_field(self):
+        """It is a letter for the agent and a key for the app."""
+        hears = self.window()
+        with pointer() as go:
+            agent = self.allowed_to_act(go)
+            agent.see()
+            hears(0)
+            self.assertEqual(agent.ask({"Type": {"text": "\t"}}), "Handled")
+            self.assertEqual([w for w in hears() if w.startswith("key")], ["key 15 1", "key 15 0"])
+
     def test_a_chord_goes_to_the_app_and_never_to_the_desktop(self):
         """Super belongs to the person."""
         hears = self.window()
@@ -236,6 +248,16 @@ class ClosedTests(Acts):
         with pointer() as go:
             agent = self.allowed_to_act(go)
             self.assertEqual(self.click(agent, agent.see()["Picture"], y=0.02), "off_limits")
+
+    def test_nothing_is_clicked_while_all_windows_are_shown(self):
+        """The person looks for a window then, and a click would choose one."""
+        self.window()
+        with pointer() as go:
+            agent = self.allowed_to_act(go)
+            picture = agent.see()["Picture"]
+            self.ask({"Action": {"OpenOverview": {}}})
+            time.sleep(0.4)
+            self.assertEqual(self.click(agent, picture), "no_window")
 
     def test_a_touch_ends_it_at_once(self):
         """The next click and the next letter do not come."""
