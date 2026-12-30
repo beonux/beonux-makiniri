@@ -61,6 +61,7 @@ impl Desk {
                 let id = self.window(*id)?;
                 self.focus(id);
             }
+            Action::Width(share) => self.command(&["share", &share.to_string()])?,
             Action::Full(id) => self.fill(*id)?,
             Action::Float(id) => self.pop_out(self.meant(*id)?),
             Action::Overview(_)

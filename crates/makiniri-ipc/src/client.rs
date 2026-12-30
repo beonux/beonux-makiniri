@@ -102,12 +102,19 @@ fn members(action: &str, words: &[&str]) -> Result<Vec<(String, Value)>, String>
                 ("focus-workspace", place @ Value::Whole(_)) => ("reference".into(), map([("Index", place)])),
                 ("focus-workspace", name) => ("reference".into(), map([("Name", name)])),
                 ("focus-monitor", name) => ("output".into(), name),
+                ("set-column-width", _) => ("change".into(), map([("SetProportion", percent(word)?.into())])),
                 _ => return Err(format!("{action} takes no {word}")),
             }
         };
         found.push(member);
     }
     Ok(found)
+}
+
+/// `33.3%` as its number.
+fn percent(word: &str) -> Result<f64, String> {
+    let number = word.strip_suffix('%').and_then(|n| n.parse::<f64>().ok());
+    number.ok_or_else(|| format!("{word} is no part of the screen, such as 50%"))
 }
 
 fn value(word: &str) -> Value {
@@ -151,6 +158,8 @@ mod tests {
         let to = |which| Request::Act(Action::FocusWorkspace(which));
         assert_eq!(read("action focus-workspace 2"), to(Which::Index(2)));
         assert_eq!(read("action focus-workspace mail"), to(Which::Name("mail".into())));
+        let half = Request::Act(Action::Width(0.5));
+        assert_eq!(read("action set-column-width 50%"), half);
         let screen = Action::FocusMonitor("DP-1".into());
         assert_eq!(read("action focus-monitor DP-1"), Request::Act(screen));
     }
@@ -196,6 +205,10 @@ mod tests {
         for (x, y, word) in [("left", "0", "left"), ("0", "1.5", "1.5")] {
             let told = line(&["output", "DP-1", "position", "set", x, y]).unwrap_err();
             assert_eq!(told, format!("{word} is no whole number"));
+        }
+        for wide in ["50", "half%", "+10%px"] {
+            let told = line(&["action", "set-column-width", wide]).unwrap_err();
+            assert!(told.starts_with(&format!("{wide} is no part")), "{told}");
         }
         assert_eq!(line(&["action", "quit", "now"]).unwrap_err(), "quit takes no now");
     }

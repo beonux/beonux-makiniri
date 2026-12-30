@@ -191,6 +191,8 @@ fn a_wrong_word_never_passes_for_the_window_or_workspace_in_use() {
         "{\"CloseWindow\":{\"id\":\"7\"}}",
         "{\"CloseWindow\":{\"id\":-7}}",
         "{\"ShowAppWindows\":{\"id\":\"7\"}}",
+        "{\"SetColumnWidth\":{\"change\":{\"SetFixed\":300}}}",
+        "{\"SetColumnWidth\":{\"change\":{\"SetProportion\":101}}}",
         "{\"FocusWindow\":{}}",
         "{\"FocusWorkspace\":{}}",
         "{\"FocusWorkspace\":{\"reference\":{\"Id\":-1}}}",

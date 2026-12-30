@@ -239,3 +239,17 @@ fn a_window_stands_somewhere_on_its_own_screen() {
     assert_eq!(act(&mut desk, line), Ok(None));
     assert!(desk.state().corners.is_empty(), "all are small now");
 }
+
+#[test]
+fn a_program_gives_the_column_in_use_its_share() {
+    let mut desk = desk(1);
+    let used = desk.focused().unwrap();
+    let wide = |desk: &Desk| desk.place_of(used).unwrap().1[2];
+    let mut set = |percent: f64| {
+        let line = format!(r#"{{"Action":{{"SetColumnWidth":{{"change":{{"SetProportion":{percent}}}}}}}}}"#);
+        assert_eq!(act(&mut desk, &line), Ok(None));
+        wide(&desk)
+    };
+    let (part, half, all) = (set(25.0), set(50.0), set(100.0));
+    assert!(part * 2 <= half && half * 2 <= all, "{part} {half} {all}");
+}

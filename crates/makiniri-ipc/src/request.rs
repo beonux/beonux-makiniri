@@ -107,6 +107,8 @@ pub enum Action {
         /// On the left.
         left: bool,
     },
+    /// Give the column in use this share of its screen, from 0.05 to 1.
+    Width(f64),
     /// Show all windows, or the desk; none is the other one.
     Overview(Option<bool>),
     /// Show all windows of the app of this window, or of the one in use; again for the desk.
@@ -341,6 +343,10 @@ impl Action {
             "ToggleWindowFloating" => matches!(words.get("id"), None | Some(Value::Null))
                 .then_some(Self::Float(None))
                 .or(id.map(|id| Self::Float(Some(id)))),
+            "SetColumnWidth" => {
+                let percent = words.get("change")?.get("SetProportion")?.number()?;
+                (5.0..=100.0).contains(&percent).then_some(Self::Width(percent / 100.0))
+            }
             "FocusWorkspace" => Which::read(words, "reference").ok()?.map(Self::FocusWorkspace),
             "ReduceMotion" => words.get("on").and_then(Value::truth).map(Self::ReduceMotion),
             "FocusMonitor" => named("output").map(Self::FocusMonitor),
