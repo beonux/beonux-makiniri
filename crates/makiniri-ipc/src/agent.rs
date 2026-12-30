@@ -58,6 +58,13 @@ pub enum Agent {
 }
 
 impl Agent {
+    /// Whether only an agent asks this. Its connection then hears less of
+    /// the desktop in the ordinary ways too.
+    #[must_use]
+    pub const fn is_from_agent(&self) -> bool {
+        !matches!(self, Self::Answer { .. } | Self::Resume | Self::Stop)
+    }
+
     /// Read one from the member `BeonuxAgent` of a request.
     pub(crate) fn read(value: &Value) -> Option<Self> {
         match value.text() {
@@ -119,6 +126,18 @@ pub struct Asks {
     pub state: &'static str,
     /// The title of the terminal, when the question is about one.
     pub terminal: Option<String>,
+}
+
+impl Asks {
+    /// The same for a program that may not know what a terminal shows: there
+    /// is a question about one, and no word of which.
+    #[must_use]
+    pub fn without_title(&self) -> Self {
+        Self {
+            terminal: self.terminal.as_ref().map(|_| String::new()),
+            ..self.clone()
+        }
+    }
 }
 
 /// The event that tells the shell which agent there is, or that there is
@@ -208,6 +227,23 @@ mod tests {
     }
 
     #[test]
+    fn what_only_an_agent_asks_is_known() {
+        for of_agent in [
+            r#""Windows""#,
+            r#""End""#,
+            r#"{"See":{"largest":1568}}"#,
+            r#"{"Terminal":{"window":12}}"#,
+            r#"{"Ask":{"name":"Codex"}}"#,
+            r#"{"Focus":{"window":12}}"#,
+        ] {
+            assert!(read(of_agent).is_some_and(|a| a.is_from_agent()), "{of_agent}");
+        }
+        for of_shell in [r#""Resume""#, r#""Stop""#, r#"{"Answer":{"serial":3,"yes":true}}"#] {
+            assert!(read(of_shell).is_some_and(|a| !a.is_from_agent()), "{of_shell}");
+        }
+    }
+
+    #[test]
     fn a_request_with_wrong_words_is_none() {
         for wrong in [
             r#""Look""#,
@@ -259,7 +295,14 @@ mod tests {
         assert_eq!(agent_changed(Some(&asks)), said);
         let terminal = Some("~ - fish".into());
         let named = said.replace("null", r#""~ - fish""#);
-        assert_eq!(agent_changed(Some(&Asks { terminal, ..asks })), named);
+        let named_asks = Asks {
+            terminal,
+            ..asks.clone()
+        };
+        assert_eq!(agent_changed(Some(&named_asks)), named);
+        let silent = said.replace("null", r#""""#);
+        assert_eq!(agent_changed(Some(&named_asks.without_title())), silent);
+        assert_eq!(asks.without_title(), asks, "a question about the desktop has none");
         assert_eq!(agent_changed(None), r#"{"BeonuxAgentChanged":{"agent":null}}"#);
         assert_eq!(
             agent_state("ended", Some("stopped")),

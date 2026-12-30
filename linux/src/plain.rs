@@ -73,6 +73,15 @@ pub fn parent(stat: &str) -> Option<i32> {
     rest.split(' ').nth(1)?.parse().ok()
 }
 
+/// Whether a line of `/proc/<pid>/stat` is that of a program that has ended
+/// and waits for its parent to hear it. One whose other threads go on has not.
+pub fn is_over(stat: &str) -> bool {
+    let rest = stat.rsplit_once(") ").map(|(_, rest)| rest.split(' '));
+    let Some(mut parts) = rest else { return false };
+    let state = parts.next();
+    matches!(state, Some("Z" | "X")) && parts.nth(16).is_some_and(|threads| matches!(threads, "0" | "1"))
+}
+
 /// The app in `/proc/<pid>/cgroup`, for a program that Flatpak started: it
 /// runs in `app-flatpak-<app>-<number>.scope`, a hyphen written as `\x2d`.
 pub fn flatpak(cgroup: &str) -> Option<String> {
@@ -160,6 +169,14 @@ mod tests {
         assert_eq!(parent("7 (a) R 9 (b) S 5 7"), Some(5), "brackets in the name");
         assert_eq!(parent(""), None);
         assert_eq!(parent("7 (foot) S"), None);
+    }
+
+    #[test]
+    fn a_program_is_over_when_its_last_thread_is() {
+        let stat = |state: &str, threads: &str| format!("7 (a) b) {state} 5{} {threads} 0 9", " 0".repeat(15));
+        assert!(is_over(&stat("Z", "1")) && is_over(&stat("X", "0")));
+        assert!(!is_over(&stat("Z", "3")), "the others still hold what it had");
+        assert!(!is_over(&stat("S", "1")) && !is_over("") && !is_over("7 (a) Z"));
     }
 
     #[test]

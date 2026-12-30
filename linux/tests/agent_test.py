@@ -52,11 +52,16 @@ class Connection:
 
     def ask(self, request):
         """The answer: what is Ok, or the first word of the refusal."""
-        self.socket.sendall(json.dumps({"BeonuxAgent": request}).encode() + b"\n")
+        said = self.ask_plainly({"BeonuxAgent": request})
+        return said["Ok"] if "Ok" in said else said["Err"].partition(":")[0]
+
+    def ask_plainly(self, request):
+        """The answer to a request that any program may make."""
+        self.socket.sendall(json.dumps(request).encode() + b"\n")
         while True:
             said = json.loads(self.lines.readline())
             if "BeonuxAgentState" not in said:
-                return said["Ok"] if "Ok" in said else said["Err"].partition(":")[0]
+                return said
             self.news.append(said["BeonuxAgentState"])
 
     def until(self, state):

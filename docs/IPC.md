@@ -107,9 +107,9 @@ user could change it, so it is no proof.
 | `{"Type":{"text":"…"}}` | agent | `Handled`. Up to 100 letters, all of them or none, for the window that was in use in the newest picture |
 | `{"Press":{"keys":"Ctrl+S"}}` | agent | `Handled`. The same window. The names are those of the config file; `Super` belongs to the desktop |
 | `{"Focus":{"window":12}}` | agent | `Handled`; the window comes to the front, and letters may go to it |
-| `{"Terminal":{"window":12}}` | agent | `asking`: the person is asked for this terminal. After a yes `Handled`, after a no `no_terminal` |
+| `{"Terminal":{"window":12}}` | agent | `asking`: the person is asked for this terminal. After a yes `Handled`, after a no, or a minute without an answer, `no_terminal` |
 | `"End"` | agent | it gives the permission back |
-| `{"Answer":{"serial":1,"yes":true,"use":false}}` | shell | the person's answer. `use` allows clicks and keys, if the agent asked for them. A yes counts only from the program that drew the question (`beonux:agent`), within a second of a press on it |
+| `{"Answer":{"serial":1,"yes":true,"use":false}}` | shell | the person's answer. `use` allows clicks and keys, if the agent asked for them. A yes counts only from the program that drew the question (`beonux:agent`), within a second of a press on it. A yes to a terminal counts only from the program that brought the yes to the desktop |
 | `"Resume"` | shell | the same rule, on any part of the shell |
 | `"Stop"` | anyone | it ends |
 
@@ -133,16 +133,31 @@ about.
   still have changed.
 - `terminal` is every window whose program holds one, whatever its name, or
   has started a program without a window that does, as some editors do.
+  When that terminal has ended, its text may still be there, so the window
+  stays one until it closes.
   Until the person said yes to this one window, it is on no picture, the
   list has no title for it, and it takes no click and no letter. The yes
   ends with the window, or with the permission.
 - `off_limits` are the windows that only a person uses: System Settings and
-  the shell. The windows that a rule keeps private, and those of a program
+  the shell. One with such a name that holds a terminal is not seen at all.
+  The windows that a rule keeps private, and those of a program
   that lets nobody read what it holds, as some that keep passwords do, are
-  not even seen. A rule for an app that writes passwords belongs in the
+  not even seen, and neither are those of a program that started such a one.
+  A rule for an app that writes passwords belongs in the
   config file.
 - That an agent acts only while it may see, with a yes to clicks and keys,
   outside those windows and on what it has seen, is proved in Lean too. What
   the window manager tells that rule is tested, not proved.
-- This guards the door for agents. A program outside a sandbox can still
-  take a picture through the ways of the desktop's own tools.
+- A connection that has asked something as an agent stays one. It takes no
+  picture with `ScreenshotWindow`, and `Windows`, `FocusedWindow` and the
+  event stream have no title there of a terminal or a private window.
+- This guards the door for agents, not the house. A program outside a
+  sandbox can open a second connection and say nothing of an agent: it hears
+  the titles there, and takes pictures if `pictures-by` lets it.
+- What a person copies in a terminal, or only selects there, is in the
+  clipboard, and an agent that may use an app can paste it there.
+- The question about a terminal brings it to the front, and the keys of the
+  person go to it, also when the agent may only look.
+- A terminal in a program that has left the one with the window, as a service
+  in the background does, is not found. Nor is one in a helper that shows a
+  window of its own: that window is a terminal, the first one is not.

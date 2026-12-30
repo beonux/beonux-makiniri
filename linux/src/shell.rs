@@ -4,7 +4,7 @@
 //! The socket on which the top bar and the dock ask and listen.
 
 use crate::kept::kept;
-use crate::wm::Wm;
+use crate::{named::may_look, terminals::Kind, wm::Wm};
 use makiniri_desk::{Desk, Effect};
 use makiniri_ipc::{Inbox, Key, Outbox, Request, State, chosen, failed, handled, shaped, shot};
 use smithay::reexports::{
@@ -28,6 +28,8 @@ struct Asker {
     outbox: Outbox,
     /// It hears of every change.
     listens: bool,
+    /// It has asked something that only an agent asks.
+    is_agent: bool,
     /// The number of its process.
     pid: Option<i32>,
 }
@@ -127,6 +129,12 @@ impl Shell {
     }
 }
 
+/// Whether a program may write a picture of a window to a file. An agent asks
+/// for its pictures in its own way, where the person has a word.
+fn may_shoot(is_agent: bool, is_named: impl FnOnce() -> bool) -> bool {
+    !is_agent && is_named()
+}
+
 impl Wm {
     fn joined(&mut self, stream: UnixStream) -> Result<(), Box<dyn Error>> {
         stream.set_nonblocking(true)?;
@@ -147,6 +155,7 @@ impl Wm {
             inbox: Inbox::default(),
             outbox: Outbox::default(),
             listens: false,
+            is_agent: false,
         };
         self.shell.askers.insert(id, asker);
         Ok(())
@@ -180,10 +189,11 @@ impl Wm {
             return vec![self.tell_signs()];
         }
         if let Request::Agent(asked) = request {
+            asker.is_agent |= asked.is_from_agent();
             return vec![self.agent_asked(asker.id, asker.pid, asked)];
         }
         let Request::Act(action) = &request else {
-            let state = self.desk.state();
+            let state = self.state_for(asker.is_agent);
             let mut lines = vec![state.answer(&request, env!("CARGO_PKG_VERSION"))];
             if request == Request::EventStream {
                 asker.listens = true;
@@ -192,7 +202,7 @@ impl Wm {
                 self.tell_shell();
                 lines.extend(state.events(None));
                 lines.push(self.touch_used());
-                lines.push(self.agent_now());
+                lines.push(self.agent_now(asker.is_agent));
                 lines.push(self.awake_now());
             }
             return lines;
@@ -207,6 +217,12 @@ impl Wm {
         if matches!(action, makiniri_ipc::Action::Keyboard(Key::Type { .. })) && !self.may_type(asker.pid) {
             return vec![failed(
                 "only the keyboard on the screen types, while a person touches it",
+            )];
+        }
+        let named = || may_look(asker.pid, self.setup.pictures.as_deref());
+        if matches!(action, makiniri_ipc::Action::ShootWindow { .. }) && !may_shoot(asker.is_agent, named) {
+            return vec![failed(
+                "only the programs that the settings name take pictures, and an agent asks with See",
             )];
         }
         self.dirty = true;
@@ -238,8 +254,31 @@ impl Wm {
 
     /// One line for all who listen.
     pub fn tell_all(&mut self, line: &str) {
-        let line = [line.to_owned()];
-        self.shell.askers.retain(|_, a| !a.listens || a.say(&line).is_ok());
+        self.tell_each(&[line.to_owned()], &[line.to_owned()]);
+    }
+
+    /// These lines for all who listen, and others for the agents among them.
+    pub fn tell_each(&mut self, lines: &[String], agents: &[String]) {
+        let told = |a: &mut Asker| a.say(if a.is_agent { agents } else { lines }).is_ok();
+        self.shell.askers.retain(|_, a| !a.listens || told(a));
+    }
+
+    /// All there is to tell a program. An agent hears no title that says what
+    /// a terminal does: it asks for the terminal, and then for the windows.
+    fn state_for(&self, is_agent: bool) -> State {
+        let state = self.desk.state();
+        if is_agent {
+            state.without_titles(&self.closed_windows())
+        } else {
+            state
+        }
+    }
+
+    /// The windows that an agent does not see without a question.
+    pub fn closed_windows(&self) -> Vec<u64> {
+        let ids = self.windows.keys().copied();
+        let closed = ids.filter(|id| !matches!(self.kind_of(*id), Kind::Open | Kind::Persons));
+        closed.map(u64::from).collect()
     }
 
     /// The shortcuts of this turn, after all that they changed.
@@ -288,7 +327,27 @@ impl Wm {
             return;
         }
         let news = state.events(self.shell.told.as_ref());
-        self.shell.askers.retain(|_, a| !a.listens || a.say(&news).is_ok());
+        // To know what a window is takes a while, so only for a new list.
+        let new = self
+            .shell
+            .told
+            .as_ref()
+            .is_none_or(|told| told.windows != state.windows);
+        let of_agents = if self.shell.askers.values().any(|a| a.listens && a.is_agent) {
+            let closed = if new { self.closed_windows() } else { Vec::new() };
+            let before = self.shell.told.as_ref().map(|told| told.without_titles(&closed));
+            state.without_titles(&closed).events(before.as_ref())
+        } else {
+            Vec::new()
+        };
+        self.tell_each(&news, &of_agents);
         self.shell.told = Some(state);
     }
+}
+
+#[test]
+fn only_a_named_program_that_is_no_agent_takes_a_picture_of_a_window() {
+    assert!(may_shoot(false, || true));
+    assert!(!may_shoot(false, || false), "the settings name others");
+    assert!(!may_shoot(true, || true) && !may_shoot(true, || false));
 }

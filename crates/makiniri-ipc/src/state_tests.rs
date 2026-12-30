@@ -251,3 +251,22 @@ fn a_pill_is_told_when_it_comes_and_goes() {
     let gone = state().events(Some(&new));
     assert_eq!(gone, [r#"{"BeonuxPillChanged":{"pill":null}}"#]);
 }
+
+#[test]
+fn a_title_that_is_kept_back_is_in_no_answer_and_no_event() {
+    let mut now = state();
+    let kept = |state: &State| state.without_titles(&[8]);
+    let answers = [Request::Windows, Request::FocusedWindow].map(|r| kept(&now).answer(&r, ""));
+    let told = kept(&now).events(None);
+    for line in answers.iter().chain(&told) {
+        assert!(!line.contains("Window 8"), "{line}");
+    }
+    assert!(answers[0].contains("Window 7") && answers[0].contains(r#""id":8"#));
+    let before = now.clone();
+    now.windows[1].title = "ssh".into();
+    assert_eq!(now.events(Some(&before)).len(), 1);
+    assert!(
+        kept(&now).events(Some(&kept(&before))).is_empty(),
+        "nor is there a sign of a new one"
+    );
+}

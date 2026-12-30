@@ -32,6 +32,8 @@ All notable changes are recorded here, in the form of
 - The pill says what a person wants in plain words: Width, Keep in view, Hide, Close. Width is new, with Super, Alt and F.
 - No crate has unsafe code, except three files of the Linux part that start the graphics card. `make check` holds that.
 - Linux: Super and a letter works in the terminal of Beonux, as it does in kitty.
+- Linux: `pictures-by` holds for the picture of one window over the socket too. An agent takes no picture there, and hears
+  no title of a terminal in the lists for the shell.
 ### Added
 
 - On Linux, a person can read later what agents did: when, in which apps, and

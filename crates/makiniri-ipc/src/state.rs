@@ -221,6 +221,16 @@ fn ok(value: Value) -> String {
 }
 
 impl State {
+    /// The same without the titles of these windows.
+    #[must_use]
+    pub fn without_titles(&self, of: &[u64]) -> Self {
+        let mut state = self.clone();
+        for window in state.windows.iter_mut().filter(|w| of.contains(&w.id)) {
+            window.title.clear();
+        }
+        state
+    }
+
     /// The answer to `request`. An action is the caller's to do; its
     /// answer and that of an event stream only say that it was heard.
     #[must_use]

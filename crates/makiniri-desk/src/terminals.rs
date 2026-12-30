@@ -7,7 +7,7 @@
 //! the desktop is none to a terminal: the person is asked for each window
 //! anew, one question at a time, and a no is not asked again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What the person said about each window that holds a terminal.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -61,9 +61,42 @@ impl Terminals {
     }
 }
 
+/// The windows whose program held a terminal once. When it has ended, the
+/// window may still show what was written there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Held(BTreeSet<u32>);
+
+impl Held {
+    /// What counts for this window, of which this was just found: whether it
+    /// holds a terminal, or nothing when nobody knows.
+    pub fn after(&mut self, window: u32, found: Option<bool>) -> Option<bool> {
+        if found == Some(true) {
+            self.0.insert(window);
+        }
+        found.map(|_| self.0.contains(&window))
+    }
+
+    /// The window is gone.
+    pub fn forget(&mut self, window: u32) {
+        self.0.remove(&window);
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Terminals;
+    use super::{Held, Terminals};
+
+    #[test]
+    fn a_window_that_held_a_terminal_counts_as_one_until_it_is_gone() {
+        let mut held = Held::default();
+        assert_eq!(held.after(1, Some(false)), Some(false));
+        assert_eq!(held.after(1, Some(true)), Some(true));
+        assert_eq!(held.after(1, Some(false)), Some(true), "its text is still there");
+        assert_eq!(held.after(1, None), None, "nobody knows what it holds now");
+        assert_eq!(held.after(2, Some(false)), Some(false), "another window");
+        held.forget(1);
+        assert_eq!(held, Held::default());
+    }
 
     #[test]
     fn a_yes_opens_the_window_that_was_asked_about_and_no_other() {
