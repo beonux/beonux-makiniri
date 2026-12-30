@@ -1,0 +1,6 @@
+name = "terminal_proofs"
+version = "0.0.1"
+defaultTargets = ["TerminalProofs"]
+
+[[lean_lib]]
+name = "TerminalProofs"

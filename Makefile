@@ -4,7 +4,7 @@
 # Developer tasks. `make check` is the single gate: it runs
 # `cargo xtask ci`, which is every check CI runs.
 
-.PHONY: help check shared coverage bench anneal source swift standards bundle baseline install uninstall sbom soak perf demo clean
+.PHONY: help check shared coverage bench anneal lean source swift standards bundle baseline install uninstall sbom soak perf demo clean
 
 # The built window manager, and the picture behind its windows.
 DEMO_PROGRAM ?= linux/target/debug/makiniri
@@ -28,6 +28,10 @@ bench: ## Time the layout; fails above the budget
 anneal: ## What is proved about the Rust code itself (needs cargo-anneal 0.2.0-alpha.19)
 	set -e; for unit in crates/makiniri-rules/proofs/anneal/*.json; do \
 	  echo "$$unit"; cargo anneal verify --request "$$unit"; done
+
+lean: ## What is proved about the rules that Anneal cannot read (needs Lean)
+	@! grep -rnwE "sorry|admit|axiom|native_decide" crates/makiniri-desk/proofs --include="*.lean" --exclude-dir=.lake
+	@PATH="$$HOME/.elan/bin:$$PATH" bash -c "cd crates/makiniri-desk/proofs && lake build"
 
 source: ## Source checks only: SPDX, em dash, observation-only, dependency baseline
 	cargo xtask source

@@ -148,6 +148,9 @@ about.
 - That an agent acts only while it may see, with a yes to clicks and keys,
   outside those windows and on what it has seen, is proved in Lean too. What
   the window manager tells that rule is tested, not proved.
+- That a terminal opens only after a yes to this very window is proved for a
+  [model](../crates/makiniri-desk/proofs/TerminalProofs/Yes.lean) of the rule,
+  and a test tries the rule itself with every short row of events.
 - A connection that has asked something as an agent stays one. It takes no
   picture with `ScreenshotWindow`, and `Windows`, `FocusedWindow` and the
   event stream have no title there of a terminal or a private window.

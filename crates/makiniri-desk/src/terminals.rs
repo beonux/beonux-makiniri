@@ -134,4 +134,45 @@ mod tests {
         terminals.keep(|_| false);
         assert_eq!(terminals, Terminals::default());
     }
+
+    /// What `proofs/` proves of the model, tried with the code: every row of
+    /// four events about two windows.
+    #[test]
+    fn a_window_is_open_only_after_a_yes_to_this_very_window() {
+        for row in 0..8_u32.pow(4) {
+            let (mut terminals, mut open) = (Terminals::default(), [false; 2]);
+            for at in 0..4 {
+                let asked = terminals.asked();
+                match row / 8_u32.pow(at) % 8 {
+                    window @ 0..=1 => {
+                        let new = terminals.ask(window);
+                        assert!(!new || asked.is_none(), "row {row}: one question at a time");
+                        assert_eq!(terminals.asked(), asked.or(new.then_some(window)), "row {row}");
+                    }
+                    yes @ 2..=3 => {
+                        terminals.answer(yes == 3);
+                        for (window, open) in (0..).zip(&mut open) {
+                            *open |= asked == Some(window) && yes == 3;
+                        }
+                    }
+                    there => {
+                        let is_there = |window: u32| (there >> window) & 1 == 1;
+                        terminals.keep(is_there);
+                        for (window, open) in (0..).zip(&mut open) {
+                            *open &= is_there(window);
+                        }
+                    }
+                }
+                assert_eq!(
+                    [0, 1].map(|window| terminals.may(window)),
+                    open,
+                    "row {row}, event {at}"
+                );
+                let asks = terminals
+                    .asked()
+                    .is_some_and(|w| terminals.may(w) || terminals.is_refused(w));
+                assert!(!asks, "row {row}: an answer is not asked for again");
+            }
+        }
+    }
 }

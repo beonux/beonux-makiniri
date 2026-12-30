@@ -36,6 +36,7 @@ All notable changes are recorded here, in the form of
   no title of a terminal in the lists for the shell.
 ### Added
 
+- Lean proves for a model of the rule that an agent has nothing of a terminal without a yes to this very window.
 - On Linux, a person can read later what agents did: when, in which apps, and
   how many pictures, clicks and texts. The last 50 are kept, without any text,
   picture or title of a window.
