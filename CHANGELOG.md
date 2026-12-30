@@ -25,6 +25,7 @@ All notable changes are recorded here, in the form of
 - Linux: four fingers go down to the desktop, as they go up to all windows, on the touchpad and on the screen.
 - Linux: the desktop shell can ask for all windows of one app (`ShowAppWindows`) and for the desktop (`ShowDesktop`).
 - The window in use is never behind a floating one, and all windows show every window once, none behind another.
+  Lean shows the first part on a model of the rule (`make lean`), and that no window is lost on the way.
 - Linux: a tap opens the keyboard on the screen only on the line of the text cursor, or where the cursor goes then.
 - Linux: without a config file there are a few shortcuts, so that a person can open a terminal and leave.
 - Linux: each window has a handle in the middle of its top edge. A click or a tap on it opens the pill, which stays until
