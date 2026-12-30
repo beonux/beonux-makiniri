@@ -74,7 +74,7 @@ mod tests {
     }
 
     #[test]
-    fn the_largest_numbers_do_not_overflow() {
+    fn the_largest_length_does_not_overflow() {
         let long = length(LIMIT, LIMIT);
         assert_eq!(long, 97_783_203);
         for edge in [-LIMIT, LIMIT] {

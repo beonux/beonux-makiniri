@@ -7,7 +7,7 @@
 //! to the app as Makiniri's (`move-left`), or the app's own for the few
 //! the app runs itself (`toggle-overview`).
 
-use super::config::{Config, Entry, Outcome, first_num, first_str, is_name};
+use super::config::{Config, Entry, Outcome, first_number, first_str, is_name};
 use crate::kdl::Node;
 
 pub(crate) fn bind(config: &mut Config, node: &Node) {
@@ -130,7 +130,7 @@ fn by_percent(action: &Node) -> Result<String, &'static str> {
 
 /// `focus-workspace 2` or `focus-workspace "mail"`.
 fn target(ours: &str, action: &Node) -> Result<String, &'static str> {
-    if let Some(index) = first_num(action).filter(|n| n.fract() == 0.0 && (1.0..=99.0).contains(n)) {
+    if let Some(index) = first_number(action).filter(|n| n.fract() == 0.0 && (1.0..=99.0).contains(n)) {
         return Ok(format!("{ours} {index}"));
     }
     match first_str(action) {

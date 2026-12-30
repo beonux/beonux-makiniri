@@ -101,10 +101,21 @@ impl Wm {
 
     fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {
         self.touched();
+        self.person_is_here();
+        // The key that sent the screens to sleep still has to come up.
+        let ends = match &event {
+            InputEvent::Keyboard { event } => event.state() == KeyState::Released,
+            InputEvent::PointerButton { event } => event.state() == ButtonState::Released,
+            _ => false,
+        };
+        if !ends {
+            self.wake_screens();
+        }
         match event {
             InputEvent::Keyboard { event } => {
                 self.with_finger(false);
                 let (key, state, time) = (event.key_code(), event.state(), event.time());
+                self.note_agent_key(key, state);
                 if !self.is_early(key, state, time) {
                     self.key(key, state, time);
                 }
@@ -394,9 +405,20 @@ impl Wm {
             .or_else(|| bar(Layer::Background))
     }
 
+    /// A shortcut or a new window takes the keys out of a panel. A window that
+    /// closes behind one does not: the next letter is meant for the panel.
+    fn leave_panel(&mut self) {
+        let has = self.desk.focused();
+        let had = std::mem::replace(&mut self.had_focus, has);
+        if has.is_some() && has != had && had.is_none_or(|id| self.windows.contains_key(&id)) {
+            self.bar = None;
+        }
+    }
+
     /// The keyboard goes to the lock, else to a bar that takes it, else to
     /// the window with the focus.
     pub fn give_focus(&mut self) {
+        self.leave_panel();
         let keyboard = self.keyboard.clone();
         let locked = self.locked.state.hides();
         let to = if locked {

@@ -173,6 +173,13 @@ pub fn touched(output: Option<&str>) -> String {
     map([("BeonuxTouchUsed", map([("output", output.into())]))]).to_string()
 }
 
+/// The event that says which app keeps the screen awake now, such as one that
+/// plays a film, or that none does.
+#[must_use]
+pub fn awake(app: Option<&str>) -> String {
+    map([("BeonuxAwake", map([("app", app.into())]))]).to_string()
+}
+
 /// The event that says whether a person who uses a finger is in a field for
 /// text now, so the keyboard on the screen can open by itself.
 #[must_use]
@@ -222,6 +229,7 @@ impl State {
             Request::Act(_) | Request::EventStream => return handled(),
             // Only a host with a keyboard knows them.
             Request::Keys => return failed("no keyboard"),
+            Request::Agent(_) => return failed("off: agents cannot see this desktop"),
             Request::Version => ("Version", version.into()),
             Request::Outputs => ("Outputs", self.outputs()),
             Request::Workspaces => ("Workspaces", self.workspaces()),

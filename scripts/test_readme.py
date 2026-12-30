@@ -56,5 +56,18 @@ class ReadmeTests(unittest.TestCase):
         self.assertIn("Missing link in docs/BENCHMARKS.md to NOWHERE.md", self.answer())
 
 
+class MakefileFilters(unittest.TestCase):
+    """A test that got another name would silently no longer run."""
+
+    def test_every_filter_names_a_test_that_exists(self):
+        """`make soak` is run by hand and rarely, so nobody would notice."""
+        root = Path(__file__).resolve().parents[1]
+        filters = re.findall(r"--filter '?([\w|]+)", (root / "Makefile").read_text(encoding="utf-8"))
+        self.assertTrue(filters)
+        tests = "".join(path.read_text(encoding="utf-8") for path in (root / "app/Tests").rglob("*.swift"))
+        for name in "|".join(filters).split("|"):
+            self.assertRegex(tests, rf"(func|struct) {name}\b")
+
+
 if __name__ == "__main__":
     unittest.main()

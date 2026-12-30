@@ -45,10 +45,7 @@ class ConsoleTests(Trial):
         """How many layers of the card show a picture: the desktop, the pointer."""
         card = os.path.basename(self.card).removeprefix("card")
         state = pathlib.Path(f"/sys/kernel/debug/dri/{card}/state").read_text()
-        return sum(
-            line.strip().startswith("fb=") and line.strip() != "fb=0"
-            for line in state.splitlines()
-        )
+        return sum(line.strip().startswith("fb=") and line.strip() != "fb=0" for line in state.splitlines())
 
     def test_the_desktop_and_the_pointer_return(self):
         """All that was seen before is seen again, before anybody moves."""

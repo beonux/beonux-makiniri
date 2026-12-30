@@ -132,7 +132,9 @@ class FingerTests(AskTests):
         """It waits for a finger, not for a button."""
         super().ready(*words, "finger")
 
-    def test_a_person_drags_it_by_its_own_bar(self):
+    test_a_person_drags_it_by_its_own_bar = None
+
+    def test_a_finger_drags_it_by_its_own_bar(self):
         """A finger does what a button does."""
         self.follows(self.tap)
 

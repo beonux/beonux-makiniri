@@ -4,12 +4,18 @@
 //! The bar, the dock, the wallpaper and everything else that is not a
 //! window: surfaces that hold on to an edge of the screen.
 
+use std::cell::Cell;
+
 use crate::kept::kept;
-use crate::{typing, wm::Wm};
+use crate::{named, typing, wm::Wm};
 use smithay::{
+    backend::renderer::utils::with_renderer_surface_state,
     desktop::{LayerMap, LayerSurface, PopupKind, WindowSurfaceType, layer_map_for_output},
     output::Output,
-    reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface},
+    reexports::wayland_server::{
+        Resource,
+        protocol::{wl_output::WlOutput, wl_surface::WlSurface},
+    },
     wayland::{
         compositor::with_states,
         shell::{
@@ -96,7 +102,28 @@ impl Wm {
                 layer.layer_surface().send_configure();
             }
             drop(map);
+            self.panel_opened(&layer);
             self.screens_changed();
+        }
+    }
+
+    /// Give the keys to a panel that takes them, such as the notepad, at the
+    /// moment it opens: nobody clicks a panel that they have just asked for.
+    /// It keeps them until a click elsewhere, or until it closes.
+    fn panel_opened(&mut self, layer: &LayerSurface) {
+        struct Open(Cell<bool>);
+        let surface = layer.wl_surface();
+        let is_open = with_renderer_surface_state(surface, |state| state.buffer().is_some()).unwrap_or(false);
+        let was_open = with_states(surface, |states| {
+            let open = states.data_map.get_or_insert(|| Open(Cell::new(false)));
+            open.0.replace(is_open)
+        });
+        let state = layer.cached_state();
+        let asks = state.keyboard_interactivity == KeyboardInteractivity::OnDemand;
+        if is_open && !was_open && asks && matches!(state.layer, Layer::Top | Layer::Overlay) {
+            self.bar = Some(surface.clone());
+        } else if !is_open && self.bar.as_ref() == Some(surface) {
+            self.bar = None;
         }
     }
 
@@ -156,6 +183,10 @@ impl WlrLayerShellHandler for Wm {
     }
 
     fn new_layer_surface(&mut self, surface: WlrLayerSurface, output: Option<WlOutput>, _: Layer, namespace: String) {
+        let client = surface.wl_surface().client();
+        if !client.is_some_and(|client| named::may_draw(&client, &namespace)) {
+            return surface.send_close();
+        }
         let output = output
             .as_ref()
             .and_then(Output::from_resource)

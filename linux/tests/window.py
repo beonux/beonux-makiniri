@@ -13,8 +13,17 @@ import os
 import struct
 import subprocess
 import sys
+import threading
 
 from locker import Wayland, paint
+
+
+def grow(way, shm, surface):
+    """Draw it at each size that comes on the input, such as 400x225: its own wish."""
+    # Not `sys.stdin`: a program that ends while a thread reads from it is stuck in its lock.
+    while line := os.read(0, 64):
+        size = tuple(map(int, line.split(b"x")))
+        paint(way, shm, surface, size, int(sys.argv[1], 16))
 
 
 def main():
@@ -35,6 +44,8 @@ def main():
     if os.environ.get("TITLE"):
         way.send(top, 2, os.environ["TITLE"])
     way.send(surface, 6)
+    if os.environ.get("APP") == "film":
+        threading.Thread(target=grow, args=(way, shm, surface), daemon=True).start()
     size, child = (0, 0), None
     while True:
         thing, code, body = way.next()
@@ -42,6 +53,7 @@ def main():
             way.send(shell, 3, *struct.unpack("<I", body))
         if (thing, code) == (top, 0):
             size = struct.unpack_from("<ii", body)
+            size = size if all(size) else (300, 200)  # it may choose
         if (thing, code) == (top, 1):
             return  # asked to close
         if (thing, code) == (window, 0):

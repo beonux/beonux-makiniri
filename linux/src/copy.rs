@@ -11,10 +11,11 @@
 use crate::kept::kept;
 use crate::{
     card::{Card, Head, pixels},
-    draw::{Piece, Seen, window_pieces},
+    draw::{Eyes, Piece, Seen, window_pieces},
+    named::looks,
     plain, png,
     round::Shaders,
-    wm::{Wm, trusted},
+    wm::Wm,
 };
 use smithay::{
     backend::{
@@ -67,6 +68,9 @@ pub struct Shot {
     waits: bool,
 }
 
+/// The width of a picture, and its pixels.
+pub type Look = (u32, Vec<u8>);
+
 /// Let programs that run outside a sandbox take pictures.
 pub fn offer(display: &DisplayHandle) {
     display.create_global::<Wm, ZwlrScreencopyManagerV1, _>(3, Offer);
@@ -80,11 +84,12 @@ impl Wm {
         let (now, later) = std::mem::take(&mut self.shots).into_iter().partition(mine);
         self.shots = later;
         for shot in Vec::<Shot>::from_iter(now).into_iter().filter(|s| s.frame.is_alive()) {
-            // The person takes this picture, so everything is on it.
+            // The person takes this picture, so what they see is on it, but
+            // no password.
             let seen = Seen {
                 hidden: self.locked.state.hides(),
                 pointer: shot.pointer,
-                shared: false,
+                eyes: Eyes::Picture,
             };
             let pieces = self.pieces(renderer, shaders, head, seen);
             let taken = shot.take(renderer, &pieces);
@@ -115,8 +120,12 @@ impl Wm {
         heads.iter().find(on).or(heads.first())
     }
 
-    fn window_picture(&self, card: &mut Card, id: u32, pointer: bool) -> Result<(u32, Vec<u8>), Box<dyn Error>> {
+    /// A window with its round corners.
+    pub fn window_picture(&self, card: &mut Card, id: u32, pointer: bool) -> Result<Look, Box<dyn Error>> {
         let window = self.windows.get(&id).ok_or("no such window")?;
+        if self.is_veiled(&self.setup.veil.pictures, id) {
+            return Err("this window is not for pictures".into());
+        }
         let place = self.desk.place_of(id);
         let head = self.head_of(&card.heads, id).ok_or("there is no screen")?;
         let scale = Scale::from(head.output.current_scale().fractional_scale());
@@ -221,7 +230,7 @@ impl GlobalDispatch2<ZwlrScreencopyManagerV1, Wm> for Offer {
     }
 
     fn can_view(&self, client: &Client) -> bool {
-        trusted(client)
+        looks(client)
     }
 }
 

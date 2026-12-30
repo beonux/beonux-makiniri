@@ -55,7 +55,7 @@ class ShareTests(Trial):
         time.sleep(0.5)
         return window
 
-    def test_the_whole_screen(self):
+    def test_a_shared_screen_shows_what_a_person_sees(self):
         """As it is seen; the next picture waits until something changes."""
         width, height, _ = screen.grab(self.card)
         caller = self.caller("screen")
@@ -72,7 +72,7 @@ class ShareTests(Trial):
         time.sleep(0.5)
         self.assertEqual(self.next(caller)[2:], names(WINDOW))
 
-    def test_one_window_and_nothing_else(self):
+    def test_a_shared_window_shows_nothing_else(self):
         """Whole, with its corners, also after it has left the screen."""
         caller = self.caller("0")
         self.assertEqual(self.next(caller), [*self.window_size(), *names(WINDOW)])
@@ -121,7 +121,7 @@ class ShareTests(Trial):
         time.sleep(0.5)
         self.assertEqual(self.next(caller), ["stopped"])
 
-    def test_a_locked_screen_stays_secret(self):
+    def test_a_shared_screen_that_is_locked_shows_the_lock(self):
         """A shared screen shows the lock, and a shared window stands still."""
         whole, one = self.caller("screen"), self.caller("0")
         self.next(whole)
@@ -135,7 +135,7 @@ class ShareTests(Trial):
         self.sees(BLACK, WINDOW, ACCENT)
         self.assertEqual(self.answer(one)[2:], names(WINDOW))
 
-    def test_a_window_with_the_pointer(self):
+    def test_a_shared_window_can_show_the_pointer(self):
         """The arrow is on it; when nobody shares any more, the work for it ends."""
         with pointer() as go:
             go(0.25, 0.5, press=False)

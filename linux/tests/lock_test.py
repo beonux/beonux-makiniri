@@ -22,9 +22,7 @@ class LockTests(Trial):
 
     def lock(self, colour):
         """A lock program, and what it was told."""
-        program = self.start(
-            [sys.executable, str(HERE / "locker.py"), bytes(colour).hex()]
-        )
+        program = self.start([sys.executable, str(HERE / "locker.py"), bytes(colour).hex()])
         return program, program.stdout.readline().strip()
 
     def test_a_dead_lock_stays_locked(self):
@@ -44,7 +42,7 @@ class LockTests(Trial):
         self.sees(BLACK, WINDOW, ACCENT)
         self.assertIn("Ok", self.act("FocusWorkspace", reference={"Index": 1}))
 
-    def test_one_lock_at_a_time(self):
+    def test_a_second_lock_is_refused(self):
         """A second program is refused, and changes nothing."""
         _, told = self.lock(LOCK)
         self.assertEqual(told, "locked")

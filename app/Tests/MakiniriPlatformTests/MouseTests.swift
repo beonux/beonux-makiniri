@@ -73,7 +73,7 @@ extension WindowTests {
         let drags = Dragging(tiler: tiler) { $0 == points[0] ? a.element : nil }
         let held: CGEventFlags = [.maskAlternate, .maskCommand]
         let send = { (type: CGEventType, point: CGPoint, flags: CGEventFlags) in
-            drags.handle(Click(type, at: point, flags: flags))
+            drags.take(Click(type, at: point, flags: flags))
         }
 
         // Plain clicks and drags are the app's.
@@ -94,9 +94,9 @@ extension WindowTests {
         // And back left past B's middle.
         let backPoint = try centre(a.element)
         let drags2 = Dragging(tiler: tiler) { $0 == backPoint ? a.element : nil }
-        #expect(drags2.handle(Click(.leftMouseDown, at: backPoint, flags: held)))
+        #expect(drags2.take(Click(.leftMouseDown, at: backPoint, flags: held)))
         settle()
-        #expect(drags2.handle(Click(.leftMouseUp, at: CGPoint(x: bMoved.minX + 10, y: backPoint.y), flags: held)))
+        #expect(drags2.take(Click(.leftMouseUp, at: CGPoint(x: bMoved.minX + 10, y: backPoint.y), flags: held)))
         settle()
         #expect(try #require(AXWindows.frame(of: a.element)).minX < (AXWindows.frame(of: b.element)?.minX ?? 0))
 
@@ -104,13 +104,13 @@ extension WindowTests {
         let width = aMoved.width
         let grip = try centre(a.element)
         let drags3 = Dragging(tiler: tiler) { $0 == grip ? a.element : nil }
-        #expect(drags3.handle(Click(.leftMouseDown, at: grip, flags: held.union(.maskShift))))
+        #expect(drags3.take(Click(.leftMouseDown, at: grip, flags: held.union(.maskShift))))
         settle()
         let wider = CGPoint(x: grip.x + 100, y: grip.y)
         // Two drags before the queue runs: only the newest is applied.
-        #expect(drags3.handle(Click(.leftMouseDragged, at: CGPoint(x: grip.x + 50, y: grip.y), flags: held)))
-        #expect(drags3.handle(Click(.leftMouseDragged, at: wider, flags: held)))
-        #expect(drags3.handle(Click(.leftMouseUp, at: wider, flags: held)))
+        #expect(drags3.take(Click(.leftMouseDragged, at: CGPoint(x: grip.x + 50, y: grip.y), flags: held)))
+        #expect(drags3.take(Click(.leftMouseDragged, at: wider, flags: held)))
+        #expect(drags3.take(Click(.leftMouseUp, at: wider, flags: held)))
         settle()
         #expect(abs((AXWindows.frame(of: a.element)?.width ?? 0) - (width + 100)) < 2)
 
@@ -131,7 +131,7 @@ extension WindowTests {
         let drags = Dragging(tiler: tiler) { $0 == points[1] ? c.element : nil }
         let held: CGEventFlags = [.maskAlternate, .maskCommand]
         let send = { (type: CGEventType, point: CGPoint, flags: CGEventFlags) in
-            drags.handle(Click(type, at: point, flags: flags))
+            drags.take(Click(type, at: point, flags: flags))
         }
 
         // C is not tiled: it moves and resizes freely.
@@ -144,9 +144,9 @@ extension WindowTests {
         #expect(abs(moved.minX - (before.minX + 30)) < 2 && abs(moved.minY - (before.minY + 20)) < 2)
         let grabC = CGPoint(x: moved.midX, y: moved.midY)
         let drags4 = Dragging(tiler: tiler) { $0 == grabC ? c.element : nil }
-        #expect(drags4.handle(Click(.leftMouseDown, at: grabC, flags: held.union(.maskShift))))
+        #expect(drags4.take(Click(.leftMouseDown, at: grabC, flags: held.union(.maskShift))))
         settle()
-        #expect(drags4.handle(Click(.leftMouseUp, at: CGPoint(x: grabC.x + 40, y: grabC.y + 30), flags: held)))
+        #expect(drags4.take(Click(.leftMouseUp, at: CGPoint(x: grabC.x + 40, y: grabC.y + 30), flags: held)))
         settle()
         let sized = try #require(AXWindows.frame(of: c.element))
         #expect(abs(sized.width - (moved.width + 40)) < 2 && abs(sized.height - (moved.height + 30)) < 2)
@@ -198,10 +198,10 @@ extension WindowTests {
         try drain(controller.session?.tiler)
         let grip = try centre(element)
         try pump("A is the window at its centre") { AXWindows.owner(at: grip) == pid }
-        #expect(drags.handle(Click(.leftMouseDown, at: grip, flags: [.maskAlternate, .maskCommand])))
+        #expect(drags.take(Click(.leftMouseDown, at: grip, flags: [.maskAlternate, .maskCommand])))
         settle()
         #expect(drags.drag?.id != nil)
-        #expect(drags.handle(Click(.leftMouseUp, at: grip, flags: [])))
+        #expect(drags.take(Click(.leftMouseUp, at: grip, flags: [])))
         settle()
         controller.stop()
         #expect(controller.mouse == nil && MouseTap.current == nil)
@@ -250,29 +250,29 @@ extension WindowTests {
         let drags = Dragging(tiler: tiler) { $0 == grip ? windows[0] : nil }
         let held: CGEventFlags = [.maskAlternate, .maskCommand]
         let right = CGPoint(x: tiler.area.maxX - 10, y: 300)
-        #expect(drags.handle(Click(.leftMouseDown, at: grip, flags: held)))
+        #expect(drags.take(Click(.leftMouseDown, at: grip, flags: held)))
         settle()
-        #expect(drags.handle(Click(.leftMouseDragged, at: right, flags: held)))
+        #expect(drags.take(Click(.leftMouseDragged, at: right, flags: held)))
         settle(0.05)
         #expect(drags.edge == 1)
-        #expect(drags.handle(Click(.leftMouseDragged, at: right, flags: held))) // still there: one timer
+        #expect(drags.take(Click(.leftMouseDragged, at: right, flags: held))) // still there: one timer
         settle(1.5)
         #expect(others.allSatisfy { minX(windows[0]) > minX($0) }, "A reached the end")
 
         // Out of the edge zone, a little way back: the pointer holds A where
         // the edge left it, so A stays at the end.
         let back = CGPoint(x: tiler.area.maxX - 150, y: 300)
-        #expect(drags.handle(Click(.leftMouseDragged, at: back, flags: held)))
+        #expect(drags.take(Click(.leftMouseDragged, at: back, flags: held)))
         settle()
         #expect(drags.edge == 0)
         #expect(others.allSatisfy { minX(windows[0]) > minX($0) }, "A stays at the end")
 
         let left = CGPoint(x: tiler.area.minX + 10, y: 300)
-        #expect(drags.handle(Click(.leftMouseDragged, at: left, flags: held)))
+        #expect(drags.take(Click(.leftMouseDragged, at: left, flags: held)))
         settle(1.5)
         #expect(drags.edge == -1)
         #expect(others.allSatisfy { minX(windows[0]) < minX($0) }, "and back to the start")
-        #expect(drags.handle(Click(.leftMouseUp, at: left, flags: held)))
+        #expect(drags.take(Click(.leftMouseUp, at: left, flags: held)))
         settle()
         #expect(drags.edge == 0 && drags.drag == nil)
         _ = tiler.restoreAll()
@@ -292,9 +292,9 @@ extension WindowTests {
         let grip = CGPoint(x: lower.midX, y: lower.midY)
         let drags = Dragging(tiler: tiler) { $0 == grip ? windows[1] : nil }
         let resize: CGEventFlags = [.maskAlternate, .maskCommand, .maskShift]
-        #expect(drags.handle(Click(.leftMouseDown, at: grip, flags: resize)))
+        #expect(drags.take(Click(.leftMouseDown, at: grip, flags: resize)))
         settle()
-        #expect(drags.handle(Click(.leftMouseUp, at: CGPoint(x: grip.x, y: grip.y - 100), flags: resize)))
+        #expect(drags.take(Click(.leftMouseUp, at: CGPoint(x: grip.x, y: grip.y - 100), flags: resize)))
         settle()
         let shorter = try #require(AXWindows.frame(of: windows[1]))
         #expect(abs(shorter.height - (lower.height - 100)) < 2)

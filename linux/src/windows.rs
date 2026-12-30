@@ -4,10 +4,7 @@
 //! The windows of programs, and their menus.
 
 use crate::kept::kept;
-use crate::{
-    plain,
-    wm::{Wm, surfaces_of},
-};
+use crate::{named::surfaces_of, plain, wm::Wm};
 use makiniri_desk::Told;
 use smithay::{
     backend::renderer::utils::on_commit_buffer_handler,
@@ -70,7 +67,7 @@ fn sandbox(pid: Option<i32>) -> Option<String> {
 
 /// The program that started this one, the one that started that, and so on.
 /// None when it cannot be known, as for a program that has ended.
-fn parents(pid: Option<i32>) -> Vec<i32> {
+pub fn parents(pid: Option<i32>) -> Vec<i32> {
     let parent = |pid: &i32| {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
         plain::parent(&stat).filter(|p| *p > 1)
@@ -120,10 +117,12 @@ impl Wm {
         let screen = self.desk.screen_in_use();
         let mut sizeless = false;
         let opened = match shape(&top) {
-            (None, None) => match self.desk.window_from(told.pid, &parents(told.pid)) {
-                Some(from) => self.desk.open_from(told, from, screen),
-                None => self.desk.open(told, screen),
-            },
+            (None, None) if !self.setup.floats.has_window(&told.app, &told.title) => {
+                match self.desk.window_from(told.pid, &parents(told.pid)) {
+                    Some(from) => self.desk.open_from(told, from, screen),
+                    None => self.desk.open(told, screen),
+                }
+            }
             (parent, size) => {
                 let parent = parent.and_then(|p| self.window_of(&p));
                 sizeless = size.is_none();
@@ -148,13 +147,27 @@ impl Wm {
             .get(&id)
             .and_then(Window::toplevel)
             .and_then(|top| shape(top).1);
-        if only.is_some_and(|only| self.desk.fit(id, only)) {
+        let wish = only.or_else(|| self.wishes(id).then_some(size));
+        if wish.is_some_and(|wish| self.desk.fit(id, wish)) {
             return self.place_windows();
         }
         if size.0 > 0 && size.1 > 0 && self.sizeless.contains(&id) {
             self.sizeless.retain(|other| *other != id);
             self.desk.fit(id, size);
         }
+    }
+
+    /// Whether a window that floats by a rule knows its size, so that another
+    /// one is its own wish: a film that begins has another shape. While a
+    /// person pulls at it, the hand decides.
+    fn wishes(&self, id: u32) -> bool {
+        let top = self.windows.get(&id).and_then(Window::toplevel);
+        let (Some(top), Some((_, [_, _, w, h])), None) = (top, self.desk.place_of(id), &self.drag) else {
+            return false;
+        };
+        let told = self.told(top);
+        let knows = top.with_committed_state(|state| state.and_then(|s| s.size));
+        knows == Some((w, h).into()) && self.setup.floats.has_window(&told.app, &told.title)
     }
 
     /// Tell every window its size and whether it has the focus.
@@ -165,6 +178,9 @@ impl Wm {
             .collect();
         for (id, [_, _, w, h]) in &shown {
             let wide = self.desk.is_wide(*id);
+            // A program keeps the size of a window with a neighbour. One
+            // that floats has none, and may choose another size.
+            let floats = self.desk.floats(*id);
             let bounds = self.desk.place_of(*id).map(|(s, _)| (s.free[2], s.free[3]).into());
             let Some(top) = self.windows.get(id).and_then(Window::toplevel) else {
                 continue;
@@ -173,7 +189,11 @@ impl Wm {
                 state.size = (!self.sizeless.contains(id)).then_some((*w, *h).into());
                 state.bounds = bounds;
                 for tiled in [State::TiledLeft, State::TiledRight, State::TiledTop, State::TiledBottom] {
-                    state.states.set(tiled);
+                    if floats {
+                        state.states.unset(tiled);
+                    } else {
+                        state.states.set(tiled);
+                    }
                 }
                 for (what, is) in [
                     (State::Fullscreen, full.contains(id)),

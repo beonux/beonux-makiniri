@@ -34,7 +34,7 @@ final class TileSession {
     var onOverview: () -> Void = {}
 
     /// A shortcut's action; a model refusal leaves the windows as they are.
-    func handle(_ action: StripAction) {
+    func run(_ action: StripAction) {
         switch action {
         case .quit: quit()
         case .keys: onKeys()
@@ -284,9 +284,9 @@ public final class TilingController {
     /// Take the shortcuts, the drag and the swipe; what is already held
     /// by another process is said in `warning`.
     private func listen(_ session: TileSession) {
-        warning = PreviewApp.warning(taken: Hotkeys.register(session.handle))
+        warning = PreviewApp.warning(taken: Hotkeys.register(session.run))
         let drags = Dragging(tiler: session.tiler)
-        let mouse = MouseTap(handler: drags.handle)
+        let mouse = MouseTap(handler: drags.take)
         warning += MouseTap.warning(active: mouse.isActive)
         (self.drags, self.mouse) = (drags, mouse)
         scroll = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: scrolled)
@@ -343,7 +343,7 @@ public final class TilingController {
 
     /// A sideways swipe with Option-Command held scrolls the strip.
     private(set) lazy var scrolled: (NSEvent) -> Void = { [unowned self] event in
-        if let action = gesture.feed(Scroll(event)) { session?.handle(action) }
+        if let action = gesture.feed(Scroll(event)) { session?.run(action) }
     }
 
     /// The pointer moved, in any app: focus follows it when asked.
@@ -399,7 +399,7 @@ extension TilingController {
 
     /// Take back the last change to the layout.
     public func undo() {
-        session?.handle(.undo)
+        session?.run(.undo)
     }
 }
 

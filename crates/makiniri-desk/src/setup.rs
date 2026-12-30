@@ -11,7 +11,7 @@
 
 pub use crate::keyboard::Keyboard;
 use crate::{
-    Corners, Look, Veil,
+    Corners, Look, Names, Veil,
     cursor::is_name,
     hand::{After, chord},
 };
@@ -77,6 +77,28 @@ pub struct Bind {
     title: Option<String>,
 }
 
+const TILED: &str = "tiled-state changes nothing: a window in a column has it, and one that floats has not";
+
+/// Whether a program that works for a person may ask to see the desktop.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Agents {
+    /// It is refused at once, and the person hears nothing of it.
+    #[default]
+    Off,
+    /// The person is asked each time.
+    Ask,
+}
+
+impl Agents {
+    fn read(node: &Node) -> Self {
+        if node.args == [Value::Str("ask".into())] {
+            Self::Ask
+        } else {
+            Self::Off
+        }
+    }
+}
+
 /// Everything read from the config file.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Setup {
@@ -84,6 +106,11 @@ pub struct Setup {
     pub start: Vec<Vec<String>>,
     /// The program that the pill starts as an agent.
     pub agent: Option<Vec<String>>,
+    /// What agents may do that would like to see the desktop.
+    pub agents: Agents,
+    /// The files of the programs that may take pictures of the screen
+    /// without a question. Without this line each program may.
+    pub pictures: Option<Vec<String>>,
     /// Names for the programs we start; no value takes one away.
     pub env: Vec<(String, Option<String>)>,
     /// Commands for the layout, such as the widths of columns.
@@ -111,6 +138,8 @@ pub struct Setup {
     pub look: Look,
     /// What nobody else sees when the screen is shared.
     pub veil: Veil,
+    /// Windows that float from the start.
+    pub floats: Names,
     /// Lines that the desk cannot do, and why.
     pub left: Vec<String>,
     binds: Vec<Bind>,
@@ -148,6 +177,8 @@ impl Setup {
             "binds" => node.children.iter().for_each(|b| self.bind(b)),
             "spawn-at-startup" => self.start.push(words(node)),
             "spawn-agent" => self.agent = Some(words(node)).filter(|w| !w.is_empty()),
+            "agents" => self.agents = Agents::read(node),
+            "pictures-by" => self.pictures = Some(words(node)),
             "spawn-sh-at-startup" => self.start.push(in_shell(node)),
             "environment" => {
                 let named = node.children.iter().map(|n| (n.name.clone(), text_of(n)));
@@ -159,7 +190,16 @@ impl Setup {
             "output" => self.screen(node),
             "layout" => self.shadow(node),
             "overview" => self.card(node),
-            "window-rule" => self.radius(node),
+            "window-rule" => {
+                self.radius(node);
+                let floats = |c: &Node| c.name == "open-floating" && c.args == [Value::Bool(true)];
+                if node.children.iter().any(floats) {
+                    self.floats.add(node);
+                }
+                let told = node.children.iter().filter(|c| c.name == "tiled-state");
+                let left = told.map(|c| format!("line {}: window-rule: {TILED}", c.line));
+                self.left.extend(left);
+            }
             "input" => node.children.iter().for_each(|d| self.device(d)),
             _ => {}
         }

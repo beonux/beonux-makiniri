@@ -4,7 +4,7 @@
 """A program that asks for one thing, for `guest_test.py`.
 
 Its first argument says what: "frame", "front", "scale", "idle", "film",
-"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "touch", "presses", "asks",
+"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "agent", "touch", "presses", "asks",
 "fixed" or "choice". It prints what it is told. "front" waits for a line on its input
 between two tries.
 """
@@ -32,7 +32,7 @@ class Guest(Wayland):
         super().__init__()
         self.find()
         self.compositor = self.bind("wl_compositor", 4)
-        self.shm, self.shell = self.bind("wl_shm"), self.bind("xdg_wm_base")
+        self.shm, self.shell = self.bind("wl_shm"), self.bind("xdg_wm_base", 2)
         self.seat = self.bind("wl_seat")
         self.windows, self.sizes = {}, {}
 
@@ -241,18 +241,31 @@ def pill(way):
     bar(way, "beonux:pill", -1)
 
 
+def agent(way):
+    """The question of an agent, at the top, from a program that listens as
+    the shell does. With "keys" it has the keyboard."""
+    shell = socket.socket(socket.AF_UNIX)
+    shell.connect(os.environ["NIRI_SOCKET"])
+    shell.sendall(b'"EventStream"\n')
+    threading.Thread(target=lambda: [None for _ in shell.makefile()], daemon=True).start()
+    threading.Thread(target=pass_on, daemon=True).start()
+    if sys.argv[2:] == ["keys"]:
+        cover(way, "beonux:agent")
+    bar(way, "beonux:agent", -1, front=3)
+
+
 def keys(way):
     """The keyboard on the screen, at the top. It asks as the pill does."""
     threading.Thread(target=pass_on, daemon=True).start()
     bar(way, "beonux:keyboard", front=3)
 
 
-def cover(way):
+def cover(way, name="dms:spotlight"):
     """What a launcher is: over the whole screen, in front, and it takes the keys."""
     shell = way.bind("zwlr_layer_shell_v1")
     surface, layer = way.new(), way.new()
     way.send(way.compositor, 0, surface)
-    way.send(shell, 0, layer, surface, 0, 3, "dms:spotlight")
+    way.send(shell, 0, layer, surface, 0, 3, name)
     way.send(layer, 0, 0, 0)
     way.send(layer, 1, 1 | 2 | 4 | 8)
     way.send(layer, 2, -1)
@@ -418,8 +431,23 @@ def main():
     elif what in ("idle", "film"):
         idle(way, what == "film")
     elif what not in ("still", "inside"):
-        others = {"scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog, "menu": menu, "pill": pill, "keys": keys, "cover": cover, "touch": touch, "presses": presses,
-                  "asks": asks, "fixed": fixed, "choice": choice}
+        others = {
+            "scale": scale,
+            "pinch": pinch,
+            "shape": shape,
+            "bar": bar,
+            "dialog": dialog,
+            "menu": menu,
+            "pill": pill,
+            "agent": agent,
+            "keys": keys,
+            "cover": cover,
+            "touch": touch,
+            "presses": presses,
+            "asks": asks,
+            "fixed": fixed,
+            "choice": choice,
+        }
         others[what](way)
     else:
         hold(way, what)

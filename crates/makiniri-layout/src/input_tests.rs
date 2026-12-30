@@ -72,7 +72,7 @@ fn the_reducer_refuses_what_it_cannot_apply() {
         Err("displays needs a display".into())
     );
     assert!(s.layout().is_none(), "nothing made");
-    s.handle("displays 1 0 0 800 600 12");
+    s.reply_to("displays 1 0 0 800 600 12");
     let strip = Strip::new(
         Rect {
             x: 0.0,
@@ -100,7 +100,7 @@ fn the_reducer_takes_input_and_a_display_change_is_a_new_epoch() {
     let both = "displays 7 0 0 1000 800 12 9 1000 0 1200 900 12";
     s.step(Input::parse(both).unwrap()).unwrap();
     s.step(Input::parse("open 1").unwrap()).unwrap();
-    let reply = s.handle("open 2 1").to_owned();
+    let reply = s.reply_to("open 2 1").to_owned();
     let revision: u64 = reply
         .lines()
         .find_map(|l| l.strip_prefix("revision "))
@@ -109,7 +109,7 @@ fn the_reducer_takes_input_and_a_display_change_is_a_new_epoch() {
         .unwrap();
     // The right display goes: its workspace, window 2 in it, moves to the
     // left display as a workspace of its own, not shown.
-    let reply = s.handle("displays 7 0 0 1000 800 12").to_owned();
+    let reply = s.reply_to("displays 7 0 0 1000 800 12").to_owned();
     assert!(reply.contains("hidden 2 0\n") && reply.contains("frame 1 "), "{reply}");
     let after: u64 = reply
         .lines()
@@ -121,17 +121,20 @@ fn the_reducer_takes_input_and_a_display_change_is_a_new_epoch() {
     // Past the second a size may take to arrive, read-backs stamped
     // before the change are not judged: a moved one gets no snap, and a
     // resized one's width is not taken.
-    s.handle("tick 2000000000");
+    s.reply_to("tick 2000000000");
     for line in ["seen 1 500 500 482 776", "seen 1 12 12 300 776"] {
-        let reply = s.handle(&format!("{line} {revision}")).to_owned();
+        let reply = s.reply_to(&format!("{line} {revision}")).to_owned();
         assert!(
             !reply.contains("snap") && reply.contains("frame 1 12 12 482 776\n"),
             "{reply}"
         );
     }
     // Stamped now, each is judged.
-    assert!(s.handle(&format!("seen 1 500 500 482 776 {after}")).contains("snap 1"));
-    let reply = s.handle(&format!("seen 1 12 12 300 776 {after}")).to_owned();
+    assert!(
+        s.reply_to(&format!("seen 1 500 500 482 776 {after}"))
+            .contains("snap 1")
+    );
+    let reply = s.reply_to(&format!("seen 1 12 12 300 776 {after}")).to_owned();
     assert!(reply.contains("frame 1 12 12 300 776\n"), "{reply}");
     assert_eq!(s.layout().unwrap().keys().collect::<Vec<_>>(), [7]);
 }

@@ -6,6 +6,7 @@
     "crate_name": "makiniri_rules",
     "edition": "2024",
     "source_files": [
+      "agent.rs",
       "lib.rs",
       "lock.rs",
       "part.rs",

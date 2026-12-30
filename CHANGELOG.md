@@ -11,6 +11,36 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- On Linux, an agent (a program that works for a person) can ask to see the
+  desktop, over the window manager's own socket. It is off until the config
+  file says `agents "ask"`. The person is asked each time, and only a press
+  of a person on the question says yes. The agent then sees windows and the
+  wallpaper, never a panel, a message, the question itself or a window that
+  a rule keeps private. A key, a button or a finger pauses it until the
+  person lets it go on; Super+Alt+Escape stops it in every app; so do the
+  lock and the end of the shell that shows the Stop button.
+- On Linux, an agent can ask to click and type too, and the person may let it
+  look only. It clicks on what its newest picture shows; if another window is
+  there now, nothing happens. Letters go to the window that it saw in use.
+  Terminals, System Settings, the shell and private windows are closed to it,
+  and no key of an agent reaches the desktop's own shortcuts.
+- On Linux, each window hears on which screen it is, and one that floats is
+  no longer told that it has neighbours. GTK never let such a window change
+  its size.
+- On Linux, a key, the mouse or a finger lights sleeping screens at once,
+  also when the shell hangs or is gone. A screen that connects while the
+  others sleep stays dark until then.
+- On Linux, `pictures-by` names the programs that may take pictures of the
+  screen without a question. A script that starts one of them gets none.
+  Nobody else can draw the pill, the question of an agent or the keyboard,
+  where a click counts as the word of a person.
+- On Linux, a window that floats by a rule may choose another size later:
+  the window of a film takes the shape of the film.
+- On Linux, the shell hears which app keeps the screen awake
+  (`BeonuxAwake`), so the bar can say it while a film plays.
+- On Linux, the portal of GTK answers for files, printing and the look of
+  the desktop. The one of GNOME is no longer asked: it speaks to GNOME's own
+  window manager.
 - A rule can keep one window of an app out of a shared screen, by its title.
 - The README has the form and the words of the other Beonux repositories.
   Its demo shows the Linux window manager, filmed with `make demo`. The
@@ -655,6 +685,9 @@ All notable changes are recorded here, in the form of
 
 ### Fixed
 
+- A panel in which a person types, such as the notepad, has the keys as soon as
+  it opens. It needed a click first, and the letters went to the window behind.
+  A shortcut to a window, or a new window, takes the keys there.
 - On Linux, a touch opened the keyboard on the screen in any window of a
   Qt app, with a field for text or without one. A field counts now when
   the app says what is written in it.

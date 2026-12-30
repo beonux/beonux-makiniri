@@ -40,7 +40,7 @@ import Testing
         #expect(child.stderr.contains("control socket unavailable"))
     }
 
-    @Test func theDriverCommandLine() throws {
+    @Test func theDriverRefusesAWrongCommandLine() throws {
         let driver = Binaries.path("makiniri-fixture-driver")
         Fixtures.stop(.c)
         let usage = Child.run(driver, [])
@@ -124,7 +124,7 @@ import Testing
                        .centerColumn, .focusFirst, .moveLast, .wider, .workspace1] {
             #expect(try preview.perform(action).get() == ())
         }
-        preview.handle(.focusRight)
+        preview.run(.focusRight)
         #expect(try preview.perform(.keys).get() == ())
         #expect(Fixtures.request("frame", .a) != before[0])
         preview.perform(.quit)
@@ -220,7 +220,7 @@ import Testing
     /// Shortcuts in-process (a second registration is refused), then the
     /// preview binary, which must refuse to start without fixtures or an
     /// engine, run, and restore on interrupt.
-    @Test func shortcutsAndThePreviewBinary() throws {
+    @Test func everyShortcutIsHeardAndThePreviewRuns() throws {
         var received: [StripAction] = []
         #expect(Hotkeys.register { received.append($0) } == [])
         #expect(Hotkeys.register { received.append($0) } == StripAction.allCases)

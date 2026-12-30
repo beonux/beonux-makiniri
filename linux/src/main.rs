@@ -6,8 +6,10 @@
 //! It speaks Wayland to programs and drives the screen, the keyboard and
 //! the pointer. Where windows go is not decided here: [`makiniri_desk`]
 //! says it, on macOS and on Linux alike, and [`makiniri_rules`] says when a
-//! locked desktop may be seen again.
+//! locked desktop may be seen again, and when an agent may see it.
 
+mod acts;
+mod agent;
 mod ask;
 mod asks;
 mod bars;
@@ -26,6 +28,7 @@ mod input;
 mod kept;
 mod lights;
 mod lock;
+mod named;
 mod night;
 mod parts;
 mod pill;
@@ -41,6 +44,8 @@ mod screens;
 mod session;
 mod share;
 mod shell;
+mod sight;
+mod small;
 mod touch;
 mod typing;
 mod watch;

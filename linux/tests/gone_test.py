@@ -49,7 +49,6 @@ class UnpluggedTests(Screens, Glass):
         program.look()
         self.assertEqual(sorted(e[:2] for e in program.heard if e[:2] in told), sorted(told))
 
-
     def test_a_picture_of_a_screen_that_is_gone(self):
         """It was asked for while the screen was there; the program hears that it failed."""
         program = self.program()

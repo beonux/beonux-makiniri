@@ -101,7 +101,7 @@ class TouchTests(Trial):
             words += [word for word, *_ in self.felt(1) if word != "move"]
         self.assertEqual(words, ["down", "down", "cancel", "down", "up"])
 
-    def test_four_fingers_show_all_windows(self):
+    def test_four_fingers_on_the_screen_show_all_windows(self):
         """Up opens the overview, down leaves it."""
         for way, wanted in ((-0.2, True), (0.2, False)):
             self.tap.hand(4, down=way)

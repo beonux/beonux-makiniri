@@ -21,6 +21,8 @@ use std::{
 
 /// One program that asks.
 struct Asker {
+    /// Its place among all.
+    id: u64,
     stream: UnixStream,
     inbox: Inbox,
     outbox: Outbox,
@@ -107,6 +109,22 @@ impl Shell {
             path,
         })
     }
+
+    /// Whether this connection is still there.
+    pub fn is_here(&self, id: u64) -> bool {
+        self.askers.contains_key(&id)
+    }
+
+    /// Whether this program hears of every change.
+    pub fn listens(&self, pid: i32) -> bool {
+        self.askers.values().any(|a| a.listens && a.pid == Some(pid))
+    }
+
+    /// One line for one program.
+    pub fn tell(&mut self, id: u64, line: &str) {
+        let line = [line.to_owned()];
+        self.askers.retain(|at, asker| *at != id || asker.say(&line).is_ok());
+    }
 }
 
 impl Wm {
@@ -123,6 +141,7 @@ impl Wm {
                 })
             })?;
         let asker = Asker {
+            id,
             pid: socket_peercred(&stream).ok().map(|who| who.pid.as_raw_nonzero().get()),
             stream,
             inbox: Inbox::default(),
@@ -160,6 +179,9 @@ impl Wm {
         if request == Request::Keys {
             return vec![self.tell_signs()];
         }
+        if let Request::Agent(asked) = request {
+            return vec![self.agent_asked(asker.id, asker.pid, asked)];
+        }
         let Request::Act(action) = &request else {
             let state = self.desk.state();
             let mut lines = vec![state.answer(&request, env!("CARGO_PKG_VERSION"))];
@@ -170,6 +192,8 @@ impl Wm {
                 self.tell_shell();
                 lines.extend(state.events(None));
                 lines.push(self.touch_used());
+                lines.push(self.agent_now());
+                lines.push(self.awake_now());
             }
             return lines;
         };

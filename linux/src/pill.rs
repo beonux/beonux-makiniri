@@ -109,6 +109,7 @@ impl Wm {
 
     /// A button of the mouse goes down or up over the pill.
     pub fn note_pill(&mut self, at: Point<f64, Logical>) {
+        self.note_agent(at);
         let under = self.under(at).map(|(surface, _)| surface);
         let pill = under.filter(|s| self.bar_name(s).as_deref() == Some(NAME));
         let owner = pill.and_then(|s| s.client()?.get_credentials(&self.display).ok());

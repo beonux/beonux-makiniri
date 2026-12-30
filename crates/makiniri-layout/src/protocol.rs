@@ -119,12 +119,12 @@ impl Session {
     /// Apply one command line and return the full reply, ending in `end`.
     /// The reply lives in a buffer the session reuses, so a command
     /// allocates nothing once the buffer has grown to the strip's size.
-    pub fn handle(&mut self, line: &str) -> &str {
+    pub fn reply_to(&mut self, line: &str) -> &str {
         self.respond(line);
         self.reply.as_str()
     }
 
-    /// [`Session::handle`]'s reply as the bytes written to the client,
+    /// [`Session::reply_to`]'s reply as the bytes written to the client,
     /// without checking them as text again: every byte is ASCII or came
     /// from a `&str`. `makiniri-strip` serves with this.
     pub fn respond(&mut self, line: &str) -> &[u8] {
@@ -446,7 +446,7 @@ fn render_places(layout: &Layout, text: &mut Text) {
 pub fn run_script(input: &[u8]) -> Result<(), String> {
     let mut session = Session::default();
     String::from_utf8_lossy(input).lines().try_for_each(|line| {
-        session.handle(line);
+        session.reply_to(line);
         session.layout().map_or(Ok(()), Layout::check)
     })
 }

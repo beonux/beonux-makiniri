@@ -48,8 +48,9 @@ import Testing
     }
 
     @Test func optionsParseAndRefuseWithAReason() throws {
+        let plain = TileOptions()
         func parse(_ words: [String]) -> Result<TileOptions, Refusal> { TileApp.parse(ArraySlice(words)) }
-        #expect(try parse([]).get() == TileOptions())
+        #expect(try parse([]).get() == plain)
         let full = try parse(["--list", "--pid", "7", "--exclude", "com.example.a", "--pid", "8"]).get()
         #expect(full == TileOptions(mode: .list, pids: [7, 8], exclude: ["com.example.a"]))
         #expect(try parse(["--rescue"]).get().mode == .rescue)
@@ -170,13 +171,13 @@ extension WindowTests {
         windows = RealWindows.candidates(pids: pids, within: .infinite)
         var ends: [Stopped] = []
         let session = TileSession(tiler: tiler, ended: { ends.append($0) })
-        session.handle(.focusLeft)
-        session.handle(.keys)
-        session.handle(.floatFocus) // nothing floats: nothing to switch to
+        session.run(.focusLeft)
+        session.run(.keys)
+        session.run(.floatFocus) // nothing floats: nothing to switch to
         session.tick()
         #expect(ends.map(\.reason) == ["makiniri-strip exited"], "an error says why")
         #expect(session.answer("windows").isEmpty, "a model that has exited lists nothing")
-        session.handle(.quit)
+        session.run(.quit)
         #expect(ends.count == 2 && ends[1].reason == nil, "the person's stop needs no reason")
         #expect(throws: StripError.self) { try Tiler(engine: dying, discover: { [] }).start(viewport: area).get() }
     }

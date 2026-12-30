@@ -64,7 +64,7 @@ extension WindowTests {
     ]
 
     @Test(.enabled(if: soakSeconds != nil, "a long run, only through make soak"))
-    func soak() throws {
+    func tilingStaysRightForAsLongAsTheSoakRuns() throws {
         let names = [FixtureName.a, .b, .c]
         let pids = try names.map { try Fixtures.launchBundled($0) }
         defer { names.forEach(Fixtures.stop) }

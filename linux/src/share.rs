@@ -15,8 +15,9 @@ use crate::kept::kept;
 use crate::{
     card::{Card, Head},
     copy::{paint, store},
-    draw::{Piece, Seen, window_pieces},
-    wm::{Wm, trusted},
+    draw::{Eyes, Piece, Seen, window_pieces},
+    named::{looks, trusted},
+    wm::Wm,
 };
 use makiniri_desk::Listed;
 use smithay::{
@@ -87,9 +88,9 @@ impl Share {
     /// Let programs that run outside a sandbox ask.
     pub fn offer(d: &DisplayHandle) -> Self {
         Self {
-            screens: OutputCaptureSourceState::new_with_filter::<Wm, _>(d, trusted),
-            windows: ToplevelCaptureSourceState::new_with_filter::<Wm, _>(d, trusted),
-            copies: ImageCopyCaptureState::new_with_filter::<Wm, _>(d, trusted),
+            screens: OutputCaptureSourceState::new_with_filter::<Wm, _>(d, looks),
+            windows: ToplevelCaptureSourceState::new_with_filter::<Wm, _>(d, looks),
+            copies: ImageCopyCaptureState::new_with_filter::<Wm, _>(d, looks),
             list: ForeignToplevelListState::new_with_filter::<Wm>(d, trusted),
             told: BTreeMap::new(),
             casts: Vec::new(),
@@ -227,13 +228,13 @@ impl Wm {
                 let seen = Seen {
                     hidden,
                     pointer,
-                    shared: true,
+                    eyes: Eyes::Others,
                 };
                 Some(self.pieces(&mut card.renderer, &card.shaders, head, seen))
             }
             Of::Window(_) if hidden => None,
             // Black, so that the other side sees that something is kept back.
-            Of::Window(id) if self.is_veiled(&self.setup.veil, *id) => Some(Vec::new()),
+            Of::Window(id) if self.is_veiled(&self.setup.veil.shared, *id) => Some(Vec::new()),
             Of::Window(id) => {
                 let window = self.windows.get(id)?;
                 let mut pieces = match self.desk.place_of(*id) {

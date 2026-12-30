@@ -108,9 +108,7 @@ class SessionTests(Trial):
 
     def test_keys_move_the_focus_and_close(self):
         """Left, right, and close; a dead end changes nothing."""
-        second = self.start(
-            [sys.executable, str(HERE / "window.py"), "1e6b52", "2f7c63"]
-        )
+        second = self.start([sys.executable, str(HERE / "window.py"), "1e6b52", "2f7c63"])
         second.stdout.readline()
         ids = sorted(w["id"] for w in self.ask("Windows")["Ok"]["Windows"])
         for _ in ids:
@@ -193,7 +191,7 @@ class SessionTests(Trial):
             time.sleep(0.5)
             self.press("super+t")
             self.assertIsNotNone(self.appears(f"{word}-more"))
-        (_, screen), = self.ask("Outputs")["Ok"]["Outputs"].items()
+        ((_, screen),) = self.ask("Outputs")["Ok"]["Outputs"].items()
         self.assertEqual(screen["logical"]["scale"], 2.0)
 
     def test_a_window_takes_the_golden_share(self):
@@ -249,8 +247,9 @@ class BrokenConfigTests(SessionTests):
     test_a_screen_takes_another_size_and_scale = None
     test_a_window_fills_the_screen = None
     test_a_window_takes_the_golden_share = None
+    test_it_answers_and_ends = None
 
-    def test_it_answers_and_ends(self):
+    def test_the_window_is_there_and_requests_are_answered(self):
         """The window of the test is there, and requests are answered."""
         self.assertIn("Ok", self.ask("Version"))
 

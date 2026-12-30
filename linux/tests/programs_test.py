@@ -7,6 +7,7 @@ a sandbox, who draws a frame, a pointer of their own, menus that move.
 Run it as `session_test.py` is run. It takes about twenty seconds.
 """
 
+import json
 import os
 import select
 import shutil
@@ -65,9 +66,7 @@ class NamelessTests(Trial):
         if not shutil.which("systemd-run") or not os.path.isdir("/run/systemd/system"):
             self.skipTest("no systemd runs here")
         unit = f"app-flatpak-org.example.Two\\x2dwords-{os.getpid()}.scope"
-        window = self.start(
-            ["systemd-run", "--quiet", "--scope", f"--unit={unit}", sys.executable, str(HERE / "window.py"), "1e6b52"]
-        )
+        window = self.start(["systemd-run", "--quiet", "--scope", f"--unit={unit}", sys.executable, str(HERE / "window.py"), "1e6b52"])
         window.stdout.readline()
         names = [w["app_id"] for w in self.ask("Windows")["Ok"]["Windows"]]
         self.assertEqual(sorted(name or "" for name in names), ["", "org.example.Two-words"])
@@ -322,6 +321,14 @@ class ProgramTests(Programs):
             focused = next(w["id"] for w in self.ask("Windows")["Ok"]["Windows"] if w["is_focused"])
             self.assertEqual(focused, 2)
 
+    def awake(self):
+        """The app that keeps the screen awake, as a shell that begins to listen hears it."""
+        with socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(self.env["NIRI_SOCKET"])
+            shell.settimeout(3)
+            shell.sendall(b'"EventStream"\n')
+            return next(json.loads(line)["BeonuxAwake"]["app"] for line in shell.makefile() if "BeonuxAwake" in line)
+
     def test_a_film_that_ends_lets_the_screen_rest(self):
         """Nobody touches anything for half a second then."""
         program = self.program()
@@ -334,8 +341,11 @@ class ProgramTests(Programs):
         program.send(notifier, 1, notice, 500, program.seat)
         program.look(1)
         self.assertIsNone(program.last_of(notice, 0))
+        app = self.ask("FocusedWindow")["Ok"]["FocusedWindow"]["app_id"]
+        self.assertEqual(self.awake(), app, "the bar can name it")
         program.send(film, 0)
         program.look(1)
+        self.assertIsNone(self.awake())
         self.assertIsNotNone(program.last_of(notice, 0))
 
     def test_a_lock_taken_back_opens_the_screen(self):
@@ -415,6 +425,25 @@ class ProgramTests(Programs):
         paint(program, program.shm, menu, (90, 55), MENU)
         program.look()
         self.assertIn(MENU.to_bytes(3), colours(self.card))
+
+    def test_a_window_that_floats_has_no_neighbours(self):
+        """A program keeps the size of a tiled window, so one that floats is not told that it is."""
+        program = self.program()
+        program.open()
+        program.look()
+        (top,) = program.sizes
+
+        def tiled():
+            """The states of the four sides, 5 to 8, in the last configure."""
+            body = program.last_of(top, 0)
+            states = struct.unpack(f"<{(len(body) - 12) // 4}I", body[12:])
+            return [state for state in states if 5 <= state <= 8]
+
+        self.assertEqual(tiled(), [5, 6, 7, 8])
+        for floats in (True, False):
+            self.act("ToggleWindowFloating", id=None)
+            program.look()
+            self.assertEqual(tiled(), [] if floats else [5, 6, 7, 8])
 
     def test_a_window_floats_where_its_title_bar_is_let_go(self):
         """Far enough down it is not put away; with Super it would be."""

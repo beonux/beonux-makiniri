@@ -53,6 +53,8 @@ pub struct Card {
     pub heads: Vec<Head>,
     /// False while another session has the screens.
     pub active: bool,
+    /// Every screen sleeps, also one that connects now.
+    asleep: bool,
 }
 
 impl Card {
@@ -112,6 +114,18 @@ pub fn size(output: &Output) -> Size<i32, Logical> {
         .to_i32_round()
 }
 
+impl Head {
+    /// Go dark. One that cannot stays on.
+    fn sleep(&mut self) {
+        let done = || self.drm.with_compositor(DrmCompositor::clear);
+        let name = self.output.name();
+        if self.now == Now::Off || kept(done(), format_args!("{name} stays on")).is_some() {
+            self.now = Now::Off;
+            self.stale = true;
+        }
+    }
+}
+
 impl Wm {
     /// Find the card, start it and light its screens.
     pub fn open_card(&mut self) -> Result<(), Box<dyn Error>> {
@@ -137,6 +151,7 @@ impl Wm {
             shaders,
             heads: Vec::new(),
             active: true,
+            asleep: false,
         });
         self.events.insert_source(notifier, |event, _, wm| match event {
             DrmEvent::VBlank(crtc) => wm.shown(crtc),
@@ -169,7 +184,10 @@ impl Wm {
         for (info, crtc) in found {
             if card.heads.iter().all(|h| h.connector != info.handle()) {
                 let lit = self.light(&mut card, &info, crtc);
-                if let Some(head) = kept(lit, format_args!("{} does not start", name(&info))) {
+                if let Some(mut head) = kept(lit, format_args!("{} does not start", name(&info))) {
+                    if card.asleep {
+                        head.sleep();
+                    }
                     card.heads.push(head);
                     // What ran before may have left its night light.
                     card.colour();
@@ -257,15 +275,24 @@ impl Wm {
 
     /// Switch every screen off, or on again.
     pub fn light_screens(&mut self, on: bool) {
-        for head in self.card.iter_mut().flat_map(|c| &mut c.heads) {
-            let dark = || {
-                let done = head.drm.with_compositor(DrmCompositor::clear);
-                kept(done, format_args!("{} stays on", head.output.name())).is_some()
-            };
-            if on || head.now == Now::Off || dark() {
-                head.now = if on { Now::Ready } else { Now::Off };
+        let Some(card) = &mut self.card else { return };
+        card.asleep = !on;
+        for head in &mut card.heads {
+            if !on {
+                head.sleep();
+            } else if head.now == Now::Off {
+                head.now = Now::Ready;
                 head.stale = true;
             }
+        }
+    }
+
+    /// A person is there. The screens do not wait for the shell, which may
+    /// be busy or gone.
+    pub fn wake_screens(&mut self) {
+        if self.card.as_ref().is_some_and(|card| card.asleep) {
+            self.light_screens(true);
+            self.dirty = true;
         }
     }
 }

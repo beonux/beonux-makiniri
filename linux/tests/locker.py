@@ -20,14 +20,13 @@ class Wayland:
     """The few messages of Wayland that a lock needs."""
 
     def __init__(self):
-        path = os.path.join(
-            os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"]
-        )
+        path = os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"])
         self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.socket.connect(path)
         self.last = 1
         self.bytes = b""
         self.globals, self.versions, self.files = {}, {}, []
+        self.every = []  # each global: its name and number
 
     def new(self):
         """The next free object number."""
@@ -51,10 +50,7 @@ class Wayland:
 
     def next(self):
         """The next event: from what, which, and its body."""
-        while (
-            len(self.bytes) < 8
-            or len(self.bytes) < struct.unpack_from("<I", self.bytes, 4)[0] >> 16
-        ):
+        while len(self.bytes) < 8 or len(self.bytes) < struct.unpack_from("<I", self.bytes, 4)[0] >> 16:
             more, files, _, _ = socket.recv_fds(self.socket, 4096, 4)
             self.files += files
             if not more:
@@ -78,14 +74,19 @@ class Wayland:
             if thing == self.registry:
                 number, length = struct.unpack_from("<II", body)
                 name = body[8 : 7 + length].decode()
+                self.every.append((name, number))
                 self.globals[name], self.versions[name] = number, struct.unpack("<I", body[-4:])[0]
 
     def bind(self, name, version=1):
         """Bind a global by its name."""
         if name not in self.globals:
             sys.exit(f"no {name}")
+        return self.bind_one(name, self.globals[name], version)
+
+    def bind_one(self, name, which, version=1):
+        """Bind one of several with this name, by its number."""
         number = self.new()
-        self.send(self.registry, 0, self.globals[name], name, version, number)
+        self.send(self.registry, 0, which, name, version, number)
         return number
 
 

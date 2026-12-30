@@ -139,7 +139,6 @@ class ApprovalTests(Trial):
             time.sleep(1.2)
             self.assertFalse(chosen(), "too late")
 
-
     def test_the_keys_of_the_pill_choose_too(self):
         """Super, Alt and a letter are a person. On a locked screen they are nothing."""
         away = lambda: self.ask("Windows")["Ok"]["Windows"][0]["workspace_id"] is None

@@ -14,13 +14,13 @@ const SECOND: u64 = 1_000_000_000;
 fn two() -> Session {
     let mut s = Session::default();
     for line in ["viewport 0 0 1200 800 12", "tick 0", "open 1", "open 2", "focus 1"] {
-        s.handle(line);
+        s.reply_to(line);
     }
     s
 }
 
 fn frame(s: &mut Session, id: u32) -> String {
-    let reply = s.handle("overview").to_owned();
+    let reply = s.reply_to("overview").to_owned();
     let prefix = format!("frame {id} ");
     reply
         .lines()
@@ -33,38 +33,38 @@ fn frame(s: &mut Session, id: u32) -> String {
 fn the_old_size_read_back_after_a_new_width_waits_then_is_kept() {
     let mut s = two();
     assert_eq!(frame(&mut s, 1), "frame 1 12 12 582 776");
-    s.handle("share 0.75");
+    s.reply_to("share 0.75");
     let planned = frame(&mut s, 1);
     assert_eq!(planned, "frame 1 12 12 879 776");
     // Not taken yet: the app is still at 582.
-    s.handle(&format!("tick {}", SECOND / 2));
-    s.handle("seen 1 12 12 582 776");
+    s.reply_to(&format!("tick {}", SECOND / 2));
+    s.reply_to("seen 1 12 12 582 776");
     assert_eq!(frame(&mut s, 1), planned);
     // Taken late: nothing to do, and the plan is settled.
-    s.handle("seen 1 12 12 879 776");
+    s.reply_to("seen 1 12 12 879 776");
     assert_eq!(frame(&mut s, 1), planned);
     // An app that never takes it: waited on from the first read back,
     // then, a second on, its width is kept.
-    s.handle("share 0.5");
-    s.handle(&format!("tick {}", 2 * SECOND));
-    s.handle("seen 1 12 12 879 776");
+    s.reply_to("share 0.5");
+    s.reply_to(&format!("tick {}", 2 * SECOND));
+    s.reply_to("seen 1 12 12 879 776");
     assert_eq!(frame(&mut s, 1), "frame 1 12 12 582 776");
-    s.handle(&format!("tick {}", 2 * SECOND + SECOND / 2));
-    s.handle("seen 1 12 12 879 776");
+    s.reply_to(&format!("tick {}", 2 * SECOND + SECOND / 2));
+    s.reply_to("seen 1 12 12 879 776");
     assert_eq!(frame(&mut s, 1), "frame 1 12 12 582 776");
-    s.handle(&format!("tick {}", 3 * SECOND));
-    s.handle("seen 1 12 12 879 776");
+    s.reply_to(&format!("tick {}", 3 * SECOND));
+    s.reply_to("seen 1 12 12 879 776");
     assert_eq!(frame(&mut s, 1), "frame 1 12 12 879 776");
 }
 
 #[test]
 fn a_width_the_person_drags_is_kept_at_once_and_undone() {
     let mut s = two();
-    s.handle("share 0.75");
-    s.handle("seen 1 12 12 300 776");
+    s.reply_to("share 0.75");
+    s.reply_to("seen 1 12 12 300 776");
     assert_eq!(frame(&mut s, 1), "frame 1 12 12 300 776");
     assert!(frame(&mut s, 2).starts_with("frame 2 324 "));
-    s.handle("undo");
+    s.reply_to("undo");
     assert_eq!(frame(&mut s, 1), "frame 1 12 12 879 776");
 }
 
@@ -72,33 +72,33 @@ fn a_width_the_person_drags_is_kept_at_once_and_undone() {
 fn a_stray_is_put_back_once_and_a_stacked_height_is_kept() {
     let mut s = two();
     let expected = format!("{}snap 1\nend\n", body(&mut s));
-    assert_eq!(s.handle("seen 1 40 40 582 776"), expected);
-    assert!(!s.handle("seen 1 40 40 582 776").contains("snap"));
-    s.handle("consume-or-expel-right");
+    assert_eq!(s.reply_to("seen 1 40 40 582 776"), expected);
+    assert!(!s.reply_to("seen 1 40 40 582 776").contains("snap"));
+    s.reply_to("consume-or-expel-right");
     let stacked = frame(&mut s, 1);
     let words: Vec<&str> = stacked.split(' ').collect();
-    s.handle(&format!("seen 1 {} {} {} 200", words[2], words[3], words[4]));
+    s.reply_to(&format!("seen 1 {} {} {} 200", words[2], words[3], words[4]));
     assert!(frame(&mut s, 1).ends_with(" 200"), "{}", frame(&mut s, 1));
     // A single window's height is the column's: a stray, put back.
     let mut one = Session::default();
-    one.handle("viewport 0 0 1200 800 12");
-    one.handle("open 1");
-    assert!(one.handle("seen 1 12 12 582 300").contains("snap 1\n"));
+    one.reply_to("viewport 0 0 1200 800 12");
+    one.reply_to("open 1");
+    assert!(one.reply_to("seen 1 12 12 582 300").contains("snap 1\n"));
 }
 
 /// The reply's lines before `end`, as a command that changes nothing
 /// gets them.
 fn body(s: &mut Session) -> String {
-    s.handle("tick 0").trim_end_matches("end\n").to_owned()
+    s.reply_to("tick 0").trim_end_matches("end\n").to_owned()
 }
 
 #[test]
 fn what_is_not_shown_or_not_a_frame_is_refused_or_ignored() {
     // The clock is taken before any viewport, and answers with nothing.
-    assert_eq!(Session::default().handle("tick 5"), "end\n");
+    assert_eq!(Session::default().reply_to("tick 5"), "end\n");
     let mut s = two();
     let quiet = body(&mut s) + "end\n";
-    assert_eq!(s.handle("seen 9 0 0 100 100"), quiet);
+    assert_eq!(s.reply_to("seen 9 0 0 100 100"), quiet);
     for line in [
         "tick",
         "tick soon",
@@ -106,17 +106,17 @@ fn what_is_not_shown_or_not_a_frame_is_refused_or_ignored() {
         "seen 1 x 0 10 10",
         "seen 1 0 0 10",
     ] {
-        assert!(s.handle(line).starts_with("error "), "{line}");
+        assert!(s.reply_to(line).starts_with("error "), "{line}");
     }
     // The clock never goes back: an old tick changes nothing.
-    s.handle(&format!("tick {}", 5 * SECOND));
-    s.handle("share 0.75");
-    s.handle("tick 0");
-    s.handle("seen 1 12 12 582 776");
+    s.reply_to(&format!("tick {}", 5 * SECOND));
+    s.reply_to("share 0.75");
+    s.reply_to("tick 0");
+    s.reply_to("seen 1 12 12 582 776");
     assert_eq!(frame(&mut s, 1), "frame 1 12 12 879 776");
     // A window no longer shown is forgotten.
-    s.handle("move-to-workspace-down");
-    assert_eq!(s.handle("seen 1 12 12 300 776").matches("snap").count(), 0);
+    s.reply_to("move-to-workspace-down");
+    assert_eq!(s.reply_to("seen 1 12 12 300 776").matches("snap").count(), 0);
 }
 
 #[test]
@@ -138,7 +138,7 @@ fn ids_hash_apart_and_bytes_hash_as_their_values() {
 fn a_frame_read_back_must_name_a_window_and_four_numbers() {
     let mut s = two();
     for line in ["seen x 0 0 10 10", "seen 1 0 y 10 10", "seen 1 0 0 10 nan"] {
-        assert!(s.handle(line).starts_with("error "), "{line}");
+        assert!(s.reply_to(line).starts_with("error "), "{line}");
     }
 }
 
@@ -278,23 +278,23 @@ fn revision(reply: &str) -> u64 {
 #[test]
 fn a_frame_read_back_under_an_older_revision_is_never_judged() {
     let mut s = two();
-    let before = revision(s.handle("tick 0"));
-    let after = revision(s.handle("share 0.75"));
+    let before = revision(s.reply_to("tick 0"));
+    let after = revision(s.reply_to("share 0.75"));
     assert!(after > before, "{before} then {after}");
     // Read back under the old plan, delivered late: not the person's
     // width, not a stray, and not waited on.
-    s.handle(&format!("tick {}", 5 * SECOND));
-    let stale = s.handle(&format!("seen 1 12 12 300 776 {before}")).to_owned();
+    s.reply_to(&format!("tick {}", 5 * SECOND));
+    let stale = s.reply_to(&format!("seen 1 12 12 300 776 {before}")).to_owned();
     assert!(!stale.contains("snap"), "{stale}");
     assert_eq!(frame(&mut s, 1), "frame 1 12 12 879 776");
-    assert!(!s.handle(&format!("seen 1 40 40 879 776 {before}")).contains("snap"));
+    assert!(!s.reply_to(&format!("seen 1 40 40 879 776 {before}")).contains("snap"));
     // The same frame under the plan it answers is judged as before.
-    s.handle(&format!("seen 1 12 12 300 776 {after}"));
+    s.reply_to(&format!("seen 1 12 12 300 776 {after}"));
     assert_eq!(frame(&mut s, 1), "frame 1 12 12 300 776");
     // A revision the model never gave is refused.
-    assert!(s.handle("seen 1 12 12 300 776 x").starts_with("error "));
+    assert!(s.reply_to("seen 1 12 12 300 776 x").starts_with("error "));
     assert!(
-        s.handle(&format!("seen 1 12 12 300 776 {}", u64::MAX))
+        s.reply_to(&format!("seen 1 12 12 300 776 {}", u64::MAX))
             .starts_with("error ")
     );
 }
@@ -302,11 +302,11 @@ fn a_frame_read_back_under_an_older_revision_is_never_judged() {
 #[test]
 fn a_display_change_makes_every_earlier_frame_read_back_stale() {
     let mut s = two();
-    let before = revision(s.handle("tick 0"));
-    s.handle("viewport 0 0 1000 800 12");
-    s.handle("open 1");
-    s.handle("open 2");
-    let stray = s.handle(&format!("seen 1 12 12 582 776 {before}")).to_owned();
+    let before = revision(s.reply_to("tick 0"));
+    s.reply_to("viewport 0 0 1000 800 12");
+    s.reply_to("open 1");
+    s.reply_to("open 2");
+    let stray = s.reply_to(&format!("seen 1 12 12 582 776 {before}")).to_owned();
     assert!(!stray.contains("snap"), "{stray}");
     assert!(!frame(&mut s, 1).contains(" 582 "));
 }

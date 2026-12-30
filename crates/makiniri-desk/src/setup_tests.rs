@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Does, Held, Keyboard, Setup, check};
+use super::{Agents, Does, Held, Keyboard, Setup, check};
 use crate::{Desk, hand::After};
 use makiniri_ipc::Shape;
 
@@ -156,6 +156,19 @@ fn what_cannot_be_done_is_named() {
 }
 
 #[test]
+fn who_may_look_at_the_screen_is_read() {
+    assert_eq!(alone("spawn-agent").agent, None);
+    assert_eq!(alone(r#"agents "ask""#).agents, Agents::Ask);
+    assert_eq!(alone("").pictures, None);
+    assert_eq!(alone("pictures-by").pictures, Some(vec![]));
+    let by = alone(r#"pictures-by "/usr/bin/dms" "/usr/bin/grim""#);
+    assert_eq!(by.pictures, Some(list(&["/usr/bin/dms", "/usr/bin/grim"])));
+    for off in ["", "agents", r#"agents "yes""#, r#"agents "ask" "all""#] {
+        assert_eq!(alone(off).agents, Agents::Off, "{off}");
+    }
+}
+
+#[test]
 fn the_session_the_layout_and_the_devices_are_read() {
     let setup = alone(
         r#"
@@ -184,7 +197,6 @@ fn the_session_the_layout_and_the_devices_are_read() {
     let env = [("TERMINAL".into(), Some("kitty".into())), ("DISPLAY".into(), None)];
     assert_eq!(setup.env, env);
     assert_eq!(setup.agent, Some(list(&["term", "claude"])));
-    assert_eq!(alone("spawn-agent").agent, None);
     assert_eq!((setup.gap, setup.share), (Some(8.0), Some(0.61803)));
     assert_eq!((setup.tap, setup.natural), (true, false));
     let keyboard = Keyboard {
@@ -345,4 +357,11 @@ fn the_keys_do_what_the_corners_do() {
         assert_eq!(setup.does(logo, key, false), Some(&does));
         assert_eq!(setup.after(logo, key), After::Nothing);
     }
+}
+
+#[test]
+fn a_word_that_changes_nothing_is_told() {
+    let setup = alone("window-rule { match app-id=\"^film$\"; open-floating true; tiled-state false; }");
+    assert_eq!(setup.left.len(), 1);
+    assert!(setup.left[0].starts_with("line 1: window-rule: tiled-state changes nothing"));
 }

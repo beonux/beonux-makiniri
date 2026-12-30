@@ -5,11 +5,13 @@
 
 use crate::kept::kept;
 use crate::{
+    agent::Agents,
     card::Card,
     copy::Shot,
     dock::Docks,
     idle::Idle,
     lock::Locked,
+    named::{Program, trusted},
     pill::Clocks,
     pointers::Pointers,
     rings::Rings,
@@ -36,15 +38,14 @@ use smithay::{
         input::Device,
         wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode,
         wayland_server::{
-            Client, Display, DisplayHandle, Resource,
-            backend::ClientData,
+            Display, DisplayHandle, Resource,
             protocol::{wl_buffer::WlBuffer, wl_surface::WlSurface},
         },
     },
     wayland::{
         background_effect::BackgroundEffectState,
         buffer::BufferHandler,
-        compositor::{CompositorClientState, CompositorState},
+        compositor::CompositorState,
         cursor_shape::CursorShapeManagerState,
         dmabuf::DmabufState,
         fractional_scale::FractionalScaleManagerState,
@@ -126,8 +127,12 @@ pub struct Wm {
     pub new: Vec<Window>,
     /// The bar or launcher that was clicked and takes the keyboard.
     pub bar: Option<WlSurface>,
+    /// The window that had the focus when the keyboard was last given.
+    pub had_focus: Option<u32>,
     pub locked: Locked,
     pub idle: Idle,
+    /// The program that works for the person, and what it may.
+    pub agents: Agents,
     pub shell: Shell,
     pub rings: Rings,
     /// What the config file asks.
@@ -166,20 +171,13 @@ pub struct Wm {
     pub boards: Vec<Device>,
 }
 
-/// What we know of a program.
-#[derive(Default)]
-pub struct Program {
-    compositor: CompositorClientState,
-    /// It runs in a sandbox, such as one from Flathub.
-    sandboxed: bool,
-}
-
-impl ClientData for Program {}
-
-/// Whether a program may draw over others, lock the screen and read the
-/// clipboard unasked: not from a sandbox.
-pub fn trusted(client: &Client) -> bool {
-    client.get_data::<Program>().is_some_and(|p| !p.sandboxed)
+/// The programs that will be started, with what the config file tells them all.
+fn programs(setup: &Setup) -> Programs {
+    let mut programs = Programs::default();
+    for (name, value) in &setup.env {
+        programs.tell(name, value.as_deref());
+    }
+    programs
 }
 
 impl Wm {
@@ -192,10 +190,7 @@ impl Wm {
         let mut seat = protocols.seats.new_wl_seat(&handle, "seat0");
         let (keyboard, mouse) = (add_keyboard(&mut seat, &setup)?, seat.add_pointer());
         let session = crate::input::start(events)?;
-        let mut programs = Programs::default();
-        for (name, value) in &setup.env {
-            programs.tell(name, value.as_deref());
-        }
+        let mut programs = programs(&setup);
         programs.tell("WAYLAND_DISPLAY", Some(&listen(display, events)?));
         let shell = Shell::listen(events)?;
         programs.tell("NIRI_SOCKET", Some(&shell.path.display().to_string()));
@@ -203,6 +198,7 @@ impl Wm {
         let pointers = Pointers::start(&setup, &mut programs);
         let mut wm = Self {
             idle: Idle::new(&handle, events),
+            agents: Agents::default(),
             ours: crate::hand::Ours::new(&handle),
             display: handle,
             events: events.clone(),
@@ -221,6 +217,7 @@ impl Wm {
             windows: BTreeMap::new(),
             new: Vec::new(),
             bar: None,
+            had_focus: None,
             locked: Locked::default(),
             shell,
             rings: Rings::default(),
@@ -330,9 +327,9 @@ impl Wm {
     }
 
     /// How long to sleep when nothing happens: for good, unless the lock
-    /// waits for something that sends no event.
+    /// or an agent waits for something that sends no event.
     pub fn look_again(&self) -> Option<Duration> {
-        self.locked.waits().then_some(Duration::from_millis(100))
+        (self.locked.waits() || self.agents.waits()).then_some(Duration::from_millis(100))
     }
 
     /// After each event: everything that follows from it, once.
@@ -341,6 +338,7 @@ impl Wm {
         self.programs.sweep();
         self.check_lock();
         self.check_idle();
+        self.check_agent();
         if self.dirty {
             self.tell_scales();
             self.place_windows();
@@ -384,7 +382,10 @@ fn listen(display: Display<Wm>, events: &LoopHandle<'static, Wm>) -> Result<Stri
     let name = socket.socket_name().to_string_lossy().into_owned();
     println!("WAYLAND_DISPLAY={name}");
     events.insert_source(socket, |stream, (), wm| {
-        let _ = wm.display.insert_client(stream, Arc::new(Program::default()));
+        let program = Arc::new(Program::default());
+        if let Ok(client) = wm.display.insert_client(stream, program.clone()) {
+            program.connected(&client, &wm.display, wm.setup.pictures.as_deref());
+        }
     })?;
     let display = Generic::new(display, Interest::READ, Wakes::Level);
     #[allow(unsafe_code)]
@@ -396,21 +397,10 @@ fn listen(display: Display<Wm>, events: &LoopHandle<'static, Wm>) -> Result<Stri
     Ok(name)
 }
 
-/// The part of a program that the surfaces need.
-pub fn surfaces_of(client: &Client) -> &CompositorClientState {
-    static NONE: std::sync::OnceLock<CompositorClientState> = std::sync::OnceLock::new();
-    client
-        .get_data::<Program>()
-        .map_or_else(|| NONE.get_or_init(CompositorClientState::default), |p| &p.compositor)
-}
-
 impl SecurityContextHandler for Wm {
     fn context_created(&mut self, source: SecurityContextListenerSource, _: SecurityContext) {
         let added = self.events.insert_source(source, |stream, (), wm| {
-            let program = Program {
-                sandboxed: true,
-                ..Program::default()
-            };
+            let program = Program::in_a_sandbox();
             let _ = wm.display.insert_client(stream, Arc::new(program));
         });
         kept(added, "a sandbox could not connect");

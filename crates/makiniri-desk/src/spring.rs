@@ -117,7 +117,7 @@ mod tests {
     }
 
     #[test]
-    fn a_place_between_two() {
+    fn a_window_on_its_way_is_between_two_places() {
         let (from, to) = ([0, 0, 100, 50], [i32::MIN, 10, 50, i32::MAX]);
         assert_eq!((between(from, to, 0), between(from, to, FULL)), (from, to));
         assert_eq!(between([0; 4], [10, 20, -10, 4], FULL / 2), [5, 10, -5, 2]);

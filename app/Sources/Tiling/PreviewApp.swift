@@ -21,7 +21,7 @@ public enum PreviewApp {
         let area = viewport(visible: NSScreen.main?.visibleFrame, primary: NSScreen.screens.first?.frame)
         if case .failure(let error) = preview.start(viewport: area) { return (2, error.description) }
         NSApplication.shared.setActivationPolicy(.accessory)
-        print(warning(taken: Hotkeys.register(preview.handle)), terminator: "")
+        print(warning(taken: Hotkeys.register(preview.run)), terminator: "")
         listenForInterrupt(preview)
         let keys = "Option-Command-Left/Right focus, +Shift move, -Up width, -Q quit."
         print("strip preview: \(windows.count) fixtures. \(keys)")

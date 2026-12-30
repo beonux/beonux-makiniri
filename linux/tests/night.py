@@ -19,11 +19,7 @@ from locker import Wayland
 
 def table(steps, percents):
     """Three ramps, one after the other."""
-    levels = (
-        at * 65535 * percent // (steps - 1) // 100
-        for percent in percents
-        for at in range(steps)
-    )
+    levels = (at * 65535 * percent // (steps - 1) // 100 for percent in percents for at in range(steps))
     return struct.pack(f"={steps * 3}H", *levels)
 
 

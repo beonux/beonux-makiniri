@@ -101,6 +101,11 @@ impl Wm {
         if !down {
             return FilterResult::Forward;
         }
+        // Before all else: no app may keep a person from stopping an agent.
+        let escapes = key.modified_sym() == Keysym::Escape && held.logo && held.alt;
+        if escapes && self.stops_agent() {
+            return FilterResult::Intercept(Pressed::LetGo);
+        }
         let letter = key.raw_latin_sym_or_raw_current_sym().and_then(Keysym::key_char);
         let raw = self.wants_all_keys();
         if held.logo

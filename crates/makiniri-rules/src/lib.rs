@@ -13,6 +13,7 @@
 
 #![no_std]
 
+pub mod agent;
 pub mod lock;
 pub mod part;
 pub mod pin;

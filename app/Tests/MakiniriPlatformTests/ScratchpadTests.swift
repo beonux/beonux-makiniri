@@ -63,7 +63,7 @@ extension WindowTests {
         let tiler = Tiler(engine: engine, discover: { [] }, focused: { focused }, animate: false, budget: 1)
         let screen = viewport(visible: NSScreen.main?.visibleFrame, primary: NSScreen.screens.first?.frame)
         #expect(throws: Never.self) { try tiler.start(viewport: screen).get() }
-        TileSession(tiler: tiler) { _ in }.handle(.scratchpad) // a window not in the strip goes too
+        TileSession(tiler: tiler) { _ in }.run(.scratchpad) // a window not in the strip goes too
         try drain(tiler)
         #expect(tiler.scratch.map { CFEqual($0.element, window) } == true)
         Fixtures.finish(.c, fixture)

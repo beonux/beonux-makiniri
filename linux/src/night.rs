@@ -11,8 +11,9 @@
 use crate::kept::kept;
 use crate::{
     card::Head,
+    named::trusted,
     plain::{self, Ramps},
-    wm::{Wm, trusted},
+    wm::Wm,
 };
 use smithay::{
     backend::drm::DrmDevice,

@@ -70,7 +70,7 @@ final class Dragging {
 
     /// One mouse event from the tap: true when it is Makiniri's, and so
     /// kept from the app under the pointer.
-    func handle(_ click: Click) -> Bool {
+    func take(_ click: Click) -> Bool {
         let point = click.point
         if click.type == .leftMouseDown {
             held = click.flags.contains([.maskAlternate, .maskCommand])
