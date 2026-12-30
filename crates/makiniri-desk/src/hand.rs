@@ -22,7 +22,7 @@ pub enum After {
 }
 
 /// Terminals, by the start of their names.
-const TERMINALS: [&str; 10] = [
+const TERMINALS: [&str; 11] = [
     "org.beonux.terminal",
     "kitty",
     "foot",
@@ -32,8 +32,9 @@ const TERMINALS: [&str; 10] = [
     "org.gnome.ptyxis",
     "org.gnome.terminal",
     "org.wezfurlong.wezterm",
-    // Our installer: Control and C alone would stop it.
+    // Our installer and an update: Control and C alone would stop them.
     "org.beonux.install",
+    "org.beonux.update",
 ];
 
 /// What a terminal is told of: copy, paste, a new tab or window, close, and
@@ -299,7 +300,9 @@ mod tests {
         assert_eq!(for_app(shift(SUPER), 'z', ""), Some(shift(CONTROL)));
         assert_eq!(for_app(SUPER, 'c', "kitty"), Some(shift(CONTROL)), "a terminal");
         assert_eq!(for_app(SUPER, 'c', "org.gnome.Ptyxis"), Some(shift(CONTROL)));
-        assert_eq!(for_app(SUPER, 'c', "org.beonux.Install"), Some(shift(CONTROL)));
+        for ours in ["org.beonux.Install", "org.beonux.Update"] {
+            assert_eq!(for_app(SUPER, 'c', ours), Some(shift(CONTROL)));
+        }
     }
 
     #[test]
