@@ -14,7 +14,7 @@ import unittest
 import zlib
 
 import screen
-from trial import ACCENT, BLACK, HERE, WINDOW, Trial, colours
+from trial import ACCENT, BLACK, HERE, WINDOW, Trial, colours, without_handle
 
 LOCK = (0x20, 0x30, 0x40)
 
@@ -40,8 +40,7 @@ class CopyTests(Trial):
         width, height, _ = screen.grab(self.card)
         seen = self.shot("all", "now")
         self.assertEqual(seen[:2], [str(width), str(height)])
-        others = [c for c in seen[2:] if not is_of_handle(bytes.fromhex(c), [WINDOW])]
-        self.assertEqual(others, names(BLACK, WINDOW, ACCENT))
+        self.assertEqual(without_handle(seen[2:]), names(BLACK, WINDOW, ACCENT))
         # The gap above the window, and the middle of the window.
         self.assertEqual(self.shot("0", "0", str(width), "9", "now")[2:], names(BLACK))
         self.assertEqual(self.shot("100", "100", "50", "20", "now"), ["50", "20", *names(WINDOW)])

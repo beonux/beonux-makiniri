@@ -150,10 +150,11 @@ class TouchTests(Trial):
                     heard.append(json.loads(line)["BeonuxPillChanged"]["pill"])
 
         threading.Thread(target=listen, daemon=True).start()
-        self.tap(0.25, 0.04)
+        # Beside the handle, which opens it at once, and still on the middle third of the edge.
+        self.tap(0.33, 0.04)
         time.sleep(0.5)
         self.assertEqual(heard, [None], "a tap")
-        self.tap(0.25, 0.04, seconds=0.25)
+        self.tap(0.33, 0.04, seconds=0.25)
         time.sleep(0.3)
         self.assertEqual(heard[-1]["window"], 1)
         self.tap(0.25, 0.5)

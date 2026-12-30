@@ -150,7 +150,7 @@ pub fn ring(area: [i32; 4], radius: i32, status: Status, focused: bool, step: Op
 }
 
 /// The handle at the top of a window: a bar with round ends.
-pub(crate) fn handle(area: [i32; 4]) -> Line {
+pub(crate) fn make_handle(area: [i32; 4]) -> Line {
     let form = Form {
         frame: area,
         radius: area[3] / 2,

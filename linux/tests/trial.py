@@ -65,6 +65,11 @@ def is_of_handle(colour, below):
     return any(map(lies_between, below))
 
 
+def without_handle(words, *below):
+    """The colours that a picture names, without those of a handle over these."""
+    return [word for word in words if not is_of_handle(bytes.fromhex(word), below or [WINDOW])]
+
+
 class Trial(unittest.TestCase):
     """One window manager for each test."""
 

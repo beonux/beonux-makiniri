@@ -89,14 +89,14 @@ class PillTests(Trial):
             go(middle, 30.5 / self.high, press=False)
             self.assertIsNone(self.pill(), "on the bar itself")
 
-    def handle(self):
+    def middle_of_handle(self):
         """The middle of the handle, as shares of the screen. The window begins at 13, 13."""
         return (13 + self.window["layout"]["window_size"][0] / 2) / self.wide, 20 / self.high
 
     def test_a_click_on_the_handle_keeps_the_pill(self):
         """Until a press elsewhere, also when the pointer goes away."""
         with pointer() as go:
-            go(*self.handle())
+            go(*self.middle_of_handle())
             self.assertEqual(self.pill()["window"], self.window["id"])
             go(0.5, 0.9, press=False)
             self.assertIsNotNone(self.pill(), "the pointer only left")
@@ -107,7 +107,7 @@ class PillTests(Trial):
         """At once, without a rest, and what is chosen is done."""
         with glass() as tap:
             time.sleep(0.3)
-            tap(*self.handle())
+            tap(*self.middle_of_handle())
             self.assertEqual(self.pill()["window"], self.window["id"])
             before = self.window["layout"]["window_size"][0]
             self.assertIn("Ok", self.act("WindowAction", id=self.window["id"], action="width"))
@@ -119,7 +119,7 @@ class PillTests(Trial):
         """Out of its column: it floats where it is let go."""
         with glass() as tap:
             time.sleep(0.3)
-            middle, top = self.handle()
+            middle, top = self.middle_of_handle()
             tap(middle, top, to=(middle, 0.5))
             time.sleep(0.5)
             (window,) = self.ask("Windows")["Ok"]["Windows"]

@@ -13,7 +13,7 @@ import unittest
 
 import screen
 from keyboard import pointer
-from trial import ACCENT, BLACK, HERE, WINDOW, Trial
+from trial import ACCENT, BLACK, HERE, WINDOW, Trial, without_handle
 
 LOCK, OTHER = (0x20, 0x30, 0x40), (0x11, 0x66, 0x22)
 
@@ -59,7 +59,9 @@ class ShareTests(Trial):
         """As it is seen; the next picture waits until something changes."""
         width, height, _ = screen.grab(self.card)
         caller = self.caller("screen")
-        self.assertEqual(self.next(caller), [str(width), str(height), *names(BLACK, WINDOW, ACCENT)])
+        seen = self.next(caller)
+        self.assertEqual(seen[:2], [str(width), str(height)])
+        self.assertEqual(without_handle(seen[2:]), names(BLACK, WINDOW, ACCENT))
         self.assertIsNone(self.next(caller, 0.4), "a still screen gives no second picture at once")
         self.act("FullscreenWindow", id=None)
         self.assertIn(bytes(WINDOW).hex(), self.answer(caller))

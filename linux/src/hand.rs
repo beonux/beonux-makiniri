@@ -108,8 +108,11 @@ impl Wm {
         }
         let letter = key.raw_latin_sym_or_raw_current_sym().and_then(Keysym::key_char);
         let raw = self.wants_all_keys();
+        // With Ctrl or Shift as well it is another key, of the settings file.
         if held.logo
             && held.alt
+            && !held.ctrl
+            && !held.shift
             && !raw
             && !self.locked.state.hides()
             && let Some((id, name)) = letter.and_then(|l| self.desk.offer_for(l))

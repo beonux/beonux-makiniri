@@ -8,7 +8,7 @@
 //! for them. The desk knows that; the shell draws it and says what was
 //! chosen. One window at a time has a pill.
 
-use crate::{Desk, Line, ring::handle, status::Status};
+use crate::{Desk, Line, ring::make_handle, status::Status};
 use makiniri_ipc::Pill;
 
 /// What a person did that shows a pill.
@@ -81,7 +81,7 @@ impl Desk {
         all.map(|(id, [x, y, w, _])| {
             let [wide, high, below] = HANDLE;
             let area = [x + (w - wide) / 2, y + below, wide, high];
-            (HANDLES | id, vec![handle(area)])
+            (HANDLES | id, vec![make_handle(area)])
         })
         .collect()
     }

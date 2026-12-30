@@ -138,7 +138,8 @@ class VeilTests(blur_test.Glass):
         program = self.program()
         self.sheet(program, OVERLAY, colour, colour)
         self.sees(SHEET)
-        self.assertEqual(self.next(self.caller("screen"))[2:], share_test.names(BLACK, WINDOW, ACCENT))
+        seen = self.next(self.caller("screen"))[2:]
+        self.assertEqual(trial.without_handle(seen), share_test.names(BLACK, WINDOW, ACCENT))
 
 
 class NamedTests(blur_test.Glass):
@@ -164,7 +165,8 @@ class NamedTests(blur_test.Glass):
     def test_only_the_session_starts_a_program_that_may_look(self):
         """The camera of the session has its picture. The same one in the hands of the test, which is not named, has none."""
         time.sleep(4)
-        self.assertEqual(self.shot.read_text(encoding="utf-8").split()[2:], share_test.names(BLACK, WINDOW, ACCENT))
+        seen = self.shot.read_text(encoding="utf-8").split()[2:]
+        self.assertEqual(trial.without_handle(seen), share_test.names(BLACK, WINDOW, ACCENT))
         self.assertEqual(self.camera(), [])
         shares = self.start([sys.executable, str(HERE / "caller.py"), "screen"])
         self.assertEqual(shares.communicate(timeout=5)[0], "", "nor does it get the screen as a film")
@@ -173,7 +175,7 @@ class NamedTests(blur_test.Glass):
         self.assertFalse(alone.exists())
         self.config.write_text(self.start_of_all, encoding="utf-8")
         time.sleep(1)
-        self.assertEqual(self.camera(), share_test.names(BLACK, WINDOW, ACCENT), "without the line each one may")
+        self.assertEqual(trial.without_handle(self.camera()), share_test.names(BLACK, WINDOW, ACCENT), "without the line each one may")
 
     def test_a_stranger_cannot_draw_what_a_person_answers(self):
         """A click on the pill or on the question of an agent counts as their word. Another name is anybody's."""
