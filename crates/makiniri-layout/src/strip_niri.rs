@@ -8,6 +8,9 @@ use super::{EPSILON, Extent, Strip, Width, WindowId};
 
 /// The narrowest share a width step leaves a column, as `share` allows.
 const MIN_SHARE: f64 = 0.05;
+/// A column does not get narrower than this step by step: 377 points, the
+/// width of a phone, in which text can still be read.
+const READABLE: f64 = 377.0;
 
 impl Strip {
     /// niri's center-column: move the camera so the focused column sits
@@ -58,16 +61,18 @@ impl Strip {
     }
 
     /// niri's set-column-width "+10%": add `delta` (a share of the
-    /// viewport, negative to narrow) to the focused column's width, kept
-    /// between a twentieth and the whole viewport. A dragged width steps
-    /// from where it is; a full-width column leaves full width.
+    /// viewport, negative to narrow) to the focused column's width, up to
+    /// the whole viewport and down to a width that can be read. One that is
+    /// narrower already stays as it is. A dragged width steps from where it
+    /// is; a full-width column leaves full width.
     pub fn grow_width(&mut self, delta: f64) {
         let (gap, room) = (self.gap, self.viewport.w - self.gap);
         let Some(column) = self.column_in_use() else {
             return;
         };
         let now = share_of(column.width, gap, room + gap);
-        column.width = Width::Proportion((now + delta).clamp(MIN_SHARE, 1.0));
+        let least = ((READABLE + gap) / room).min(now).max(MIN_SHARE);
+        column.width = Width::Proportion((now + delta).max(least).min(1.0));
         column.extent = Extent::Own;
         self.reveal_focus();
     }

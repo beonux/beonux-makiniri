@@ -9,6 +9,8 @@ All notable changes are recorded here, in the form of
 
 ## [0.0.1] - Unreleased
 
+- Linux and macOS: a window made narrower step by step stops at 377 points, the width of a phone, so that its text can still
+  be read. It went down to a twentieth of the screen, where an editor showed two letters in a line.
 - Linux: an accent and a letter write one sign in every app, as ^ and e write ê. GTK left that to the window manager, and the
   accent was lost with French, German, Spanish and Portuguese keyboards. It holds for the keyboard on the screen too.
 - Linux: a floating window has its size and place again when the keyboard on the screen closes.

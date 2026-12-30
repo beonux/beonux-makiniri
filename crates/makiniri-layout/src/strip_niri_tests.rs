@@ -79,7 +79,17 @@ fn width_steps_by_a_share_within_its_bounds() {
     s.grow_width(5.0);
     assert!((frame(&s, 1).w - 1176.0).abs() < 1e-6);
     s.grow_width(-5.0);
-    assert!((frame(&s, 1).w - (1188.0_f64 * 0.05 - 12.0).max(1.0)).abs() < 1e-6);
+    assert!((frame(&s, 1).w - 377.0).abs() < 1e-6, "text can still be read");
+    // One that is narrower already is not made wider by a step down.
+    s.set_width(WindowId(1), Width::Proportion(0.1));
+    s.grow_width(-0.1);
+    assert!((frame(&s, 1).w - (1188.0_f64 * 0.1 - 12.0)).abs() < 1e-6);
+    // A screen that is narrower than that is filled.
+    let mut small = Strip::new(Rect { w: 300.0, ..SCREEN }, 12.0);
+    small.open(WindowId(1));
+    small.set_width(WindowId(1), Width::Proportion(1.0));
+    small.grow_width(-0.5);
+    assert!((frame(&small, 1).w - 276.0).abs() < 1e-6);
     // A dragged width steps from where it is, and full width ends.
     s.set_width(WindowId(1), Width::Fixed(582.0));
     s.toggle_full_width();

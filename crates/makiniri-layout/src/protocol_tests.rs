@@ -58,7 +58,7 @@ fn every_command_replies_with_frames_focus_and_end() {
     }
     assert_eq!(
         s.reply_to("close 2"),
-        "frame 1 12 12 300 776\ncolumn 0 1\nworkspace 0 1\nrevision 19\nfocus 1\nend\n"
+        "frame 1 12 12 377 776\ncolumn 0 1\nworkspace 0 1\nrevision 19\nfocus 1\nend\n"
     );
     assert_eq!(s.reply_to("close 1"), "workspace 0 1\nrevision 20\nfocus -\nend\n");
 }
