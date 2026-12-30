@@ -185,7 +185,11 @@ sys.stdin.read()
         ];
         drop(editor.stdin.take());
         editor.wait()?;
-        assert_eq!(found, [Some(false), Some(true), Some(false)], "a child with a window is judged by itself");
+        assert_eq!(
+            found,
+            [Some(false), Some(true), Some(false)],
+            "a child with a window is judged by itself"
+        );
         Ok(())
     }
 }
