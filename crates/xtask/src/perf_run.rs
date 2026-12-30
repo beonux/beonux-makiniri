@@ -184,13 +184,15 @@ case "$1" in
           printf '99999902 com.sebastienrousseau.makiniri.fixture.B 0 0 9 9\n'
           printf '99999903 com.example.app 0 0 9 9\n' ;;
   msg) [ -e "$MAKINIRI_SOCKET" ] ;;
-  --tile) touch "$MAKINIRI_SOCKET"
+  --tile)
     if grep -q off "$MAKINIRI_CONFIG/config.kdl"; then
       kind=shown
     else
       kind=moves
     fi
     trap 'echo "Makiniri: com.example.app $kind attempts 20 success 20 refused 0 timeout 0 p50 1us p95 2us p99 2us worst 2us"; exit 0' INT
+    # Only now it can be asked to stop: before this line nobody would hear it.
+    touch "$MAKINIRI_SOCKET"
     while :; do sleep 0.02; done ;;
 esac
 "#;
