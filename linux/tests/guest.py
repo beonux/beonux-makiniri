@@ -5,7 +5,7 @@
 
 Its first argument says what: "frame", "front", "scale", "idle", "film",
 "still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "agent", "touch", "presses", "asks",
-"fixed" or "choice". It prints what it is told. "front" waits for a line on its input
+"fixed", "late" or "choice". It prints what it is told. "front" waits for a line on its input
 between two tries.
 """
 
@@ -315,6 +315,19 @@ def fixed(way):
     way.until(0, 0)
 
 
+def late(way):
+    """A window that says with its first picture that it has one size, as those of GTK do."""
+    surface = way.open()
+    ((window, top),) = [(key, top) for key, (_, top) in way.windows.items()]
+    del way.windows[window]
+    told = way.until(window, 0)
+    way.send(window, 4, *struct.unpack("<I", told))
+    way.only(top, (420, 220))
+    paint(way, way.shm, surface, (420, 220), COLOUR)
+    way.windows[window] = (surface, top)
+    way.until(0, 0)
+
+
 def dialog(way):
     """A window, and one that belongs to it and chooses its own size."""
     way.open()
@@ -446,6 +459,7 @@ def main():
             "presses": presses,
             "asks": asks,
             "fixed": fixed,
+            "late": late,
             "choice": choice,
         }
         others[what](way)

@@ -63,9 +63,10 @@ impl Desk {
         self.asked.near = window;
     }
 
-    /// A person pressed the handle of this window, or elsewhere.
-    pub fn keep_pill(&mut self, window: Option<u32>) {
-        self.asked.kept = window;
+    /// A person pressed the handle of this window, or elsewhere. Whether that
+    /// is new.
+    pub fn keep_pill(&mut self, window: Option<u32>) -> bool {
+        std::mem::replace(&mut self.asked.kept, window) != window
     }
 
     /// The pointer is on the handle of this window, or on none. Whether that

@@ -115,6 +115,7 @@ impl Wm {
         };
         let told = self.told(&top);
         let screen = self.desk.screen_in_use();
+        let before = self.desk.before();
         let (mut sizeless, mut is_tiled) = (false, false);
         let opened = match shape(&top) {
             (None, None) if !self.setup.floats.has_window(&told.app, &told.title) => {
@@ -133,10 +134,8 @@ impl Wm {
         };
         if let Some(id) = kept(opened, "a window has no place") {
             self.windows.insert(id, window);
-            self.sizeless.extend(sizeless.then_some(id));
-            if is_tiled {
-                self.shows_first(id);
-            }
+            self.coming.sizeless.extend(sizeless.then_some(id));
+            self.coming.fresh.extend(is_tiled.then_some((id, before)));
             self.place_windows();
         }
         top.send_configure();
@@ -151,13 +150,30 @@ impl Wm {
             .get(&id)
             .and_then(Window::toplevel)
             .and_then(|top| shape(top).1);
+        if size.0 > 0 && size.1 > 0 {
+            self.first_picture(id, only);
+        }
         let wish = only.or_else(|| self.wishes(id).then_some(size));
         if wish.is_some_and(|wish| self.desk.fit(id, wish)) {
             return self.place_windows();
         }
-        if size.0 > 0 && size.1 > 0 && self.sizeless.contains(&id) {
-            self.sizeless.retain(|other| *other != id);
+        if size.0 > 0 && size.1 > 0 && self.coming.sizeless.contains(&id) {
+            self.coming.sizeless.retain(|other| *other != id);
             self.desk.fit(id, size);
+        }
+    }
+
+    /// The first picture of a window that came into a column. GTK says only
+    /// now that a window has a single size: it floats, as one does that said
+    /// so at once.
+    fn first_picture(&mut self, id: u32, only: Option<(i32, i32)>) {
+        let Some(at) = self.coming.fresh.iter().position(|(other, _)| *other == id) else {
+            return;
+        };
+        let (_, before) = self.coming.fresh.remove(at);
+        match only {
+            Some(size) if self.desk.float_new(id, before, size) => self.place_windows(),
+            _ => self.shows_first(id),
         }
     }
 
@@ -190,7 +206,7 @@ impl Wm {
                 continue;
             };
             top.with_pending_state(|state| {
-                state.size = (!self.sizeless.contains(id)).then_some((*w, *h).into());
+                state.size = (!self.coming.sizeless.contains(id)).then_some((*w, *h).into());
                 state.bounds = bounds;
                 for tiled in [State::TiledLeft, State::TiledRight, State::TiledTop, State::TiledBottom] {
                     if floats {
@@ -306,7 +322,8 @@ impl XdgShellHandler for Wm {
         if let Some(id) = self.window_of(top.wl_surface()) {
             self.windows.remove(&id);
             self.agents.held.borrow_mut().forget(id);
-            self.sizeless.retain(|other| *other != id);
+            self.coming.sizeless.retain(|other| *other != id);
+            self.coming.fresh.retain(|(other, _)| *other != id);
             self.desk.close(id);
         }
         self.dirty = true;

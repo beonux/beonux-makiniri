@@ -5,6 +5,7 @@
 //! which come back from there.
 
 use crate::Desk;
+use makiniri_layout::WindowId;
 
 /// One open window, as a dock shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,7 +24,23 @@ pub struct Listed {
     pub full: bool,
 }
 
+/// What a person had before a window came.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Before {
+    focused: Option<u32>,
+    view: f64,
+}
+
 impl Desk {
+    /// What a person has now.
+    #[must_use]
+    pub fn before(&self) -> Before {
+        Before {
+            focused: self.focused(),
+            view: self.layout.current().view(),
+        }
+    }
+
     /// Every open window, the first one first.
     #[must_use]
     pub fn listed(&self) -> Vec<Listed> {
@@ -61,6 +78,31 @@ impl Desk {
         self.put(id, [corner.0, corner.1, new_w, new_h]);
         true
     }
+
+    /// A window said only with its first picture that it has a single size:
+    /// it leaves its column and floats in the middle. The others stand as if
+    /// it had never been among them: `before` is what a person had when it
+    /// came. Whether it did.
+    pub fn float_new(&mut self, id: u32, before: Before, size: (i32, i32)) -> bool {
+        let screen = self.listed().iter().find(|l| l.id == id).and_then(|l| l.screen);
+        let Some(screen) = screen.filter(|_| !self.floats(id)) else {
+            return false;
+        };
+        let used = self.focused();
+        self.forget_squeeze(id);
+        self.layout.close(WindowId(id));
+        if used == Some(id) {
+            let known = before.focused.filter(|other| self.windows.contains_key(other));
+            // It is in no column now, so for the only window this does nothing.
+            self.focus(known.unwrap_or(id));
+            self.layout.current_mut().show_from(before.view);
+        }
+        let size = (f64::from(size.0), f64::from(size.1));
+        // It closed just now, so its screen is there.
+        let _ = self.layout.float(WindowId(id), None, size, screen);
+        self.layout.focus(WindowId(used.unwrap_or(id)));
+        true
+    }
 }
 
 #[cfg(test)]
@@ -85,6 +127,50 @@ mod tests {
             (listed[2].title.as_str(), listed[2].app.as_str()),
             ("mail window", "mail")
         );
+    }
+
+    #[test]
+    fn a_late_dialog_leaves_the_row_as_it_was() {
+        let mut desk = desk(3);
+        desk.focus(1);
+        let (row_before, before) = (desk.shown(), desk.before());
+        let id = desk.open(told("clock"), 0).unwrap();
+        assert!(desk.float_new(id, before, (400, 300)));
+        assert!(!desk.float_new(id, before, (400, 300)), "it floats");
+        assert!(!desk.float_new(99, before, (400, 300)));
+        let (screen, area) = desk.place_of(id).unwrap();
+        let [x, y, w, h] = screen.free;
+        assert_eq!(area[2..], [400, 300]);
+        assert!(
+            (2 * area[0] + 400 - 2 * x - w).abs() <= 2 && (2 * area[1] + 300 - 2 * y - h).abs() <= 2,
+            "{area:?}"
+        );
+        assert_eq!(desk.focused(), Some(id));
+        let row: Vec<_> = desk.shown().into_iter().filter(|(other, _)| *other != id).collect();
+        assert_eq!(row, row_before);
+        desk.close(id);
+        assert_eq!(desk.focused(), Some(1), "and the focus goes back");
+    }
+
+    #[test]
+    fn a_late_dialog_leaves_the_view_where_it_was() {
+        let mut desk = desk(1);
+        desk.open(told("mail"), 0).unwrap();
+        let (row, before) = (desk.shown(), desk.before());
+        let id = desk.open(told("clock"), 0).unwrap();
+        assert_ne!(desk.shown()[..2], row, "a column makes the others move");
+        assert!(desk.float_new(id, before, (400, 300)));
+        assert_eq!(desk.shown()[..2], row);
+    }
+
+    #[test]
+    fn a_late_dialog_takes_no_focus_from_what_a_person_chose() {
+        let mut desk = desk(2);
+        let before = desk.before();
+        let id = desk.open(told("clock"), 0).unwrap();
+        desk.focus(1);
+        assert!(desk.float_new(id, before, (400, 300)));
+        assert_eq!(desk.focused(), Some(1));
     }
 
     #[test]

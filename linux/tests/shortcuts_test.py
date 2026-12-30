@@ -21,6 +21,8 @@ BUILT_IN = pathlib.Path(__file__).resolve().parents[1] / "src/default.kdl"
 SHIPPED = pathlib.Path(__file__).resolve().parents[3] / "beonux-core/mkosi.extra/usr/share/beonux/niri/config.kdl"
 # The kernel of the test machine hears this one too, and starts it again.
 NOT_PRESSED = "Ctrl+Alt+Delete"
+# The pill of the window takes this one first, and does the same. See pill_test.py.
+OF_THE_PILL = "Mod+Alt+F"
 ROWS = {2: "1234567890", 16: "qwertyuiop", 30: "asdfghjkl", 44: "zxcvbnm"}
 ENGLISH = {sign: first + at for first, row in ROWS.items() for at, sign in enumerate(row)} | {
     "escape": 1, "minus": 12, "equal": 13, "tab": 15, "bracketleft": 26, "bracketright": 27, "return": 28,
@@ -93,7 +95,8 @@ class ShortcutTests(trial.Trial):
             names = names_in(settings) if settings.exists() else []
             self.assertTrue(not settings.exists() or len(names) > least, f"{settings} has too few shortcuts")
             self.assertEqual(len(names), len(set(names)), f"{settings} has a shortcut twice")
-        self.assertEqual(self.press_all(), [NOT_PRESSED])
+        others = {NOT_PRESSED, OF_THE_PILL}
+        self.assertEqual(self.press_all(), [name for name in self.names if name in others])
 
 
 class English(ShortcutTests):

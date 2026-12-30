@@ -50,7 +50,7 @@ mod veil;
 
 pub use corners::Corners;
 pub use desk::{Desk, Screen, Told};
-pub use dock::Listed;
+pub use dock::{Before, Listed};
 pub use float::Drag;
 pub use glass::Glass;
 pub use part::{ARMS, EDGES, Part};

@@ -20,7 +20,7 @@ use crate::{
     watch::Watch,
 };
 use makiniri_desk::{
-    Desk, Drag,
+    Before, Desk, Drag,
     setup::{Keyboard, Setup},
 };
 use makiniri_ipc::Shape;
@@ -104,6 +104,15 @@ pub struct Protocols {
     pub share: crate::share::Share,
 }
 
+/// Windows that have come and shown nothing yet.
+#[derive(Default)]
+pub struct Coming {
+    /// Those that float, and have not said their size.
+    pub sizeless: Vec<u32>,
+    /// Those in a column, and what a person had when each came.
+    pub fresh: Vec<(u32, Before)>,
+}
+
 /// The window manager.
 pub struct Wm {
     pub display: DisplayHandle,
@@ -161,8 +170,8 @@ pub struct Wm {
     pub gliding: bool,
     /// Those that show the open windows.
     pub docks: Docks,
-    /// Floating windows that have not shown their size yet.
-    pub sizeless: Vec<u32>,
+    /// Windows without a picture yet.
+    pub coming: Coming,
     /// When a person last clicked or typed in the shell.
     pub shell_used: Option<Instant>,
     /// The touchpads that are plugged in.
@@ -237,7 +246,7 @@ impl Wm {
             dirty: true,
             gliding: false,
             docks: Docks::default(),
-            sizeless: Vec::new(),
+            coming: Coming::default(),
             shell_used: None,
             pads: Vec::new(),
             boards: Vec::new(),

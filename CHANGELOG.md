@@ -36,6 +36,9 @@ All notable changes are recorded here, in the form of
   no title of a terminal in the lists for the shell.
 ### Added
 
+- On Linux, a window of one size that says so only with its first picture, as those of GTK do, floats in the middle. It took
+  a column of its own and pushed the others out of sight. The others and the view stay where they were.
+- On Linux, a window with an error offers Close too, in place of Keep in view.
 - On Linux, the handle has the accent while the pointer is on it. With `first-pill` in the settings, the first window that a
   person opens shows its pill by itself, once. Typing puts a pill away.
 - Lean proves for a model of the rule that an agent has nothing of a terminal without a yes to this very window.

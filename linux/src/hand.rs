@@ -159,8 +159,8 @@ impl Wm {
     /// The app gets this key. Who types is done with the pill.
     fn goes_on(&mut self, key: Keysym) -> FilterResult<Pressed> {
         if key.key_char().is_some() {
-            self.desk.keep_pill(None);
-            self.dirty = true;
+            // Nothing is drawn anew for a letter when there was none.
+            self.dirty |= self.desk.keep_pill(None);
         }
         FilterResult::Forward
     }

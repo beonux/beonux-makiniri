@@ -55,6 +55,18 @@ impl Strip {
         self.uncover();
     }
 
+    /// The place on the strip that is at the left edge of the screen.
+    #[must_use]
+    pub fn view(&self) -> f64 {
+        self.view_x
+    }
+
+    /// Show the strip from this place on, and the focused column in any case.
+    pub fn show_from(&mut self, view: f64) {
+        self.view_x = view;
+        self.reveal_focus();
+    }
+
     fn place_view(&mut self) {
         let previous = std::mem::replace(&mut self.shown, self.focus);
         let Some((left, right)) = self.span(self.focus) else {

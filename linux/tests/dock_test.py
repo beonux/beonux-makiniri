@@ -117,6 +117,20 @@ class DockTests(Trial):
         windows = {w["id"]: w["layout"] for w in self.ask("Windows")["Ok"]["Windows"]}
         self.assertEqual(windows[4]["window_size"], [300, 200])
 
+    def test_a_dialog_that_says_its_size_late_floats(self):
+        """GTK says it with the first picture. It stood in a column of its own and pushed the others away."""
+
+        def layouts():
+            return {w["id"]: w["layout"] for w in self.ask("Windows")["Ok"]["Windows"]}
+
+        before = layouts()
+        self.start([sys.executable, str(HERE / "guest.py"), "late"])
+        time.sleep(0.8)
+        after = layouts()
+        self.assertEqual(after[max(after)]["window_size"], [420, 220])
+        self.assertTrue(self.ask("Windows")["Ok"]["Windows"][-1]["is_floating"])
+        self.assertEqual({key: after[key] for key in before}, before)
+
     def test_a_window_of_one_size_may_change_it(self):
         """As the question for a password does when it has more to say."""
         guest = self.start([sys.executable, str(HERE / "guest.py"), "fixed"])

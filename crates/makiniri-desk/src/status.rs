@@ -168,6 +168,8 @@ pub fn offers(role: Role, status: Status) -> Vec<&'static Offer> {
     let all: &[&'static Offer] = match (role, status) {
         (Role::Agent, Status::AwaitingApproval) => &[&APPROVE, &DIFF, &YIELD, &TERMINATE],
         (Role::Agent, _) => &[&DIFF, &YIELD, &TERMINATE],
+        // A window with an error is one that a person may well want to close.
+        (_, Status::Error) => &[&WIDTH, &YIELD, &DISMISS],
         (Role::Reference | Role::Editor, _) => &[&WIDTH, &PIN, &YIELD, &DISMISS],
     };
     let seen = (status == Status::Error).then_some(&ACKNOWLEDGE);
@@ -225,6 +227,15 @@ mod tests {
                 let keys: BTreeSet<_> = all().map(|o| o.keys).collect();
                 assert_eq!(keys.len(), all().count(), "each has keys of its own");
                 assert_eq!(offers[0] == &ACKNOWLEDGE, status == Status::Error);
+                let end = if role == Role::Agent {
+                    TERMINATE.name
+                } else {
+                    DISMISS.name
+                };
+                assert!(
+                    offers.iter().any(|o| o.name == end),
+                    "{role:?} {status:?}: it can always be closed"
+                );
                 let asks = offers.contains(&&APPROVE);
                 assert_eq!(asks, (role, status) == (Role::Agent, Status::AwaitingApproval));
             }
