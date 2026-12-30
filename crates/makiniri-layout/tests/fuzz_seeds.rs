@@ -5,6 +5,9 @@
 //! replayed through the fuzz target's own body, so a regression fails the
 //! gate without a fuzzer installed (`~/Code/AGENTS.md` 6.1).
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 use std::path::Path;
 
 #[test]

@@ -35,6 +35,8 @@ pub struct Hands {
     pub tap: Option<crate::rest::Rest>,
     /// The finger that may ask for a menu.
     pub rests: Option<crate::rest::Rest>,
+    /// An accent that waits for its letter.
+    pub accents: crate::accents::Accents,
     /// At the keyboard on the screen.
     pub typing: crate::typing::Typing,
 }

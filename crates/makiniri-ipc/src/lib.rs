@@ -14,6 +14,9 @@
 //! in through an [`Inbox`], and lines come out into an [`Outbox`]. Both
 //! have a limit, because any program of the person can connect.
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 mod act;
 mod agent;
 pub mod client;

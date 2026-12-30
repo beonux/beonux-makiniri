@@ -13,6 +13,9 @@
 //! changed meanwhile. The generator is in-house (xorshift), so a failing
 //! seed replays exactly; the failure prints the seed and every line sent.
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use makiniri_layout::protocol::Session;

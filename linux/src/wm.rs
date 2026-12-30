@@ -71,7 +71,7 @@ use smithay::{
         shm::{ShmHandler, ShmState},
         single_pixel_buffer::SinglePixelBufferState,
         socket::ListeningSocketSource,
-        text_input::TextInputManagerState,
+        text_input::{TextInputManagerState, TextInputSeat as _},
         viewporter::ViewporterState,
         xdg_activation::XdgActivationState,
     },
@@ -189,6 +189,9 @@ impl Wm {
         let mut protocols = Self::protocols(&handle);
         let mut seat = protocols.seats.new_wl_seat(&handle, "seat0");
         let (keyboard, mouse) = (add_keyboard(&mut seat, &setup)?, seat.add_pointer());
+        // Apps say which field takes text only to somebody who writes there, and
+        // GTK leaves the accents to them: see `accents`.
+        seat.text_input().set_compositor_input_method(true);
         let session = crate::input::start(events)?;
         let mut programs = programs(&setup);
         programs.tell("WAYLAND_DISPLAY", Some(&listen(display, events)?));

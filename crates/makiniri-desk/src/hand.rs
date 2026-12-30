@@ -142,6 +142,14 @@ pub fn is_terminal(app: &str) -> bool {
     TERMINALS.iter().any(|name| app.starts_with(name))
 }
 
+/// Whether all of this app is a field for text, whatever it says. Our own
+/// terminal says when a person writes in it, and a tap on what it wrote before
+/// is none.
+#[must_use]
+pub fn is_all_text(app: &str) -> bool {
+    is_terminal(app) && !app.to_ascii_lowercase().starts_with(TERMINALS[0])
+}
+
 /// `Mod+Shift+H`: the keys held, and the key.
 ///
 /// # Errors
@@ -206,6 +214,12 @@ pub fn name_of(held: Held, key: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn our_terminal_says_itself_when_a_person_writes() {
+        assert!(super::is_all_text("kitty") && super::is_terminal("org.beonux.Terminal"));
+        assert!(!super::is_all_text("org.beonux.Terminal") && !super::is_all_text("mail"));
+    }
 
     #[test]
     fn a_name_is_read_back_as_the_same_keys() {

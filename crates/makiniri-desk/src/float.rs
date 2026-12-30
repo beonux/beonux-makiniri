@@ -71,6 +71,7 @@ impl Desk {
     /// Take a window out of its column and let it float in the middle of
     /// its screen, or put it back.
     pub(crate) fn pop_out(&mut self, id: u32) {
+        self.forget_squeeze(id);
         self.set_full(id, false);
         let free = self.place_of(id).map(|(screen, _)| screen.free.map(f64::from));
         let Some(strip) = self.layout.strip_of(WindowId(id)) else {
@@ -144,6 +145,7 @@ impl Desk {
 
     /// The pointer is here now.
     pub fn drag(&mut self, drag: &Drag, to: (f64, f64)) {
+        self.forget_squeeze(drag.window);
         let id = WindowId(drag.window);
         let floats = self.floats(drag.window);
         let Some(strip) = self.layout.strip_of(id) else { return };

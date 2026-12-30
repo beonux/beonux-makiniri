@@ -9,7 +9,10 @@
 use crate::wm::Wm;
 use smithay::{
     reexports::{
-        wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3::{Request, ZwpTextInputV3},
+        wayland_protocols::wp::text_input::zv3::server::{
+            zwp_text_input_manager_v3::Request as Asked,
+            zwp_text_input_v3::{Request, ZwpTextInputV3},
+        },
         wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, backend::ClientId},
     },
     wayland::{Dispatch2, GlobalDispatch2},
@@ -22,14 +25,22 @@ enum Said {
     Nothing,
     /// What is written in it.
     Kind,
+    /// Where the next letter goes: left, top, width and height in the window.
+    Caret([i32; 4]),
     /// All that was said is true from now on.
     Done,
+    /// The program has a new field.
+    New,
 }
 
 /// Read a request of any program.
 fn said(request: &dyn Any) -> Said {
+    if let Some(Asked::GetTextInput { .. }) = request.downcast_ref() {
+        return Said::New;
+    }
     match request.downcast_ref() {
         Some(Request::SetContentType { .. }) => Said::Kind,
+        Some(Request::SetCursorRectangle { x, y, width, height }) => Said::Caret([*x, *y, *width, *height]),
         Some(Request::Commit) => Said::Done,
         _ => Said::Nothing,
     }
@@ -55,7 +66,9 @@ where
         let field = (resource as &dyn Any).downcast_ref::<ZwpTextInputV3>();
         match (said, field) {
             (Said::Kind, Some(field)) => state.hears_kind(field),
+            (Said::Caret(place), Some(field)) => state.hears_caret(field, place),
             (Said::Done, Some(field)) => state.hears_field(field),
+            (Said::New, _) => state.greets_field(client),
             _ => {}
         }
     }

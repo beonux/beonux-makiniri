@@ -6,6 +6,9 @@
 //! model's decisions fails here until the replies are recorded again,
 //! on purpose, with `makiniri-strip --replay`.
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 use makiniri_layout::replay::{HEADER, replay};
 use std::path::Path;
 

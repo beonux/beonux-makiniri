@@ -51,6 +51,8 @@ pub struct Desk {
     pub(crate) screens: Vec<Screen>,
     pub(crate) windows: BTreeMap<u32, Told>,
     pub(crate) kept: BTreeMap<u32, Kept>,
+    /// Floating windows that a bar left too little room, and what they had.
+    pub(crate) squeezed: BTreeMap<u32, crate::squeeze::Before>,
     /// The person wants no movement.
     pub(crate) still: bool,
     /// Windows on their way to a new place.
@@ -115,6 +117,7 @@ impl Desk {
             screens: Vec::new(),
             windows: BTreeMap::new(),
             kept: BTreeMap::new(),
+            squeezed: BTreeMap::new(),
             still: false,
             gliding: Glide::default(),
             names: Vec::new(),
@@ -175,6 +178,7 @@ impl Desk {
     /// left for windows on one; nothing changes then.
     pub fn set_screens(&mut self, mut screens: Vec<Screen>) -> Result<(), String> {
         screens.sort_by_key(|s| (s.area[0], s.area[1]));
+        let before = self.floating_now();
         if !screens.is_empty() {
             let mut names = self.names.clone();
             let mut displays = Vec::new();
@@ -186,6 +190,7 @@ impl Desk {
             self.names = names;
         }
         self.screens = screens;
+        self.squeeze(before);
         Ok(())
     }
 

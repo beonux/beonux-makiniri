@@ -26,6 +26,7 @@ from trial import HERE, Trial
 
 SHIFT, CONTROL, THIRD = 1, 4, 128
 LETTER_Q, NUMBER_7, NUMBER_1 = 16, 8, 2
+CARET, LETTER_E, LETTER_X = 41, 18, 45
 
 
 class TypingTests(Trial):
@@ -180,6 +181,78 @@ class TypingTests(Trial):
         self.tap(0.5, 0.05)
         self.assertNotIn(True, told(), "nor one on the keyboard itself")
 
+    def test_an_accent_and_a_letter_write_one_sign(self):
+        """GTK drops the first of the two keys, and waits for the window manager to write (^ and e gave e on image 235)."""
+        manager = self.app.bind("zwp_text_input_manager_v3")
+        field = self.app.new()
+        self.app.send(manager, 1, field, self.app.seat)
+        self.app.look(0.2)
+        self.assertIsNotNone(self.app.last_of(field, 0), "the app hears that somebody writes")
+
+        def written():
+            """The text that the field got, and what waits in it."""
+            self.app.look(0.2)
+            said = [(code, body[4 : 4 + struct.unpack("<I", body[:4])[0] - 1].decode()) for sender, code, body in self.app.heard
+                    if sender == field and code in (2, 3) and body[:4] != bytes(4)]
+            return [text for code, text in said if code == 3], [text for code, text in said if code == 2]
+
+        with keyboard() as press:
+            press("grave")
+            press("e")
+            self.assertEqual([key for key, *_ in self.heard()[0]], [CARET, CARET, LETTER_E, LETTER_E], "no field: the app gets both")
+            self.app.send(field, 1)
+            self.app.send(field, 7)
+            self.app.look(0.2)
+            for keys, text, waits, passed in (
+                (("grave", "e"), ["ê"], ["^"], []),
+                (("grave", "x"), ["^"], ["^"], [LETTER_X, LETTER_X]),
+                (("grave", "esc", "e"), [], ["^"], [LETTER_E, LETTER_E]),
+                (("e",), [], [], [LETTER_E, LETTER_E]),
+            ):
+                self.app.heard.clear()
+                for key in keys:
+                    press(key)
+                self.assertEqual(written(), (text, waits), keys)
+                got = [struct.unpack("<4I", body)[2] for sender, code, body in self.app.heard if (sender, code) == (self.keys, 3)]
+                self.assertEqual(got, passed, keys)
+            self.tap(0.5, 0.02)
+            self.app.heard.clear()
+            self.assertEqual([self.types(CARET), self.types(LETTER_E)], [{"Ok": "Handled"}] * 2)
+            self.assertEqual(written(), (["ê"], ["^"]), "on the screen as well")
+
+    def test_a_tap_beside_the_field_does_not_open_the_keyboard(self):
+        """On image 235 a tap on a row of System Settings opened it, as the search field was in use."""
+        manager = self.app.bind("zwp_text_input_manager_v3")
+        field = self.app.new()
+        self.app.send(manager, 1, field, self.app.seat)
+
+        def caret(top, high):
+            """The field says where its next letter goes."""
+            self.app.send(field, 6, 0, top, 2, high)
+            self.app.send(field, 7)
+            self.app.look(0.1)
+
+        told = self.wishes()
+        self.app.look(0.2)
+        self.app.send(field, 1)
+        self.app.send(field, 5, 0, 0)
+        caret(-900, 20)
+        time.sleep(1.1)
+        self.tap(0.75, 0.6)
+        self.assertEqual(told(), [], "a row far below the search field")
+        caret(-900, 20)
+        self.assertEqual(told(), [], "the field says the same again")
+        caret(-800, 20)
+        self.assertEqual(told(), [True], "the tap moved the caret, so it was in the text")
+        time.sleep(1.1)
+        self.tap(0.75, 0.6)
+        self.assertEqual(told(), [])
+        caret(0, 5000)
+        told()
+        time.sleep(1.1)
+        self.tap(0.75, 0.6)
+        self.assertEqual(told(), [True], "on the line of the caret")
+
     def test_a_field_for_text_opens_the_keyboard(self):
         """When a finger is in it. Nothing is asked of apps before, nor after a real key."""
         manager = self.app.bind("zwp_text_input_manager_v3")
@@ -197,13 +270,9 @@ class TypingTests(Trial):
         with keyboard() as press:
             self.app.heard.clear()
             use(True)
-            self.assertIsNone(self.app.last_of(field, 0), "no finger yet")
-            self.assertEqual(told(), [])
+            self.assertEqual(told(), [], "no finger yet")
             self.tap(0.75, 0.6)
-            self.app.look(0.2)
-            self.assertIsNotNone(self.app.last_of(field, 0), "the app hears that somebody writes")
-            use(True)
-            self.assertEqual(told(), [True])
+            self.assertEqual(told(), [True], "a finger in the window with that field")
             self.tap(0.75, 0.6)
             self.assertEqual(told(), [True], "the person had closed the keyboard, and the app says nothing new")
             use(False)
@@ -224,8 +293,7 @@ class TypingTests(Trial):
             use(True)
             press("a")
             self.app.look(0.2)
-            self.assertIsNotNone(self.app.last_of(field, 1), "a real key: all is as before")
-            self.assertEqual(told(), [True, False], "once, however often the app says it")
+            self.assertEqual(told(), [True, False], "once, however often the app says it, and a real key ends it")
             self.tap(0.75, 0.6)
             use(True)
             self.assertEqual(told(), [True], "a finger again, and the same field")

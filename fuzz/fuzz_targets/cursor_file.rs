@@ -5,6 +5,8 @@
 //! picture has as many pixels as it says. The first byte is the size asked.
 
 #![no_main]
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 use libfuzzer_sys::fuzz_target;
 

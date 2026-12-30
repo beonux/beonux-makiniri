@@ -44,10 +44,12 @@ impl Desk {
     }
 
     /// A window that chose its own size has it now, and its middle stays
-    /// where it was. It is no larger than the screen. Whether that changed
+    /// where it was. It is no larger than the screen. One that has less room
+    /// for now, as the keyboard is there, chose nothing. Whether that changed
     /// anything; a window that fills its screen or stands in a column stays.
     pub fn fit(&mut self, id: u32, size: (i32, i32)) -> bool {
-        let place = self.place_of(id).filter(|_| self.floats(id) && !self.is_full(id));
+        let is_free = self.floats(id) && !self.is_full(id) && !self.squeezed.contains_key(&id);
+        let place = self.place_of(id).filter(|_| is_free);
         let Some(([_, _, wide, high], [x, y, w, h])) = place.map(|(screen, area)| (screen.free, area)) else {
             return false;
         };

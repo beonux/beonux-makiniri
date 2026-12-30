@@ -147,6 +147,7 @@ impl Wm {
                     FilterResult::Intercept(Pressed::Hand(instead))
                 }
                 None if self.is_lost(held, key.modified_sym()) => FilterResult::Intercept(Pressed::LetGo),
+                None if self.is_part(held, key.modified_sym()) => FilterResult::Intercept(Pressed::LetGo),
                 None => FilterResult::Forward,
             },
         }
@@ -156,6 +157,12 @@ impl Wm {
     /// Alt and the others that are held go on.
     fn is_lost(&self, held: Held, key: Keysym) -> bool {
         self.setup.keyboard.hands && !key.is_modifier_key() && hand::is_lost(held, &self.app_in_use())
+    }
+
+    /// Whether this key is a part of a letter that two keys write. With
+    /// Control, Alt or Super it is a shortcut of the app.
+    fn is_part(&mut self, held: Held, key: Keysym) -> bool {
+        !(held.ctrl || held.alt || held.logo) && self.composes(key)
     }
 
     /// The shell shows for a moment which shortcut was used, on the screen in

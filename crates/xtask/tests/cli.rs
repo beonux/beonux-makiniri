@@ -3,6 +3,9 @@
 
 //! The gate's command line, run as `cargo xtask` runs it.
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 use std::process::Command;
 
 fn xtask(task: &str) -> std::io::Result<std::process::Output> {

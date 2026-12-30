@@ -6,6 +6,8 @@
 //! seeds through the same function (crates/makiniri-layout/tests/fuzz_seeds.rs).
 
 #![no_main]
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 use libfuzzer_sys::fuzz_target;
 

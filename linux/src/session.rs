@@ -83,7 +83,7 @@ impl Call {
 }
 
 /// Read the config file asked for, or else the person's, or else ours. One
-/// that cannot be read gives the plain setup, and says why: a person can
+/// that cannot be read gives the built-in setup, and says why: a person can
 /// always sign in.
 pub fn setup(asked: Option<&Path>) -> Setup {
     let first = config_file(asked);
@@ -98,7 +98,13 @@ pub fn setup(asked: Option<&Path>) -> Setup {
             Err(why) => eprintln!("makiniri: {}: {why}", path.display()),
         }
     }
-    Setup::default()
+    built_in()
+}
+
+/// What holds without any file: a person can open a terminal, go from window
+/// to window, and leave.
+fn built_in() -> Setup {
+    Setup::read(include_str!("default.kdl"), &|_| None).unwrap_or_default()
 }
 
 /// The config file asked for, or else the person's, or else ours.
@@ -268,6 +274,20 @@ mod tests {
                 .iter()
                 .any(|(file, _)| file.as_path() == std::path::Path::new(SYSTEM))
         );
+    }
+
+    #[test]
+    fn without_a_file_a_person_can_open_a_terminal_and_leave() {
+        let setup = super::built_in();
+        assert_eq!(setup.left, Vec::<String>::new());
+        let held = |ctrl, alt, logo| makiniri_desk::setup::Held {
+            ctrl,
+            alt,
+            logo,
+            ..Default::default()
+        };
+        assert!(setup.does(held(false, false, true), "Return", false).is_some());
+        assert!(setup.does(held(true, true, false), "Delete", false).is_some());
     }
 
     #[test]

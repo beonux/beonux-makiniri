@@ -14,7 +14,7 @@ use smithay::{
     input::keyboard::{Keycode, ModifiersState, xkb},
     reexports::{
         wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3::ZwpTextInputV3,
-        wayland_server::{Resource, backend::ObjectId},
+        wayland_server::{Client, Resource, backend::ObjectId},
     },
     utils::{Logical, Point, SERIAL_COUNTER},
     wayland::text_input::{TextInputActivation, TextInputSeat},
@@ -25,6 +25,8 @@ use std::time::{Duration, Instant};
 pub const NAME: &str = "beonux:keyboard";
 /// How long after the finger left a key may still be asked for.
 const LEFT: Duration = Duration::from_secs(1);
+/// The height of a fingertip: a tap this near to the line of the caret means it.
+const FINGER: i32 = 44;
 const LOCK: u32 = 1 << 1;
 const CONTROL: u32 = 1 << 2;
 const ALT: u32 = 1 << 3;
@@ -50,6 +52,13 @@ pub struct Typing {
     field: bool,
     /// The one that said what is written in it, until it has said all.
     kind: Option<ObjectId>,
+    /// Where the next letter goes in that window.
+    caret: Option<[i32; 4]>,
+    /// The same, until the field has said all.
+    moves: Option<(ObjectId, [i32; 4])>,
+    /// When it moved last, and when a finger tapped beside it.
+    moved: Option<Instant>,
+    beside: Option<Instant>,
     /// The layout in use, to read what a key says.
     map: Option<xkb::Keymap>,
 }
@@ -69,6 +78,17 @@ impl Typing {
     fn is_near(&self) -> bool {
         self.left.is_none_or(|left| left.elapsed() < LEFT)
     }
+}
+
+/// Whether that was a moment ago.
+fn is_fresh(when: Option<Instant>) -> bool {
+    when.is_some_and(|when| when.elapsed() < LEFT)
+}
+
+/// Whether a tap this far down in a window is on the line of the caret.
+fn is_on_line(down: f64, [_, y, _, high]: [i32; 4]) -> bool {
+    let line = f64::from(y - FINGER / 2)..f64::from(y.saturating_add(high) + FINGER / 2);
+    line.contains(&down)
 }
 
 /// What this key says there: a sign, the accent it waits with, or nothing.
@@ -116,11 +136,7 @@ impl Wm {
     pub fn with_finger(&mut self, on: bool) {
         if std::mem::replace(&mut self.hands.typing.touch, on) != on {
             self.tell_all(&self.touch_used());
-            // Apps say that they want text only to somebody who writes it. For a
-            // person with real keys nobody does, and all stays as it is.
-            let seat = self.seat.clone();
-            seat.text_input().set_compositor_input_method(on);
-            self.no_field();
+            self.with_text(false);
         }
     }
 
@@ -138,13 +154,29 @@ impl Wm {
 
     /// The app in use has no field for text in use any more, or is another one.
     pub fn no_field(&mut self) {
-        self.hands.typing.field = false;
+        let typing = &mut self.hands.typing;
+        (typing.field, typing.caret, typing.moved, typing.beside) = (false, None, None, None);
+        self.hands.accents.reset();
         self.with_text(false);
+    }
+
+    /// A program that is in use already has a new field. Smithay tells such a
+    /// field that somebody writes only for an input method of another program.
+    pub fn greets_field(&mut self, client: &Client) {
+        let texts = self.seat.text_input();
+        if texts.focus().and_then(|surface| surface.client()).as_ref() == Some(client) {
+            texts.enter();
+        }
     }
 
     /// A field says what is written in it.
     pub fn hears_kind(&mut self, field: &ZwpTextInputV3) {
         self.hands.typing.kind = Some(field.id());
+    }
+
+    /// And where its next letter goes.
+    pub fn hears_caret(&mut self, field: &ZwpTextInputV3, place: [i32; 4]) {
+        self.hands.typing.moves = Some((field.id(), place));
     }
 
     /// It has said all. In use it counts, once: it speaks at every letter.
@@ -155,26 +187,47 @@ impl Wm {
         let mut used = false;
         let texts = self.seat.text_input().clone();
         texts.with_active_text_input(|active, _| used = active == field);
-        let new = said && used && !std::mem::replace(&mut self.hands.typing.field, true);
-        let typing = &self.hands.typing;
+        let typing = &mut self.hands.typing;
+        let caret = typing
+            .moves
+            .take()
+            .filter(|(of, _)| used && *of == field.id())
+            .map(|(_, place)| place);
+        let moves = caret.is_some() && caret != typing.caret;
+        if moves {
+            (typing.caret, typing.moved) = (caret, Some(Instant::now()));
+        }
+        let new = said && used && !std::mem::replace(&mut typing.field, true);
         let there = texts.focus().map(|surface| root(&surface).id());
-        if new && (typing.owner.is_some() || typing.place == there) {
+        let here = typing.owner.is_some() || typing.place == there;
+        if here && (new || moves && typing.field && is_fresh(typing.beside)) {
             self.with_text(true);
         }
     }
 
     /// A finger left without having moved. An app may say only once that a
     /// field is in use, so a touch into its window asks for the keyboard again,
-    /// which may be closed. A terminal is such a field, whatever it says.
+    /// which may be closed: on the line of the caret, or where the caret goes
+    /// then. A button beside the field does not. A terminal is such a field,
+    /// whatever it says.
     pub fn tapped(&mut self) {
-        let at = self.hands.tap.take().and_then(|tap| self.under(tap.at()));
-        let Some(touched) = at.map(|(surface, _)| root(&surface)) else {
+        let Some(at) = self.hands.tap.take().map(|tap| tap.at()) else {
             return;
         };
+        let Some((surface, corner)) = self.under(at) else {
+            return;
+        };
+        let touched = root(&surface);
+        let typing = &mut self.hands.typing;
+        let on = typing
+            .caret
+            .is_none_or(|caret| surface == touched && is_on_line(at.y - corner.y, caret));
+        let means = on || is_fresh(typing.moved);
+        typing.beside = (!means).then(Instant::now);
         let used = self.seat.text_input().focus().map(|surface| root(&surface));
         let window = self.window_of(&touched);
-        let terminal = hand::is_terminal(&self.app_in_use()) && window.is_some() && window == self.desk.focused();
-        if terminal || (self.hands.typing.field && used == Some(touched)) {
+        let terminal = hand::is_all_text(&self.app_in_use()) && window.is_some() && window == self.desk.focused();
+        if terminal || (means && self.hands.typing.field && used == Some(touched)) {
             self.with_text(true);
         }
     }
@@ -237,6 +290,10 @@ impl Wm {
         let key = Keycode::new(code + 8);
         let Some((layout, map)) = self.layout() else { return };
         let way = way(map, key, layout, level).unwrap_or(0);
+        let sign = map.key_get_syms_by_level(key, layout, level).first().copied();
+        if !ctrl && sign.is_some_and(|sign| self.composes(sign)) {
+            return;
+        }
         self.press(Sign(key, way), if ctrl { CONTROL } else { 0 });
     }
 

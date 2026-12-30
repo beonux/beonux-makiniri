@@ -32,6 +32,7 @@ anneal: ## What is proved about the Rust code itself (needs cargo-anneal 0.2.0-a
 source: ## Source checks only: SPDX, em dash, observation-only, dependency baseline
 	cargo xtask source
 	python3 scripts/check_names.py
+	python3 scripts/check_unsafe.py linux/src/card.rs linux/src/copy.rs linux/src/wm.rs
 
 swift: ## Build, test and lint the Swift package, with and without private symbols
 	cargo xtask swift

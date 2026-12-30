@@ -12,6 +12,9 @@
 //! and how each of its nodes was read, and exits;
 //! `--help` prints every command, from the action registry.
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 use makiniri_layout::{actions, config, replay};
 use std::fs::{File, OpenOptions};
 use std::io::Write;

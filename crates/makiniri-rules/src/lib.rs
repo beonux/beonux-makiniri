@@ -12,6 +12,8 @@
 //! Each works along one direction, across or down.
 
 #![no_std]
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 pub mod agent;
 pub mod lock;

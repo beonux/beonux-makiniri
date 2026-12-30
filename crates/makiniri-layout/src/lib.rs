@@ -20,6 +20,9 @@
 //! A [`Layout`] holds the strips: displays left to right, each with its
 //! workspaces top to bottom, one strip each.
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 pub mod actions;
 mod actions_table;
 pub mod config;

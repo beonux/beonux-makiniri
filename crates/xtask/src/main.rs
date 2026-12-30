@@ -9,6 +9,9 @@
 //! runs the tools, which is why it is the one file the coverage rule
 //! exempts (`coverage::EXEMPT`).
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 mod bench;
 mod checks;
 mod coverage;

@@ -3,6 +3,9 @@
 
 //! `makiniri-strip` as the strip preview runs it: a child process on pipes.
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 

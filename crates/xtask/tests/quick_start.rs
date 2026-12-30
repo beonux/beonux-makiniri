@@ -7,6 +7,9 @@
 //! the person's own `build/` and signing identity are left alone.
 //! Opening the app and tiling need a desktop and the Accessibility
 //! grant, which the window tests cover. macOS only, like the app.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
 #![cfg(target_os = "macos")]
 
 use std::path::Path;

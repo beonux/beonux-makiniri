@@ -6,6 +6,9 @@
 //! own: settings and the Accessibility grant are left alone here.
 //! Makiniri and the script are macOS only (`codesign`, `ditto`,
 //! `tccutil`), so these run in the macOS gate, not the Linux MSRV build.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
 #![cfg(target_os = "macos")]
 
 use std::fs;

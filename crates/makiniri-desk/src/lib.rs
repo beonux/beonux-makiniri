@@ -16,6 +16,9 @@
 //!
 //! [`Layout`]: makiniri_layout::Layout
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 mod cluster;
 mod corners;
 pub mod cursor;
@@ -38,6 +41,7 @@ pub mod setup;
 mod shelf;
 mod shell;
 mod spring;
+mod squeeze;
 mod status;
 mod swipe;
 mod veil;

@@ -5,6 +5,9 @@
 //! own test binary: a child spawned by a parallel test can hold the
 //! dropped pipe open for a moment, which made this flaky beside others.
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 use std::io::Write;
 use std::process::{Command, Stdio};
 

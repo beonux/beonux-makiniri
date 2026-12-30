@@ -8,6 +8,9 @@
 //! still be reached. A failure prints the seed and the
 //! steps.
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 use std::collections::BTreeSet;
 
 use makiniri_layout::{Layout, Rect, Strip, WindowId};

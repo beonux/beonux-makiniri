@@ -1,0 +1,32 @@
+// What holds without a settings file, so that a person can always open a terminal and leave.
+// Your own file is ~/.config/niri/config.kdl; docs/CONFIG.md says what it can hold.
+input {
+    keyboard {
+        numlock
+    }
+    touchpad {
+        tap
+        natural-scroll
+    }
+}
+
+binds {
+    Mod+Return repeat=false hotkey-overlay-title="Terminal" { spawn-sh "for name in \"$TERMINAL\" beonux-terminal kitty foot alacritty ghostty konsole gnome-terminal xterm; do [ -n \"$name\" ] && command -v \"$name\" >/dev/null && exec \"$name\"; done"; }
+    Mod+Tab repeat=false hotkey-overlay-title="Overview" { toggle-overview; }
+    Mod+Q repeat=false hotkey-overlay-title="Close the window" { close-window; }
+    Mod+M repeat=false hotkey-overlay-title="Put the window away" { minimize-window; }
+
+    Mod+Alt+Left hotkey-overlay-title="Go to the window on the left" { focus-column-or-monitor-left; }
+    Mod+Alt+Right hotkey-overlay-title="Go to the window on the right" { focus-column-or-monitor-right; }
+    Mod+Alt+Up hotkey-overlay-title="Go to the window above" { focus-window-up; }
+    Mod+Alt+Down hotkey-overlay-title="Go to the window below" { focus-window-down; }
+    Mod+Alt+Ctrl+Left hotkey-overlay-title="Move the window left" { move-column-left-or-to-monitor-left; }
+    Mod+Alt+Ctrl+Right hotkey-overlay-title="Move the window right" { move-column-right-or-to-monitor-right; }
+    Mod+Alt+R repeat=false hotkey-overlay-title="Change the width of the window" { switch-preset-column-width; }
+    Mod+Alt+Return repeat=false hotkey-overlay-title="Let the window float, or put it back" { toggle-window-floating; }
+    Mod+Alt+D repeat=false hotkey-overlay-title="Show the desktop" { show-desktop; }
+    Mod+Alt+Page_Up repeat=false hotkey-overlay-title="Go to the workspace above" { focus-workspace-up; }
+    Mod+Alt+Page_Down repeat=false hotkey-overlay-title="Go to the workspace below" { focus-workspace-down; }
+
+    Ctrl+Alt+Delete repeat=false hotkey-overlay-title="Leave" { quit; }
+}
