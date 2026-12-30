@@ -92,7 +92,7 @@ fn all_named(line: &[i32], names: &[String], runs: impl Fn(i32) -> Option<PathBu
 }
 
 /// Whether this program may look. Without a list, each one may.
-fn may_look(pid: Option<i32>, names: Option<&[String]>) -> bool {
+pub fn may_look(pid: Option<i32>, names: Option<&[String]>) -> bool {
     let Some(names) = names else { return true };
     let Some(pid) = pid else { return false };
     let own = std::process::id().cast_signed();

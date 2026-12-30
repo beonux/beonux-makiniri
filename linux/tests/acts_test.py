@@ -6,6 +6,7 @@
 Run it as `session_test.py` is run. It takes about forty seconds.
 """
 
+import itertools
 import pathlib
 import queue
 import sys
@@ -244,6 +245,49 @@ class TerminalTests(Acts):
                 agent.ask("End")
                 time.sleep(0.3)
 
+    def test_an_agent_has_no_other_way_to_a_terminal(self):
+        """Its connection takes no picture as a tool does, and hears of no title in the lists for the shell."""
+        self.terminal()
+        path = pathlib.Path(self.folder.name) / "terminal.png"
+        with pointer() as go:
+            agent = self.allowed_to_act(go)
+            wish = {"id": 2, "path": str(path), "write_to_disk": True, "show_pointer": False}
+            self.assertIn("Err", agent.ask_plainly({"Action": {"ScreenshotWindow": wish}}))
+            self.assertFalse(path.exists())
+            windows = agent.ask_plainly("Windows")["Ok"]["Windows"]
+            self.assertEqual({w["title"] for w in windows if w["id"] == 2}, {""})
+            self.assertEqual(agent.ask_plainly("FocusedWindow")["Ok"]["FocusedWindow"]["title"], "")
+            self.assertEqual(agent.ask_plainly("EventStream"), {"Ok": "Handled"})
+            time.sleep(0.4)
+            agent.socket.sendall(b'"Version"\n')
+            told = list(itertools.takewhile(lambda line: "Version" not in line, agent.lines))
+            self.assertIn("WindowsChanged", str(told))
+            self.assertNotIn("kitty says", str(told))
+            self.assertIn("kitty says", str(self.ask("Windows")), "the shell hears it")
+
+    def test_a_terminal_with_the_name_of_our_settings_is_not_seen(self):
+        """A program chooses its own name. There is no question about it either."""
+        self.terminal("org.beonux.Settings", "337755", "ptmx")
+        with pointer() as go:
+            agent = self.allowed_to_act(go)
+            self.assertNotIn(self.GREEN, colours(agent.see()["Picture"]["path"])[2])
+            self.assertEqual(agent.see(window=2), "no_window")
+            self.assertNotIn(2, [w["id"] for w in agent.ask("Windows")["Windows"]])
+            self.assertEqual(agent.ask({"Terminal": {"window": 2}}), "off_limits")
+
+    def test_a_window_stays_a_terminal_when_its_program_has_ended(self):
+        """What was written there may still be seen."""
+        with pointer() as go:
+            agent = self.allowed_to_act(go)
+            window = [sys.executable, str(HERE / "hears.py"), "org.beonux.Editor", "337755", "ptmx"]
+            program = self.start(window)
+            program.stdout.readline()
+            time.sleep(0.4)
+            self.assertEqual(agent.see(window=2), "terminal")
+            print(file=program.stdin, flush=True)
+            time.sleep(0.4)
+            self.assertEqual(agent.see(window=2), "terminal")
+
     def test_a_yes_opens_this_terminal_and_no_other(self):
         """The next one is a new question."""
         with pointer() as go:
@@ -300,6 +344,16 @@ class TerminalTests(Acts):
             self.assertEqual(agent.ask(yes), "not_granted")
             self.assertEqual(self.answer(go, shown, True, press=False), "not_granted")
             self.assertEqual(self.through(shown, "Resume"), "not_granted", "that is no answer")
+            self.assertEqual(agent.see(window=2), "asking")
+
+    def test_a_yes_to_a_terminal_comes_from_the_program_with_the_stop_button(self):
+        """Another one that draws a question of its own, and gets the press, cannot bring it."""
+        self.terminal()
+        with pointer() as go:
+            agent, _ = self.allowed(go, asks=True, may=True)
+            self.assertEqual(agent.ask({"Terminal": {"window": 2}}), "asking")
+            other = self.question()
+            self.assertEqual(self.answer(go, other, True), "not_granted")
             self.assertEqual(agent.see(window=2), "asking")
 
     def test_a_terminal_that_closes_takes_its_question_along(self):

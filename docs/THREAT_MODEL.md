@@ -45,7 +45,7 @@ Figure 1. Who asks the window manager. A program in a sandbox gets the least, an
 | T2 | A second program takes the lock | It is refused while one holds it | `test_a_second_lock_is_refused` in the same file |
 | T3 | A shared screen shows the desktop after it was locked | It shows the lock, and a shared window stands still | `test_a_shared_screen_that_is_locked_shows_the_lock` in [share_test.py](../linux/tests/share_test.py) |
 | T4 | A program in a sandbox draws over others, locks the screen or reads the clipboard | These ways are not offered to it | `trusted` in [named.rs](../linux/src/named.rs); `test_a_sandbox_sees_less` in [programs_test.py](../linux/tests/programs_test.py) |
-| T5 | A program takes pictures of the screen without a question | With `pictures-by` in the settings, only the named programs may, and only when all that started them are named | [named.rs](../linux/src/named.rs) and its tests |
+| T5 | A program takes pictures of the screen without a question | With `pictures-by` in the settings, only the named programs may, and only when all that started them are named. The picture of one window over the socket has the same rule, and an agent takes none there | [named.rs](../linux/src/named.rs), [shell.rs](../linux/src/shell.rs) and their tests |
 | T6 | A program draws a false question of the desktop | Names that begin with `beonux:` are for the named programs | `may_draw` in [named.rs](../linux/src/named.rs) |
 | T7 | A program answers a question for the person | Only a press of a person on the question counts | `test_no_program_answers_for_the_person` in [agent_test.py](../linux/tests/agent_test.py), `test_no_program_approves` in [pill_test.py](../linux/tests/pill_test.py) |
 | T8 | An agent sees or does more than it was allowed | It works only after a yes, waits when the person touches anything, and ends at the lock. Terminals and System Settings are closed to it | [agent_test.py](../linux/tests/agent_test.py), [acts_test.py](../linux/tests/acts_test.py); the rule is proved in [agent](../crates/makiniri-rules/proofs/anneal/agent) |
@@ -65,7 +65,9 @@ Figure 1. Who asks the window manager. A program in a sandbox gets the least, an
   sandbox may take pictures, and draw the names that begin with `beonux:`.
 - **The socket.** It lies in the folder that only this user can read
   ([shell.rs](../linux/src/shell.rs)). Each program of the same user can use
-  it, for example to close a window.
+  it, for example to close a window or to read the titles of all windows. An
+  agent hears no title of a terminal on the connection on which it asks, but
+  outside of a sandbox it can open a second one as any other program.
 - **What an app shows to an agent.** A page can hold words that mislead an
   agent. The person can stop it at any time.
 - **Drivers and Smithay.** The graphics driver, the input libraries and

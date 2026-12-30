@@ -168,6 +168,9 @@ class NamedTests(blur_test.Glass):
         self.assertEqual(self.camera(), [])
         shares = self.start([sys.executable, str(HERE / "caller.py"), "screen"])
         self.assertEqual(shares.communicate(timeout=5)[0], "", "nor does it get the screen as a film")
+        alone = pathlib.Path(self.folder.name) / "alone.png"
+        self.assertIn("Err", self.act("ScreenshotWindow", id=1, path=str(alone)), "nor a window over the socket")
+        self.assertFalse(alone.exists())
         self.config.write_text(self.start_of_all, encoding="utf-8")
         time.sleep(1)
         self.assertEqual(self.camera(), share_test.names(BLACK, WINDOW, ACCENT), "without the line each one may")

@@ -15,10 +15,13 @@ use crate::{
     acts::{No, Shown},
     kept::kept,
     noted::Noted,
-    terminals::Kind,
+    terminals::{Kind, brings_yes},
     wm::Wm,
 };
-use makiniri_desk::{setup::Agents as May, terminals::Terminals};
+use makiniri_desk::{
+    setup::Agents as May,
+    terminals::{Held, Terminals},
+};
 use makiniri_ipc::{Agent, Asks, agent_changed, agent_state, agent_windows, failed, handled};
 use makiniri_rules::agent::{Event, Grant};
 use smithay::{
@@ -28,6 +31,7 @@ use smithay::{
     utils::{Logical, Point},
 };
 use std::{
+    cell::RefCell,
     collections::BTreeMap,
     path::PathBuf,
     time::{Duration, Instant},
@@ -83,6 +87,8 @@ pub struct Agents {
     pub noted: Noted,
     /// What the person said about each terminal.
     pub terminals: Terminals,
+    /// The windows that held one, whoever asks.
+    pub held: RefCell<Held>,
 }
 
 impl Default for Agents {
@@ -114,6 +120,7 @@ impl Default for Agents {
             used_window: None,
             noted: Noted::default(),
             terminals: Terminals::default(),
+            held: RefCell::default(),
         }
     }
 }
@@ -233,6 +240,8 @@ impl Wm {
         if !self.agents.grant.accepts() {
             return no("busy", "an agent has asked already");
         }
+        // From now on it is remembered which windows hold a terminal.
+        let _ = self.closed_windows();
         let agents = &mut self.agents;
         agents.grant = agents.grant.after(Event::Ask);
         agents.asker = id;
@@ -261,7 +270,8 @@ impl Wm {
             return handled();
         };
         let read = self.agents.read.is_some_and(|since| since.elapsed() >= READ);
-        if !self.agent_pressed(pid, |name| name == QUESTION) || !read {
+        let is_stranger = terminal && !brings_yes(pid, self.agents.shell);
+        if is_stranger || !self.agent_pressed(pid, |name| name == QUESTION) || !read {
             return no("not_granted", "only a person can allow this, on the question");
         }
         if terminal {
@@ -316,8 +326,8 @@ impl Wm {
     fn agent_windows(&self) -> String {
         let windows = self.desk.listed().into_iter().filter_map(|w| match self.kind_of(w.id) {
             Kind::Hidden => None,
-            _ if self.agent_may_read(w.id) => Some((w.id.into(), w.app, w.title)),
-            _ => Some((w.id.into(), w.app, String::new())),
+            Kind::Terminal if !self.agents.terminals.may(w.id) => Some((w.id.into(), w.app, String::new())),
+            _ => Some((w.id.into(), w.app, w.title)),
         });
         agent_windows(&windows.collect::<Vec<_>>())
     }
@@ -419,14 +429,17 @@ impl Wm {
             self.shell.tell(self.agents.asker, &agent_state(heard, why));
         }
         if self.agents.told.0 != seen {
-            self.tell_all(&agent_changed(seen.as_ref()));
+            let silent = seen.as_ref().map(Asks::without_title);
+            self.tell_each(&[agent_changed(seen.as_ref())], &[agent_changed(silent.as_ref())]);
             self.agents.told.0 = seen;
         }
     }
 
     /// What a program that begins to listen must know.
-    pub fn agent_now(&self) -> String {
-        agent_changed(self.agents.told.0.as_ref())
+    pub fn agent_now(&self, is_agent: bool) -> String {
+        let told = self.agents.told.0.as_ref();
+        let silent = told.filter(|_| is_agent).map(Asks::without_title);
+        agent_changed(silent.as_ref().or(told))
     }
 
     /// A button or a finger went down or up here.

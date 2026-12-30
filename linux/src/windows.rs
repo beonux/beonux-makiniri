@@ -301,6 +301,7 @@ impl XdgShellHandler for Wm {
         self.new.retain(|w| !is(w, top.wl_surface()));
         if let Some(id) = self.window_of(top.wl_surface()) {
             self.windows.remove(&id);
+            self.agents.held.borrow_mut().forget(id);
             self.sizeless.retain(|other| *other != id);
             self.desk.close(id);
         }
