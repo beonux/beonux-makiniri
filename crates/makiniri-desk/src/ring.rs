@@ -149,8 +149,9 @@ pub fn ring(area: [i32; 4], radius: i32, status: Status, focused: bool, step: Op
     }
 }
 
-/// The handle at the top of a window: a bar with round ends.
-pub(crate) fn make_handle(area: [i32; 4]) -> Line {
+/// The handle at the top of a window: a bar with round ends, in the accent
+/// while the pointer is on it.
+pub(crate) fn make_handle(area: [i32; 4], is_pointed: bool) -> Line {
     let form = Form {
         frame: area,
         radius: area[3] / 2,
@@ -160,7 +161,7 @@ pub(crate) fn make_handle(area: [i32; 4]) -> Line {
     };
     Line {
         form: Some(form),
-        ..plain(area, QUIET)
+        ..plain(area, if is_pointed { ACCENT } else { QUIET })
     }
 }
 

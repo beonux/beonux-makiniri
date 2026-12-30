@@ -151,9 +151,18 @@ impl Wm {
                 }
                 None if self.is_lost(held, key.modified_sym()) => FilterResult::Intercept(Pressed::LetGo),
                 None if self.is_part(held, key.modified_sym()) => FilterResult::Intercept(Pressed::LetGo),
-                None => FilterResult::Forward,
+                None => self.goes_on(key.modified_sym()),
             },
         }
+    }
+
+    /// The app gets this key. Who types is done with the pill.
+    fn goes_on(&mut self, key: Keysym) -> FilterResult<Pressed> {
+        if key.key_char().is_some() {
+            self.desk.keep_pill(None);
+            self.dirty = true;
+        }
+        FilterResult::Forward
     }
 
     /// Whether nobody hears of this key: see `hand::is_lost`. Super itself,

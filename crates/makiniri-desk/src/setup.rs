@@ -9,7 +9,7 @@
 //! over an earlier one, so a file that is included last has the last word.
 //! What the desk cannot do is named in `left`, never dropped in silence.
 
-pub use crate::keyboard::Keyboard;
+pub use crate::keyboard::{Keyboard, Touchpad};
 use crate::{
     Corners, Look, Names, Veil,
     cursor::is_name,
@@ -111,6 +111,8 @@ pub struct Setup {
     /// The files of the programs that may take pictures of the screen
     /// without a question. Without this line each program may.
     pub pictures: Option<Vec<String>>,
+    /// The first window of a person opens its pill by itself, once.
+    pub first_pill: bool,
     /// Names for the programs we start; no value takes one away.
     pub env: Vec<(String, Option<String>)>,
     /// Commands for the layout, such as the widths of columns.
@@ -121,10 +123,8 @@ pub struct Setup {
     pub share: Option<f64>,
     /// The keyboard.
     pub keyboard: Keyboard,
-    /// A tap on the touchpad is a click.
-    pub tap: bool,
-    /// The page follows the fingers.
-    pub natural: bool,
+    /// The touchpad.
+    pub touchpad: Touchpad,
     /// Screens, by name or by maker, model and serial number, and what each
     /// is to become.
     pub screens: Vec<(String, Shape)>,
@@ -179,6 +179,7 @@ impl Setup {
             "spawn-agent" => self.agent = Some(words(node)).filter(|w| !w.is_empty()),
             "agents" => self.agents = Agents::read(node),
             "pictures-by" => self.pictures = Some(words(node)),
+            "first-pill" => self.first_pill = node.args != [Value::Bool(false)],
             "spawn-sh-at-startup" => self.start.push(in_shell(node)),
             "environment" => {
                 let named = node.children.iter().map(|n| (n.name.clone(), text_of(n)));
@@ -326,7 +327,12 @@ impl Setup {
         };
         match node.name.as_str() {
             "keyboard" => node.children.iter().for_each(|c| self.key_setting(c)),
-            "touchpad" => (self.tap, self.natural) = (on("tap"), on("natural-scroll")),
+            "touchpad" => {
+                self.touchpad = Touchpad {
+                    tap: on("tap"),
+                    natural: on("natural-scroll"),
+                };
+            }
             _ => {}
         }
     }

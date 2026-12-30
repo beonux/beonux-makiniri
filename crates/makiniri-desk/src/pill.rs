@@ -20,6 +20,8 @@ pub(crate) struct Asked {
     near: Option<u32>,
     /// The handle of this window was pressed: the pill stays.
     kept: Option<u32>,
+    /// The pointer is on the handle of this window.
+    over: Option<u32>,
 }
 
 /// The number that the handle of a window is drawn under, beside its own.
@@ -66,6 +68,12 @@ impl Desk {
         self.asked.kept = window;
     }
 
+    /// The pointer is on the handle of this window, or on none. Whether that
+    /// is new.
+    pub fn point_at_handle(&mut self, window: Option<u32>) -> bool {
+        std::mem::replace(&mut self.asked.over, window) != window
+    }
+
     /// Something was chosen: the pill has done its work.
     pub(crate) fn drop_pill(&mut self) {
         self.asked.near = None;
@@ -81,7 +89,7 @@ impl Desk {
         all.map(|(id, [x, y, w, _])| {
             let [wide, high, below] = HANDLE;
             let area = [x + (w - wide) / 2, y + below, wide, high];
-            (HANDLES | id, vec![make_handle(area)])
+            (HANDLES | id, vec![make_handle(area, self.asked.over == Some(id))])
         })
         .collect()
     }
@@ -174,6 +182,7 @@ mod tests {
     use crate::{
         Desk, HANDLES,
         desk::tests::{desk, told},
+        ring::ACCENT,
     };
     use makiniri_ipc::Action;
 
@@ -272,6 +281,21 @@ mod tests {
         assert_eq!(desk.handles().iter().filter(|(n, _)| *n == HANDLES | id).count(), 0);
         desk.set_overview(true);
         assert_eq!(desk.handles(), []);
+    }
+
+    #[test]
+    fn the_handle_under_the_pointer_has_the_accent() {
+        let mut desk = desk(2);
+        let id = desk.focused().unwrap();
+        let bright = |desk: &Desk| {
+            let handles = desk.handles().into_iter().filter(|(_, l)| l[0].colour[..3] == ACCENT);
+            handles.map(|(number, _)| number).collect::<Vec<_>>()
+        };
+        assert_eq!(bright(&desk), []);
+        assert!(desk.point_at_handle(Some(id)) && !desk.point_at_handle(Some(id)));
+        assert_eq!(bright(&desk), [HANDLES | id]);
+        assert!(desk.point_at_handle(None));
+        assert_eq!(bright(&desk), []);
     }
 
     #[test]

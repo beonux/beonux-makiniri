@@ -1,7 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What a config file says of the keyboard.
+//! What a config file says of the keyboard and the touchpad.
+
+/// What the config file says about the touchpad.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Touchpad {
+    /// A tap is a click.
+    pub tap: bool,
+    /// The page follows the fingers.
+    pub natural: bool,
+}
 
 /// The keyboard: how letters lie on it, and how a held key repeats.
 #[derive(Clone, Debug, PartialEq, Eq)]

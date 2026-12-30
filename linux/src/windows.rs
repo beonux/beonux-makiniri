@@ -115,9 +115,10 @@ impl Wm {
         };
         let told = self.told(&top);
         let screen = self.desk.screen_in_use();
-        let mut sizeless = false;
+        let (mut sizeless, mut is_tiled) = (false, false);
         let opened = match shape(&top) {
             (None, None) if !self.setup.floats.has_window(&told.app, &told.title) => {
+                is_tiled = true;
                 match self.desk.window_from(told.pid, &parents(told.pid)) {
                     Some(from) => self.desk.open_from(told, from, screen),
                     None => self.desk.open(told, screen),
@@ -133,6 +134,9 @@ impl Wm {
         if let Some(id) = kept(opened, "a window has no place") {
             self.windows.insert(id, window);
             self.sizeless.extend(sizeless.then_some(id));
+            if is_tiled {
+                self.shows_first(id);
+            }
             self.place_windows();
         }
         top.send_configure();

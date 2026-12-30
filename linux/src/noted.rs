@@ -64,7 +64,7 @@ impl Noted {
 
     /// Write it down, in place of what was said of the same question before.
     pub fn keep(&self, name: &str, uses: bool, end: &str) {
-        if let Some(file) = place() {
+        if let Some(file) = place("agents.tsv") {
             kept(self.write(&file, &self.line(name, uses, end)), file.display());
         }
     }
@@ -97,12 +97,12 @@ fn plain(name: &str) -> String {
     whole.take(LONGEST).collect()
 }
 
-/// `~/.local/state/beonux/agents.tsv`, where System Settings reads it.
-fn place() -> Option<PathBuf> {
+/// Such as `~/.local/state/beonux/agents.tsv`, where System Settings reads it.
+pub fn place(name: &str) -> Option<PathBuf> {
     let state = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from);
     let state = state.filter(|folder| folder.is_absolute());
     let state = state.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/state")))?;
-    Some(state.join("beonux/agents.tsv"))
+    Some(state.join("beonux").join(name))
 }
 
 #[cfg(test)]

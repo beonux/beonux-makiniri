@@ -14,8 +14,8 @@ import threading
 import time
 import unittest
 
-from keyboard import glass, keyboard, pointer
-from trial import HERE, PROGRAM, Trial
+from keyboard import EV_KEY, EV_SYN, glass, keyboard, plugged, pointer
+from trial import HANDLE, HERE, PROGRAM, Trial, colours
 
 
 class PillTests(Trial):
@@ -103,6 +103,27 @@ class PillTests(Trial):
             go(0.2, 0.6)
             self.assertIsNone(self.pill())
 
+    def test_the_handle_under_the_pointer_lights_up(self):
+        """Its own colour goes from the screen, and comes back."""
+        middle, down = self.middle_of_handle()
+        with pointer() as go:
+            for across, is_lit in ((0.5, False), (middle - 60 / self.wide, True), (0.5, False)):
+                go(across, down if is_lit else 0.6, press=False)
+                time.sleep(0.2)
+                self.assertEqual(bytes(HANDLE) in colours(self.card), not is_lit)
+
+    def test_who_types_is_done_with_the_pill(self):
+        """A key that is only held, such as Shift, is no typing."""
+        with pointer() as go, plugged(b"Beonux test keyboard", range(1, 249)) as send:
+            time.sleep(0.3)
+            go(*self.middle_of_handle())
+            for key, is_there in ((42, True), (30, False)):
+                for down in (1, 0):
+                    send(EV_KEY, key, down)
+                    send(EV_SYN, 0, 0)
+                time.sleep(0.2)
+                self.assertEqual(self.pill() is not None, is_there, key)
+
     def test_a_tap_on_the_handle_keeps_the_pill(self):
         """At once, without a rest, and what is chosen is done."""
         with glass() as tap:
@@ -132,6 +153,35 @@ class PillTests(Trial):
         self.assertIsNotNone(self.pill())
         self.act("WindowAction", id=self.window["id"], action="acknowledge")
         self.assertIsNone(self.pill())
+
+
+class FirstTests(Trial):
+    """A person who has never seen a pill."""
+
+    def call(self):
+        """With the line that asks for it."""
+        config = pathlib.Path(self.folder.name, "config.kdl")
+        config.write_text("first-pill\n", encoding="utf-8")
+        return [PROGRAM, "-c", str(config)]
+
+    def pill(self):
+        """What a shell hears that listens from now on."""
+        with socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(self.env["NIRI_SOCKET"])
+            shell.sendall(b'"EventStream"\n')
+            events = map(json.loads, shell.makefile())
+            return next(event["BeonuxPillChanged"]["pill"] for event in events if "BeonuxPillChanged" in event)
+
+    def test_the_first_window_opens_its_pill_once(self):
+        """Not the second one."""
+        (window,) = self.ask("Windows")["Ok"]["Windows"]
+        self.assertEqual(self.pill()["window"], window["id"])
+        self.assertTrue(pathlib.Path(self.folder.name, "beonux/pill-shown").exists())
+        self.act("WindowAction", id=window["id"], action="width")
+        self.assertIsNone(self.pill())
+        self.start([sys.executable, str(HERE / "window.py"), "336699"]).stdout.readline()
+        time.sleep(0.3)
+        self.assertIsNone(self.pill(), "a second window")
 
 
 class ApprovalTests(Trial):

@@ -161,6 +161,7 @@ fn who_may_look_at_the_screen_is_read() {
     assert_eq!(alone(r#"agents "ask""#).agents, Agents::Ask);
     assert_eq!(alone("").pictures, None);
     assert_eq!(alone("pictures-by").pictures, Some(vec![]));
+    assert!(alone("first-pill").first_pill && !alone("first-pill false").first_pill && !alone("").first_pill);
     let by = alone(r#"pictures-by "/usr/bin/dms" "/usr/bin/grim""#);
     assert_eq!(by.pictures, Some(list(&["/usr/bin/dms", "/usr/bin/grim"])));
     for off in ["", "agents", r#"agents "yes""#, r#"agents "ask" "all""#] {
@@ -198,7 +199,7 @@ fn the_session_the_layout_and_the_devices_are_read() {
     assert_eq!(setup.env, env);
     assert_eq!(setup.agent, Some(list(&["term", "claude"])));
     assert_eq!((setup.gap, setup.share), (Some(8.0), Some(0.61803)));
-    assert_eq!((setup.tap, setup.natural), (true, false));
+    assert_eq!((setup.touchpad.tap, setup.touchpad.natural), (true, false));
     let keyboard = Keyboard {
         layout: "gb,fr".into(),
         variant: ",bepo".into(),

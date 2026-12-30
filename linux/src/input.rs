@@ -94,8 +94,8 @@ impl Wm {
     /// Every touchpad does what the config file says.
     pub fn set_pads(&mut self) {
         for pad in &mut self.pads {
-            let _ = pad.config_tap_set_enabled(self.setup.tap);
-            let _ = pad.config_scroll_set_natural_scroll_enabled(self.setup.natural);
+            let _ = pad.config_tap_set_enabled(self.setup.touchpad.tap);
+            let _ = pad.config_scroll_set_natural_scroll_enabled(self.setup.touchpad.natural);
         }
     }
 
@@ -213,6 +213,7 @@ impl Wm {
         let areas: Vec<_> = self.desk.screens().iter().map(|s| s.area).collect();
         let location = plain::on_screen(&areas, at.x, at.y).into();
         self.pulls_handle(location, time);
+        self.points_at_handle(location);
         if self.dragged(location, time) {
             return;
         }

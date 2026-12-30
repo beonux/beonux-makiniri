@@ -36,6 +36,8 @@ All notable changes are recorded here, in the form of
   no title of a terminal in the lists for the shell.
 ### Added
 
+- On Linux, the handle has the accent while the pointer is on it. With `first-pill` in the settings, the first window that a
+  person opens shows its pill by itself, once. Typing puts a pill away.
 - Lean proves for a model of the rule that an agent has nothing of a terminal without a yes to this very window.
 - On Linux, a person can read later what agents did: when, in which apps, and
   how many pictures, clicks and texts. The last 50 are kept, without any text,

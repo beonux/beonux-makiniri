@@ -3,14 +3,19 @@
 
 //! The handle at the top of each window. A press on it opens the pill at
 //! once, and the pill stays until something is chosen or a person presses
-//! elsewhere. A press that moves takes the window along, from the handle and
+//! elsewhere or types. A press that moves takes the window along, from the handle and
 //! from anywhere on the pill. The program below hears nothing of either.
 
-use crate::{rest::Rest, windows::root, wm::Wm};
+use crate::{noted::place, rest::Rest, windows::root, wm::Wm};
 use smithay::{
     backend::input::{ButtonState, InputTime, TouchSlot},
     utils::{Logical, Point},
     wayland::shell::wlr_layer::Layer,
+};
+use std::{
+    fs::{DirBuilder, File},
+    os::unix::fs::DirBuilderExt,
+    path::Path,
 };
 
 /// The left button, as the kernel numbers it.
@@ -26,7 +31,23 @@ pub struct Press {
     keeps: bool,
 }
 
+/// Whether this is the first time ever, and note that it was. When it cannot
+/// be noted it does not count, or it would come at every start.
+fn is_first(file: &Path) -> bool {
+    let folder = file.parent().unwrap_or(file);
+    let made = DirBuilder::new().recursive(true).mode(0o700).create(folder);
+    made.and_then(|()| File::create_new(file)).is_ok()
+}
+
 impl Wm {
+    /// Show once, on the first window that a person opens, what can be done
+    /// with a window. A question or a greeting floats, and is not meant.
+    pub fn shows_first(&mut self, window: u32) {
+        if self.setup.first_pill && place("pill-shown").is_some_and(|file| is_first(&file)) {
+            self.desk.keep_pill(Some(window));
+        }
+    }
+
     /// What is held here: the window, and whether by its handle and not by
     /// its pill.
     #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
@@ -60,6 +81,12 @@ impl Wm {
         if self.hands.press.as_ref().is_some_and(|press| press.keeps) {
             self.leave_all(at, time);
         }
+    }
+
+    /// The pointer is here: the handle that it is on shows it.
+    pub fn points_at_handle(&mut self, at: Point<f64, Logical>) {
+        let on = self.held_at(at, false).filter(|(_, is_handle)| *is_handle);
+        self.dirty |= self.desk.point_at_handle(on.map(|(window, _)| window));
     }
 
     /// The pointer is here with the button down: far enough from where it
