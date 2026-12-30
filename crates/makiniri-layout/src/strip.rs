@@ -188,6 +188,7 @@ impl Strip {
     pub fn check(&self) -> Result<(), String> {
         self.check_loose()?;
         self.check_pin()?;
+        self.check_stack()?;
         if self.columns.is_empty() {
             return if self.focus == 0 {
                 Ok(())
@@ -255,6 +256,7 @@ impl Strip {
         self.forget_loose(window);
         self.settle_pin();
         self.close_tile(window);
+        self.uncover();
     }
 
     /// Take `window` out of the columns, if it is there.
@@ -297,6 +299,7 @@ impl Strip {
         if let Some(column) = self.column_in_use() {
             column.active = column.active.saturating_sub(1);
         }
+        self.uncover();
     }
 
     /// Focus the window below in the focused column, if there is one.
@@ -304,6 +307,7 @@ impl Strip {
         if let Some(column) = self.column_in_use() {
             column.active = (column.active + 1).min(column.windows.len() - 1);
         }
+        self.uncover();
     }
 
     /// niri's consume-or-expel: a focused window that shares its column
@@ -474,6 +478,8 @@ pub(crate) use loose::{Group, Loose};
 mod moves;
 #[path = "strip_pin.rs"]
 mod pin;
+#[path = "strip_stack.rs"]
+mod stack;
 
 #[path = "strip_niri.rs"]
 mod niri;

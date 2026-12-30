@@ -51,6 +51,11 @@ impl Strip {
     /// with its gaps; centre it when it is wider than the viewport, or
     /// when the centring options say to.
     pub(super) fn reveal_focus(&mut self) {
+        self.place_view();
+        self.uncover();
+    }
+
+    fn place_view(&mut self) {
         let previous = std::mem::replace(&mut self.shown, self.focus);
         let Some((left, right)) = self.span(self.focus) else {
             self.view_x = 0.0;

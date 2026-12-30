@@ -67,15 +67,15 @@ impl Strip {
     }
 
     pub(super) fn reframe_columns(&mut self, viewport: Rect) {
-        let (focused, on_loose) = (self.focused_tile(), self.on_loose);
+        let focused = self.focused_tile();
         let old = std::mem::replace(&mut self.viewport, viewport);
         self.reframe_loose(old);
         self.fit_rows();
-        match focused {
-            Some(window) => self.focus(window),
-            None => self.reveal_focus(),
+        if let Some((at, row)) = focused.and_then(|w| self.locate(w)) {
+            self.focus = at;
+            self.columns[at].active = row;
         }
-        self.on_loose = on_loose;
+        self.reveal_focus();
     }
 
     /// A display can be too short for a stack it already holds, and cannot
