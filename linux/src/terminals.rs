@@ -37,6 +37,30 @@ fn holds_terminal(pid: i32) -> Option<bool> {
     Some(open.into_iter().any(|file| file.ends_with("ptmx")))
 }
 
+/// The programs that this one started, and those that they started. One with
+/// a window of its own is judged by itself, so the way down ends there.
+fn started_by(pid: i32, has_window: &impl Fn(i32) -> bool) -> Vec<i32> {
+    let (mut all, mut at) = (vec![pid], 0);
+    while let Some(parent) = all.get(at).copied() {
+        let threads = std::fs::read_dir(format!("/proc/{parent}/task"));
+        for thread in threads.into_iter().flatten().flatten() {
+            let text = std::fs::read_to_string(thread.path().join("children")).unwrap_or_default();
+            let children = text.split_whitespace().filter_map(|word| word.parse().ok());
+            all.extend(children.filter(|child| !has_window(*child)));
+        }
+        at += 1;
+    }
+    all.split_off(1)
+}
+
+/// Whether a terminal is behind this window. Some editors keep theirs in a
+/// program of its own, which the window's program started.
+fn has_terminal(pid: i32, has_window: &impl Fn(i32) -> bool) -> Option<bool> {
+    let own = holds_terminal(pid)?;
+    let below = || started_by(pid, has_window).into_iter();
+    Some(own || below().any(|child| holds_terminal(child) == Some(true)))
+}
+
 impl Wm {
     /// What this window is to an agent.
     pub fn kind_of(&self, id: u32) -> Kind {
@@ -52,12 +76,19 @@ impl Wm {
         } else if hand::is_terminal(&app) {
             Kind::Terminal
         } else {
-            match told.pid.and_then(holds_terminal) {
+            let has_window = |pid| self.has_window(pid);
+            match told.pid.and_then(|pid| has_terminal(pid, &has_window)) {
                 Some(false) => Kind::Open,
                 Some(true) => Kind::Terminal,
                 None => Kind::Hidden,
             }
         }
+    }
+
+    /// Whether this program shows a window itself.
+    fn has_window(&self, pid: i32) -> bool {
+        let mut tops = self.windows.values().filter_map(|w| w.toplevel());
+        tops.any(|top| self.told(top).pid == Some(pid))
     }
 
     /// Whether the agent may see what is in this window.
@@ -115,12 +146,46 @@ impl Wm {
 
 #[cfg(test)]
 mod tests {
-    use super::holds_terminal;
+    use super::{has_terminal, holds_terminal};
+    use std::{
+        io::{BufRead, BufReader},
+        process::{Command, Stdio},
+    };
+
+    /// Starts a child that holds a terminal, says its number, and waits.
+    const EDITOR: &str = r#"
+import os, subprocess, sys
+child = "import os, sys; os.open('/dev/ptmx', os.O_RDWR); print(os.getpid(), flush=True); sys.stdin.read()"
+held = subprocess.Popen([sys.executable, "-c", child], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+print(held.stdout.readline().strip(), flush=True)
+sys.stdin.read()
+"#;
 
     #[test]
     fn a_program_that_cannot_be_read_may_hold_a_terminal() {
-        assert_eq!(holds_terminal(-1), None);
+        assert_eq!(has_terminal(-1, &|_| false), None);
         let own = i32::try_from(std::process::id()).ok();
         assert!(own.and_then(holds_terminal).is_some(), "this one can be read");
+    }
+
+    #[test]
+    fn an_editor_whose_terminal_is_in_another_program_has_one() -> Result<(), Box<dyn std::error::Error>> {
+        let mut editor = Command::new("python3")
+            .args(["-c", EDITOR])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let mut line = String::new();
+        BufReader::new(editor.stdout.take().ok_or("no output")?).read_line(&mut line)?;
+        let (window, child) = (i32::try_from(editor.id())?, line.trim().parse()?);
+        let found = [
+            holds_terminal(window),
+            has_terminal(window, &|_| false),
+            has_terminal(window, &|pid| pid == child),
+        ];
+        drop(editor.stdin.take());
+        editor.wait()?;
+        assert_eq!(found, [Some(false), Some(true), Some(false)], "a child with a window is judged by itself");
+        Ok(())
     }
 }

@@ -131,7 +131,8 @@ about.
 - `changed` means that another window is at that place now, or that the
   window moved: take a new picture. What an app shows inside its window may
   still have changed.
-- `terminal` is every window whose program holds one, whatever its name.
+- `terminal` is every window whose program holds one, whatever its name, or
+  has started a program without a window that does, as some editors do.
   Until the person said yes to this one window, it is on no picture, the
   list has no title for it, and it takes no click and no letter. The yes
   ends with the window, or with the permission.
