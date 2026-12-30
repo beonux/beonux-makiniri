@@ -45,16 +45,6 @@ impl Grant {
         matches!(self, Self::Working)
     }
 
-    /// Whether the program may click or type here now.
-    ///
-    /// `uses` says that the person allowed more than looking, `closed` that
-    /// this place is for persons only, or that nobody knows what it is, and
-    /// `same` that it still is what the program has seen.
-    #[must_use]
-    pub const fn may_act(self, uses: bool, closed: bool, same: bool) -> bool {
-        matches!(self, Self::Working) & uses & !closed & same
-    }
-
     /// Whether a program that asks is heard: only when none has it.
     #[must_use]
     pub const fn accepts(self) -> bool {
@@ -72,6 +62,16 @@ impl Grant {
             (_, Event::End) => Self::None,
             _ => self,
         }
+    }
+
+    /// Whether the program may click or type here now.
+    ///
+    /// `uses` says that the person allowed more than looking, `closed` that
+    /// this place is for persons only, or that nobody knows what it is, and
+    /// `same` that it still is what the program has seen.
+    #[must_use]
+    pub const fn may_act(self, uses: bool, closed: bool, same: bool) -> bool {
+        matches!(self, Self::Working) && uses && !closed && same
     }
 }
 

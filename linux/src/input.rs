@@ -102,6 +102,15 @@ impl Wm {
     fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {
         self.touched();
         self.person_is_here();
+        // The key that sent the screens to sleep still has to come up.
+        let ends = match &event {
+            InputEvent::Keyboard { event } => event.state() == KeyState::Released,
+            InputEvent::PointerButton { event } => event.state() == ButtonState::Released,
+            _ => false,
+        };
+        if !ends {
+            self.wake_screens();
+        }
         match event {
             InputEvent::Keyboard { event } => {
                 self.with_finger(false);

@@ -27,6 +27,9 @@ All notable changes are recorded here, in the form of
 - On Linux, each window hears on which screen it is, and one that floats is
   no longer told that it has neighbours. GTK never let such a window change
   its size.
+- On Linux, a key, the mouse or a finger lights sleeping screens at once,
+  also when the shell hangs or is gone. A screen that connects while the
+  others sleep stays dark until then.
 - On Linux, `pictures-by` names the programs that may take pictures of the
   screen without a question. A script that starts one of them gets none.
   Nobody else can draw the pill, the question of an agent or the keyboard,

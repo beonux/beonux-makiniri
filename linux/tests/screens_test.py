@@ -14,6 +14,7 @@ import os
 import pathlib
 import struct
 import sys
+import threading
 import time
 import unittest
 from unittest import mock
@@ -288,6 +289,45 @@ class ScreensTests(Screens):
             write(f"connectors/{n}/status", "1")
             self.waits(lambda: len(self.places()) == 2)
             self.assertEqual(self.places(), before)
+
+    def test_a_person_wakes_the_screens_without_the_shell(self):
+        """With a key, and with a small push of the mouse. Letting go of the key that sent them to sleep is not enough."""
+        with keyboard() as press, mouse() as push:
+            for wakes in (lambda: press("shift"), lambda: push(1, 0)):
+                self.act("PowerOffMonitors")
+                self.waits(lambda: self.lit() == [False, False])
+                wakes()
+                self.waits(lambda: self.lit() == [True, True])
+
+            def sleep_with_a_key():
+                time.sleep(0.3)
+                self.act("PowerOffMonitors")
+
+            sender = threading.Thread(target=sleep_with_a_key)
+            sender.start()
+            press("shift", 0.8)
+            sender.join()
+            time.sleep(0.3)
+            self.assertEqual(self.lit(), [False, False])
+
+    def test_a_screen_that_comes_while_all_sleep_stays_dark(self):
+        """Some leave and return each time they are switched off. A person who comes then finds both lit."""
+        with keyboard() as press:
+            self.act("PowerOffMonitors")
+            self.waits(lambda: self.lit() == [False, False])
+            for n in PAIRS:
+                write(f"connectors/{n}/status", "2")
+                self.waits(lambda: len(self.places()) == 1)
+                write(f"connectors/{n}/status", "1")
+                self.waits(lambda: len(self.places()) == 2)
+                time.sleep(0.5)
+                self.assertEqual(self.lit(), [False, False])
+            press("shift")
+            self.waits(lambda: self.lit() == [True, True])
+
+    def lit(self):
+        """Which screens show a picture."""
+        return [bool(colours(self.card, which)) for which in PAIRS]
 
     def test_windows_return_after_the_cable_was_out(self):
         """Each goes to the screen that is left, can be used there, and comes back to its own screen."""
