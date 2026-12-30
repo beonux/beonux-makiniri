@@ -183,11 +183,7 @@ impl Wm {
             }
             return pieces;
         }
-        let veil = match seen.eyes {
-            Eyes::Person => None,
-            Eyes::Picture => Some(&self.setup.veil.pictures),
-            Eyes::Others | Eyes::Agent => Some(&self.setup.veil.shared),
-        };
+        let veil = self.veil_for(seen.eyes);
         let agent = matches!(seen.eyes, Eyes::Agent);
         if !agent {
             pieces.extend(bars(renderer, shaders, (output, Layer::Overlay), veil, scale));
@@ -198,10 +194,11 @@ impl Wm {
         let corner = output.current_location();
         pieces.extend(self.rings.pieces(shaders, EDGES, corner, scale));
         match self.parts_on(output) {
-            None => pieces.extend(self.window_pieces(renderer, shaders, (output, veil), corner)),
+            None => pieces.extend(self.window_pieces(renderer, shaders, (output, seen.eyes), corner)),
             Some(parts) => {
                 for (n, part) in parts.into_iter().enumerate() {
-                    let whole = self.window_pieces(renderer, shaders, (output, veil), corner - Point::from(part.by));
+                    let whole =
+                        self.window_pieces(renderer, shaders, (output, seen.eyes), corner - Point::from(part.by));
                     pieces.extend(cut(whole, (n, part), corner, scale));
                 }
             }
@@ -220,7 +217,7 @@ impl Wm {
         &self,
         renderer: &mut GlesRenderer,
         shaders: &Shaders,
-        (output, veil): (&Output, Option<&Names>),
+        (output, eyes): (&Output, Eyes),
         corner: Point<i32, Logical>,
     ) -> Vec<Piece> {
         let scale = Scale::from(output.current_scale().fractional_scale());
@@ -228,7 +225,7 @@ impl Wm {
         let small = self.desk.is_small();
         let radius = if self.is_full(output) { 0 } else { self.desk.radius() };
         let mut windows = self.drawn_on(output);
-        windows.retain(|(id, _)| !veil.is_some_and(|veil| self.is_veiled(veil, *id)));
+        windows.retain(|(id, _)| self.is_shown_to(eyes, *id));
         // An open menu lies over every window, also over the one beside.
         for &(id, [x, y, ..]) in windows.iter().rev() {
             if let Some(top) = self.windows.get(&id).filter(|_| !small).and_then(Window::toplevel) {
@@ -248,6 +245,24 @@ impl Wm {
         }
         pieces.extend(self.rings.pieces(shaders, 0, corner, scale)); // the shadows
         pieces
+    }
+
+    /// What is left out for these eyes.
+    fn veil_for(&self, eyes: Eyes) -> Option<&Names> {
+        match eyes {
+            Eyes::Person => None,
+            Eyes::Picture => Some(&self.setup.veil.pictures),
+            Eyes::Others | Eyes::Agent => Some(&self.setup.veil.shared),
+        }
+    }
+
+    /// Whether these eyes see this window. An agent sees no terminal without
+    /// a yes to it.
+    fn is_shown_to(&self, eyes: Eyes, id: u32) -> bool {
+        match eyes {
+            Eyes::Agent => self.agent_may_read(id),
+            _ => !self.veil_for(eyes).is_some_and(|veil| self.is_veiled(veil, id)),
+        }
     }
 
     /// Whether this window is one of those that are left out.

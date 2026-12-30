@@ -45,6 +45,7 @@ mod spring;
 mod squeeze;
 mod status;
 mod swipe;
+pub mod terminals;
 mod veil;
 
 pub use corners::Corners;

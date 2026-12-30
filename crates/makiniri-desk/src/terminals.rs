@@ -1,0 +1,104 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Which terminals an agent may use.
+//!
+//! Whoever types in a terminal can do whatever the person can. So a yes to
+//! the desktop is none to a terminal: the person is asked for each window
+//! anew, one question at a time, and a no is not asked again.
+
+use std::collections::BTreeMap;
+
+/// What the person said about each window that holds a terminal.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Terminals {
+    /// The window that the person is asked about now.
+    asked: Option<u32>,
+    /// Their answers.
+    said: BTreeMap<u32, bool>,
+}
+
+impl Terminals {
+    /// Whether the person said yes to this window.
+    #[must_use]
+    pub fn may(&self, window: u32) -> bool {
+        self.said.get(&window) == Some(&true)
+    }
+
+    /// Whether the person said no to it.
+    #[must_use]
+    pub fn is_refused(&self, window: u32) -> bool {
+        self.said.get(&window) == Some(&false)
+    }
+
+    /// The window of the open question.
+    #[must_use]
+    pub const fn asked(&self) -> Option<u32> {
+        self.asked
+    }
+
+    /// Ask about this window. Whether there is a new question: none while
+    /// another one is open, and none after an answer.
+    pub fn ask(&mut self, window: u32) -> bool {
+        let new = self.asked.is_none() && !self.said.contains_key(&window);
+        if new {
+            self.asked = Some(window);
+        }
+        new
+    }
+
+    /// The person answers the open question.
+    pub fn answer(&mut self, yes: bool) {
+        if let Some(window) = self.asked.take() {
+            self.said.insert(window, yes);
+        }
+    }
+
+    /// Forget the windows that are gone, and a question about one of them.
+    pub fn keep(&mut self, is_there: impl Fn(u32) -> bool) {
+        self.asked = self.asked.filter(|window| is_there(*window));
+        self.said.retain(|window, _| is_there(*window));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Terminals;
+
+    #[test]
+    fn a_yes_opens_the_window_that_was_asked_about_and_no_other() {
+        let mut terminals = Terminals::default();
+        assert!(!terminals.may(1) && terminals.ask(1));
+        assert!(!terminals.may(1), "a question is no yes");
+        assert!(!terminals.ask(2), "one question at a time");
+        assert_eq!(terminals.asked(), Some(1));
+        terminals.answer(true);
+        assert!(terminals.may(1) && !terminals.may(2) && terminals.asked().is_none());
+        assert!(!terminals.ask(1), "it has its yes");
+    }
+
+    #[test]
+    fn a_no_holds_and_an_answer_without_a_question_changes_nothing() {
+        let mut terminals = Terminals::default();
+        terminals.answer(true);
+        assert_eq!(terminals, Terminals::default());
+        terminals.ask(1);
+        terminals.answer(false);
+        assert!(terminals.is_refused(1) && !terminals.may(1) && !terminals.ask(1));
+        terminals.answer(true);
+        assert!(!terminals.may(1), "the question was answered already");
+        assert!(terminals.ask(2) && !terminals.is_refused(2));
+    }
+
+    #[test]
+    fn a_window_that_is_gone_takes_its_answer_and_its_question_along() {
+        let mut terminals = Terminals::default();
+        terminals.ask(1);
+        terminals.answer(true);
+        terminals.ask(2);
+        terminals.keep(|window| window == 1);
+        assert!(terminals.may(1) && terminals.asked().is_none());
+        terminals.keep(|_| false);
+        assert_eq!(terminals, Terminals::default());
+    }
+}

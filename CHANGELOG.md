@@ -45,8 +45,11 @@ All notable changes are recorded here, in the form of
 - On Linux, an agent can ask to click and type too, and the person may let it
   look only. It clicks on what its newest picture shows; if another window is
   there now, nothing happens. Letters go to the window that it saw in use.
-  Terminals, System Settings, the shell and private windows are closed to it,
-  and no key of an agent reaches the desktop's own shortcuts.
+  System Settings, the shell and private windows are closed to it, and no key
+  of an agent reaches the desktop's own shortcuts.
+- On Linux, an agent sees and uses a terminal only after a yes to that one
+  window. Until then it is on no picture. Before, an agent that might look saw
+  what a terminal showed.
 - On Linux, each window hears on which screen it is, and one that floats is
   no longer told that it has neighbours. GTK never let such a window change
   its size.

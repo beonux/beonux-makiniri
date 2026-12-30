@@ -35,6 +35,9 @@ pub enum Agent {
     },
     /// It would like to know which windows there are.
     Windows,
+    /// It would like to see this terminal too, and to use it if it may use
+    /// the desktop. The person is asked for each one.
+    Terminal(u64),
     /// It is done.
     End,
     /// The person chose an answer on the question with this number.
@@ -83,6 +86,9 @@ impl Agent {
                 uses: answer.get("use").map_or(Some(false), Value::truth)?,
             });
         }
+        if let Some(terminal) = value.get("Terminal") {
+            return terminal.get("window")?.count().map(Self::Terminal);
+        }
         Act::read(value).map(Self::Act)
     }
 }
@@ -111,6 +117,8 @@ pub struct Asks {
     pub uses: bool,
     /// `asked`, `working` or `paused`.
     pub state: &'static str,
+    /// The title of the terminal, when the question is about one.
+    pub terminal: Option<String>,
 }
 
 /// The event that tells the shell which agent there is, or that there is
@@ -124,6 +132,7 @@ pub fn agent_changed(agent: Option<&Asks>) -> String {
             ("program", a.program.as_str().into()),
             ("use", a.uses.into()),
             ("state", a.state.into()),
+            ("terminal", a.terminal.as_deref().into()),
         ])
     });
     map([("BeonuxAgentChanged", map([("agent", told)]))]).to_string()
@@ -182,6 +191,7 @@ mod tests {
         assert_eq!(read(r#"{"See":{"window":null,"largest":1568}}"#), see(None));
         assert_eq!(read(r#"{"See":{"largest":1568}}"#), see(None));
         assert_eq!(read(r#""Windows""#), Some(Agent::Windows));
+        assert_eq!(read(r#"{"Terminal":{"window":12}}"#), Some(Agent::Terminal(12)));
         assert_eq!(read(r#""End""#), Some(Agent::End));
         assert_eq!(read(r#""Resume""#), Some(Agent::Resume));
         assert_eq!(read(r#""Stop""#), Some(Agent::Stop));
@@ -204,6 +214,8 @@ mod tests {
             r#"{"See":{"window":"twelve","largest":1568}}"#,
             r#"{"See":{"window":12}}"#,
             r#"{"See":{"largest":99999999999}}"#,
+            r#"{"Terminal":{"window":"twelve"}}"#,
+            r#"{"Terminal":{}}"#,
             r#"{"Answer":{"serial":3}}"#,
             r#"{"Answer":{"yes":true}}"#,
             r#"{"See":{"largest":"big"}}"#,
@@ -241,9 +253,13 @@ mod tests {
             program: "/usr/bin/node".into(),
             uses: true,
             state: "asked",
+            terminal: None,
         };
-        let said = r#"{"BeonuxAgentChanged":{"agent":{"serial":3,"name":"Codex","program":"/usr/bin/node","use":true,"state":"asked"}}}"#;
+        let said = r#"{"BeonuxAgentChanged":{"agent":{"serial":3,"name":"Codex","program":"/usr/bin/node","use":true,"state":"asked","terminal":null}}}"#;
         assert_eq!(agent_changed(Some(&asks)), said);
+        let terminal = Some("~ - fish".into());
+        let named = said.replace("null", r#""~ - fish""#);
+        assert_eq!(agent_changed(Some(&Asks { terminal, ..asks })), named);
         assert_eq!(agent_changed(None), r#"{"BeonuxAgentChanged":{"agent":null}}"#);
         assert_eq!(
             agent_state("ended", Some("stopped")),

@@ -13,7 +13,8 @@ import threading
 import time
 import unittest
 
-from agent_test import SECRET, Agents
+import trial
+from agent_test import SECRET, Agents, colours
 from keyboard import keyboard, pointer
 from trial import HERE
 
@@ -208,6 +209,113 @@ class LetterTests(Acts):
             self.assertEqual([w for w in other() if "key" in w], [])
 
 
+class TerminalTests(Acts):
+    """A terminal needs a yes of its own."""
+
+    GREEN = (0x33, 0x77, 0x55)
+
+    def terminal(self, *window):
+        """A window with a terminal, and what it hears."""
+        return self.window(*window or ("kitty",))
+
+    def answer(self, go, shown, yes, press=True):
+        """What the person says to the open question."""
+        time.sleep(1.2)
+        if press:
+            go(0.5, 0.03)
+            time.sleep(0.2)
+        return self.through(shown, {"Answer": {"serial": self.serial(), "yes": yes}})
+
+    def test_no_terminal_is_read_or_used_before_its_own_yes(self):
+        """By its name and by what it does. It is not on a picture, and its title is in no list."""
+        for at, window in enumerate((("kitty",), ("org.beonux.Editor", "337755", "ptmx")), 2):
+            with self.subTest(window[0]), pointer() as go:
+                hears = self.terminal(*window)
+                agent = self.allowed_to_act(go)
+                self.assertIn(bytes(self.GREEN), trial.colours(self.card), "the person sees it")
+                self.assertNotIn(self.GREEN, colours(agent.see()["Picture"]["path"])[2])
+                self.assertEqual(agent.see(window=at), "terminal")
+                self.assertEqual({w["title"] for w in agent.ask("Windows")["Windows"] if w["id"] == at}, {""})
+                hears(0)
+                self.assertEqual(agent.ask({"Focus": {"window": at}}), "terminal")
+                self.assertEqual(agent.ask({"Type": {"text": "yes\n"}}), "terminal")
+                self.assertIn("terminal", {self.click(agent, agent.see()["Picture"], x / 10) for x in range(1, 10)})
+                self.assertEqual(hears(), [])
+                agent.ask("End")
+                time.sleep(0.3)
+
+    def test_a_yes_opens_this_terminal_and_no_other(self):
+        """The next one is a new question."""
+        with pointer() as go:
+            hears = self.terminal()
+            self.terminal("org.beonux.Terminal", "773355")
+            agent, shown = self.allowed(go, asks=True, may=True)
+            self.assertEqual(agent.ask({"Terminal": {"window": 2}}), "asking")
+            agent.until("asked")
+            told = self.told()
+            self.assertEqual((told["state"], bool(told["terminal"])), ("asked", True))
+            self.assertEqual((agent.see(), agent.ask({"Terminal": {"window": 3}})), ("asking", "asking"))
+            self.assertEqual(self.answer(go, shown, True), "Ok")
+            agent.until("working")
+            self.assertIsNone(self.told()["terminal"])
+            self.assertEqual(agent.ask({"Terminal": {"window": 2}}), "Handled")
+            self.assertIn(self.GREEN, colours(agent.see(window=2)["Picture"]["path"])[2])
+            hears(0)
+            self.assertEqual(agent.ask({"Focus": {"window": 2}}), "Handled")
+            self.assertEqual(agent.ask({"Type": {"text": "a"}}), "Handled")
+            self.assertEqual([w for w in hears() if w.startswith("key")], ["key 30 1", "key 30 0"])
+            self.assertEqual((agent.see(window=3), agent.ask({"Focus": {"window": 3}})), ("terminal", "terminal"))
+            agent.ask("End")
+            time.sleep(0.3)
+            again, _ = self.allowed(go, asks=True, may=True)
+            self.assertEqual(again.see(window=2), "terminal", "a yes ends with its permission")
+
+    def test_a_no_to_a_terminal_leaves_the_rest_as_it_was(self):
+        """The agent waits, as the person has just used the computer, and never asks about this one again."""
+        with pointer() as go:
+            self.terminal()
+            agent, shown = self.allowed(go, asks=True, may=True)
+            self.assertEqual(agent.ask({"Terminal": {"window": 2}}), "asking")
+            self.assertEqual(self.answer(go, shown, False), "Ok")
+            agent.until("paused")
+            self.assertEqual(agent.ask({"Terminal": {"window": 2}}), "no_terminal")
+            go(0.5, 0.03)
+            time.sleep(0.1)
+            self.assertEqual(self.through(shown, "Resume"), "Ok")
+            agent.until("working")
+            self.assertEqual((agent.see(window=2), agent.ask({"Terminal": {"window": 2}})), ("terminal", "no_terminal"))
+            self.assertIn("Picture", agent.see(window=1))
+
+    def test_only_a_person_says_yes_to_a_terminal(self):
+        """Neither the agent nor the shell without a press, and no question is asked about System Settings."""
+        self.terminal()
+        self.window("org.beonux.Settings")
+        with pointer() as go:
+            agent, shown = self.allowed(go, asks=True, may=True)
+            self.assertEqual(agent.ask({"Terminal": {"window": 3}}), "off_limits")
+            self.assertEqual(agent.ask({"Terminal": {"window": 99}}), "no_window")
+            self.assertEqual(agent.ask({"Terminal": {"window": 1}}), "Handled", "it needs no question")
+            self.assertEqual(agent.ask({"Terminal": {"window": 2}}), "asking")
+            yes = {"Answer": {"serial": self.serial(), "yes": True}}
+            self.assertEqual(agent.ask(yes), "not_granted")
+            self.assertEqual(self.answer(go, shown, True, press=False), "not_granted")
+            self.assertEqual(self.through(shown, "Resume"), "not_granted", "that is no answer")
+            self.assertEqual(agent.see(window=2), "asking")
+
+    def test_a_terminal_that_closes_takes_its_question_along(self):
+        """The agent goes on with the rest."""
+        with pointer() as go:
+            agent, _ = self.allowed(go, asks=True, may=True)
+            program = self.start([sys.executable, str(HERE / "hears.py"), "kitty", "337755"])
+            program.stdout.readline()
+            time.sleep(0.4)
+            self.assertEqual(agent.ask({"Terminal": {"window": 2}}), "asking")
+            agent.until("asked")
+            program.kill()
+            agent.until("working")
+            self.assertIsNone(self.told()["terminal"])
+
+
 class ClosedTests(Acts):
     """Where only a person clicks and types."""
 
@@ -227,8 +335,8 @@ class ClosedTests(Acts):
             self.assertEqual(self.click(agent, agent.see()["Picture"]), "look_only")
 
     def test_some_windows_are_for_persons_only(self):
-        """Terminals by name and by what they do, System Settings, and what the person keeps private."""
-        closed = [("kitty",), ("org.beonux.Settings",), (SECRET,), ("org.beonux.Editor", "337755", "ptmx")]
+        """System Settings, and what the person keeps private."""
+        closed = [("org.beonux.Settings",), (SECRET,)]
         for at, window in enumerate(closed, 2):
             with self.subTest(window[0]), pointer() as go:
                 hears = self.window(*window)

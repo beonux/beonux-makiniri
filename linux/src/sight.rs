@@ -3,15 +3,17 @@
 
 //! What an agent sees: one window, or the windows of a screen on the
 //! wallpaper. No part of the shell is on it, so no message, no copied text
-//! and no question, and no window that a person keeps from a shared screen.
+//! and no question, no window that a person keeps from a shared screen, and
+//! no terminal without a yes of its own.
 
 use crate::{
-    acts::Shown,
+    acts::{ASK_FIRST, Shown},
     agent::agent_folder,
     card::{Card, pixels},
     copy::{Look, paint},
     draw::{Eyes, Seen},
     png, small,
+    terminals::Kind,
     wm::Wm,
 };
 use makiniri_ipc::{agent_picture, failed};
@@ -35,7 +37,10 @@ impl Wm {
     pub fn agent_sees(&mut self, window: Option<u64>, largest: u32) -> String {
         let window = match window.map(u32::try_from).transpose() {
             Ok(None) => None,
-            Ok(Some(id)) if self.windows.contains_key(&id) && !self.is_secret(id) => Some(id),
+            Ok(Some(id)) if self.agent_may_read(id) => Some(id),
+            Ok(Some(id)) if self.kind_of(id) == Kind::Terminal => {
+                return failed(&format!("{}: {}", ASK_FIRST.0, ASK_FIRST.1));
+            }
             _ => return failed("no_window: there is no such window, or the person keeps it private"),
         };
         let done = self.picture_for_agent(window, largest.clamp(*SIDES.start(), *SIDES.end()));

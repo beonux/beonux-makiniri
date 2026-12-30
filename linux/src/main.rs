@@ -51,6 +51,7 @@ mod share;
 mod shell;
 mod sight;
 mod small;
+mod terminals;
 mod touch;
 mod typing;
 mod watch;

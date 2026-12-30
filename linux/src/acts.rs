@@ -9,10 +9,10 @@
 //! same one moved, nothing is done. Letters go only to the window that the
 //! agent has seen in use.
 //!
-//! Terminals are closed, by what they do and not by their name: a program
-//! that holds a terminal could be told to say yes to the agent itself.
+//! A terminal is closed until the person said yes to that one window, and it
+//! is known by what it does and not only by its name: see `terminals.rs`.
 
-use crate::{typing::Sign, windows::root, wm::Wm};
+use crate::{terminals::Kind, typing::Sign, windows::root, wm::Wm};
 use makiniri_desk::hand;
 use makiniri_ipc::{Act, Button, Spot, handled};
 use smithay::{
@@ -23,8 +23,6 @@ use smithay::{
     utils::{Logical, Point, SERIAL_COUNTER},
 };
 
-/// Our own windows in which a person decides something about the computer.
-const PERSONS_ONLY: [&str; 2] = ["org.beonux.settings", "org.beonux.desktopstopped"];
 const SHIFT: u32 = 1;
 const CONTROL: u32 = 1 << 2;
 const ALT: u32 = 1 << 3;
@@ -37,7 +35,12 @@ const CHANGED: No = (
 );
 const CLOSED: No = (
     "off_limits",
-    "only a person uses this window: a terminal, a password, System Settings or a part of the desktop",
+    "only a person uses this window: a password, System Settings or a part of the desktop",
+);
+/// Ask with `Terminal` first.
+pub const ASK_FIRST: No = (
+    "terminal",
+    "this window is a terminal. The person has to allow it by itself",
 );
 
 /// What the newest picture shows.
@@ -74,16 +77,6 @@ impl Shown {
 fn within([x, y, w, h]: [i32; 4], at: Point<f64, Logical>) -> bool {
     let inside = |v: f64, from: i32, long: i32| v >= f64::from(from) && v < f64::from(from) + f64::from(long);
     inside(at.x, x, w) && inside(at.y, y, h)
-}
-
-/// Whether this program has a terminal in its hands, as every terminal and
-/// some editors do. One that cannot be read may have.
-fn holds_terminal(pid: i32) -> bool {
-    let Ok(files) = std::fs::read_dir(format!("/proc/{pid}/fd")) else {
-        return true;
-    };
-    let open = files.flatten().filter_map(|file| std::fs::read_link(file.path()).ok());
-    open.into_iter().any(|file| file.ends_with("ptmx"))
 }
 
 impl Wm {
@@ -132,29 +125,19 @@ impl Wm {
     /// Whether the agent may act in this window. The rule is proved; what is
     /// told to it is decided here. A yes notes the app, for the person.
     fn agent_may_act(&mut self, id: u32, same: bool) -> Result<(), No> {
-        let closed = self.is_for_persons(id);
-        if self.agents.may_act(closed, same) {
+        let no = match self.kind_of(id) {
+            Kind::Open => None,
+            Kind::Terminal => (!self.agents.terminals.may(id)).then_some(ASK_FIRST),
+            Kind::Persons | Kind::Hidden => Some(CLOSED),
+        };
+        if self.agents.may_act(no.is_some(), same) {
             if let Some(top) = self.windows.get(&id).and_then(|w| w.toplevel()) {
                 let app = self.told(top).app;
                 self.agents.noted.app(app);
             }
             return Ok(());
         }
-        Err(if closed { CLOSED } else { CHANGED })
-    }
-
-    /// Whether only a person may use this window.
-    fn is_for_persons(&self, id: u32) -> bool {
-        let Some(top) = self.windows.get(&id).and_then(|w| w.toplevel()) else {
-            return true;
-        };
-        let told = self.told(top);
-        let app = told.app.to_ascii_lowercase();
-        self.is_secret(id)
-            || PERSONS_ONLY.contains(&app.as_str())
-            || hand::is_terminal(&app)
-            || told.pid == self.agents.shell()
-            || told.pid.is_none_or(holds_terminal)
+        Err(no.unwrap_or(CHANGED))
     }
 
     /// The window that a surface belongs to, also when it is a menu.
@@ -262,7 +245,7 @@ impl Wm {
 
 #[cfg(test)]
 mod tests {
-    use super::{Shown, Spot, holds_terminal};
+    use super::{Shown, Spot};
 
     fn shown() -> Shown {
         Shown {
@@ -296,10 +279,5 @@ mod tests {
         assert!(!shown().holds(1, [101, 50, 400, 600], (150.0, 60.0).into()), "it moved");
         assert!(!shown().holds(3, first, (150.0, 60.0).into()), "it is new");
         assert!(shown().holds(1, first, (90.0, 60.0).into()), "its menu reaches further");
-    }
-
-    #[test]
-    fn a_program_that_cannot_be_read_may_hold_a_terminal() {
-        assert!(holds_terminal(-1));
     }
 }

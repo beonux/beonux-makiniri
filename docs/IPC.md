@@ -107,6 +107,7 @@ user could change it, so it is no proof.
 | `{"Type":{"text":"…"}}` | agent | `Handled`. Up to 100 letters, all of them or none, for the window that was in use in the newest picture |
 | `{"Press":{"keys":"Ctrl+S"}}` | agent | `Handled`. The same window. The names are those of the config file; `Super` belongs to the desktop |
 | `{"Focus":{"window":12}}` | agent | `Handled`; the window comes to the front, and letters may go to it |
+| `{"Terminal":{"window":12}}` | agent | `asking`: the person is asked for this terminal. After a yes `Handled`, after a no `no_terminal` |
 | `"End"` | agent | it gives the permission back |
 | `{"Answer":{"serial":1,"yes":true,"use":false}}` | shell | the person's answer. `use` allows clicks and keys, if the agent asked for them. A yes counts only from the program that drew the question (`beonux:agent`), within a second of a press on it |
 | `"Resume"` | shell | the same rule, on any part of the shell |
@@ -114,10 +115,11 @@ user could change it, so it is no proof.
 
 A refusal begins with one of these words: `off`, `not_granted`, `asking`,
 `refused`, `stopped`, `paused`, `locked`, `look_only`, `off_limits`,
-`changed`, `untypable`, `no_window`, `no_picture`, `busy`. The agent's connection hears
+`terminal`, `no_terminal`, `changed`, `untypable`, `no_window`, `no_picture`, `busy`. The agent's connection hears
 `{"BeonuxAgentState":{"state":"asked|working|paused|ended","why":…}}`; an
 event stream hears `BeonuxAgentChanged` with the agent's name, its program,
-its state and `use`.
+its state and `use`, and with the title of the `terminal` that a question is
+about.
 
 - The name is what the agent says of itself. `program` is the file of the
   process that started it, which it cannot choose.
@@ -129,10 +131,15 @@ its state and `use`.
 - `changed` means that another window is at that place now, or that the
   window moved: take a new picture. What an app shows inside its window may
   still have changed.
-- `off_limits` are the windows that only a person uses: terminals (every
-  program that holds one, whatever its name), System Settings, the shell,
-  and the windows that a rule keeps private. A rule for an app that writes
-  passwords belongs in the config file.
+- `terminal` is every window whose program holds one, whatever its name.
+  Until the person said yes to this one window, it is on no picture, the
+  list has no title for it, and it takes no click and no letter. The yes
+  ends with the window, or with the permission.
+- `off_limits` are the windows that only a person uses: System Settings and
+  the shell. The windows that a rule keeps private, and those of a program
+  that lets nobody read what it holds, as some that keep passwords do, are
+  not even seen. A rule for an app that writes passwords belongs in the
+  config file.
 - That an agent acts only while it may see, with a yes to clicks and keys,
   outside those windows and on what it has seen, is proved in Lean too. What
   the window manager tells that rule is tested, not proved.

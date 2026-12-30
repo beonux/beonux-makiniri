@@ -11,8 +11,14 @@
 //! the person stops it, when the screen locks, and when the agent or the
 //! shell that shows the Stop button is gone.
 
-use crate::{acts::Shown, kept::kept, noted::Noted, wm::Wm};
-use makiniri_desk::setup::Agents as May;
+use crate::{
+    acts::{No, Shown},
+    kept::kept,
+    noted::Noted,
+    terminals::Kind,
+    wm::Wm,
+};
+use makiniri_desk::{setup::Agents as May, terminals::Terminals};
 use makiniri_ipc::{Agent, Asks, agent_changed, agent_state, agent_windows, failed, handled};
 use makiniri_rules::agent::{Event, Grant};
 use smithay::{
@@ -46,13 +52,13 @@ const CHOOSES: [u32; 3] = [36, 65, 104];
 pub struct Agents {
     grant: Grant,
     /// The connection that has the permission.
-    asker: u64,
-    asks: Asks,
+    pub asker: u64,
+    pub asks: Asks,
     /// The program that showed the question, and shows Stop.
     shell: Option<i32>,
-    asked: Instant,
+    pub asked: Instant,
     /// Since when the question is on the screen.
-    read: Option<Instant>,
+    pub read: Option<Instant>,
     /// When a person last used the desktop.
     used: Instant,
     /// The person has just answered, and still moves the pointer.
@@ -75,6 +81,8 @@ pub struct Agents {
     pub used_window: Option<u32>,
     /// What it did, for the person to read later.
     pub noted: Noted,
+    /// What the person said about each terminal.
+    pub terminals: Terminals,
 }
 
 impl Default for Agents {
@@ -89,6 +97,7 @@ impl Default for Agents {
                 program: String::new(),
                 uses: false,
                 state: "asked",
+                terminal: None,
             },
             shell: None,
             asked: now,
@@ -104,6 +113,7 @@ impl Default for Agents {
             shown: Shown::default(),
             used_window: None,
             noted: Noted::default(),
+            terminals: Terminals::default(),
         }
     }
 }
@@ -111,7 +121,13 @@ impl Default for Agents {
 impl Agents {
     /// The rule needs a look when no event comes: time goes by.
     pub fn waits(&self) -> bool {
-        self.grant == Grant::Asked || self.begins
+        self.asks_now() || self.begins
+    }
+
+    /// Whether a question waits for the person: about the desktop, or about
+    /// a terminal.
+    fn asks_now(&self) -> bool {
+        self.grant == Grant::Asked || self.terminals.asked().is_some()
     }
 
     /// Whether the person allowed more than looking.
@@ -139,8 +155,8 @@ impl Agents {
     fn seen(&self) -> Option<Asks> {
         let state = match self.grant {
             Grant::None => return None,
-            Grant::Asked => "asked",
-            Grant::Working => "working",
+            _ if self.asks_now() => "asked",
+            Grant::Asked | Grant::Working => "working",
             Grant::Paused => "paused",
         };
         Some(Asks {
@@ -153,13 +169,15 @@ impl Agents {
     fn heard(&self) -> &'static str {
         match self.grant {
             Grant::None => "ended",
-            Grant::Asked => "asked",
+            _ if self.asks_now() => "asked",
             Grant::Working if self.begins => self.told.1,
-            Grant::Working => "working",
+            Grant::Asked | Grant::Working => "working",
             Grant::Paused => "paused",
         }
     }
 }
+
+pub const ASKING: No = ("asking", "the person has not answered yet");
 
 /// A refusal: its word, and a sentence.
 fn no(word: &str, why: &str) -> String {
@@ -182,6 +200,10 @@ impl Wm {
                     self.end_agent("gone");
                 }
                 handled()
+            }
+            Agent::Terminal(window) => {
+                let said = self.agent_asks_terminal(id, window);
+                said.map_or_else(|(word, why)| no(word, why), |()| handled())
             }
             Agent::Windows | Agent::See { .. } | Agent::Act(_) => match (self.agent_may(id), asked) {
                 (Err((word, why)), _) => no(word, why),
@@ -220,21 +242,31 @@ impl Wm {
         (agents.shell, agents.read, agents.begins) = (None, None, false);
         (agents.shown, agents.used_window) = (Shown::default(), None);
         (agents.asked, agents.noted) = (Instant::now(), Noted::new());
+        (agents.terminals, agents.asks.terminal) = (Terminals::default(), None);
         handled()
     }
 
     /// The person says no, or yes, and whether it may click and type too.
     fn agent_answered(&mut self, serial: u64, yes: Option<bool>, pid: Option<i32>) -> String {
-        if self.agents.grant != Grant::Asked || self.agents.asks.serial != serial {
+        if !self.agents.asks_now() || self.agents.asks.serial != serial {
             return no("not_granted", "there is no such question");
         }
+        let terminal = self.agents.terminals.asked().is_some();
         let Some(uses) = yes else {
-            self.end_agent("refused");
+            if terminal {
+                self.terminal_answered(false);
+            } else {
+                self.end_agent("refused");
+            }
             return handled();
         };
         let read = self.agents.read.is_some_and(|since| since.elapsed() >= READ);
         if !self.agent_pressed(pid, |name| name == QUESTION) || !read {
             return no("not_granted", "only a person can allow this, on the question");
+        }
+        if terminal {
+            self.terminal_answered(true);
+            return handled();
         }
         self.agents.shell = pid;
         self.agents.asks.uses &= uses;
@@ -245,21 +277,22 @@ impl Wm {
 
     fn agent_goes_on(&mut self, pid: Option<i32>) -> String {
         let shell = pid.is_some() && pid == self.agents.shell;
-        if self.agents.grant != Grant::Paused || !shell || !self.agent_pressed(pid, |_| true) {
+        if self.agents.grant != Grant::Paused || self.agents.asks_now() || !shell || !self.agent_pressed(pid, |_| true)
+        {
             return no("not_granted", "only a person can let an agent go on");
         }
         self.agent_begins(Event::Resume);
         handled()
     }
 
-    fn agent_begins(&mut self, answer: Event) {
+    pub fn agent_begins(&mut self, answer: Event) {
         self.agents.grant = self.agents.grant.after(answer);
         self.agents.begins = true;
         self.agents.used = Instant::now();
     }
 
     /// Whether this connection may see something now.
-    fn agent_may(&self, id: u64) -> Result<(), (&'static str, &'static str)> {
+    pub fn agent_may(&self, id: u64) -> Result<(), No> {
         if let Some(word) = self.agents.refused.get(&id) {
             return Err((word, "the person said no. Do not ask again"));
         }
@@ -269,8 +302,8 @@ impl Wm {
         if self.locked.state.hides() || self.card.as_ref().is_none_or(|c| !c.active) {
             return Err(("locked", "the desktop is not on the screen"));
         }
-        if self.agents.grant == Grant::Asked {
-            return Err(("asking", "the person has not answered yet"));
+        if self.agents.asks_now() {
+            return Err(ASKING);
         }
         if !self.agents.grant.works() || self.agents.begins {
             return Err(("paused", "the person uses the computer"));
@@ -278,10 +311,15 @@ impl Wm {
         Ok(())
     }
 
-    /// The windows that an agent may know of.
+    /// The windows that an agent may know of. The title of a terminal often
+    /// says what runs in it, so it needs the yes too.
     fn agent_windows(&self) -> String {
-        let windows = self.desk.listed().into_iter().filter(|w| !self.is_secret(w.id));
-        agent_windows(&windows.map(|w| (w.id.into(), w.app, w.title)).collect::<Vec<_>>())
+        let windows = self.desk.listed().into_iter().filter_map(|w| match self.kind_of(w.id) {
+            Kind::Hidden => None,
+            _ if self.agent_may_read(w.id) => Some((w.id.into(), w.app, w.title)),
+            _ => Some((w.id.into(), w.app, String::new())),
+        });
+        agent_windows(&windows.collect::<Vec<_>>())
     }
 
     /// Whether this window is kept from those that the screen is shared with.
@@ -313,8 +351,8 @@ impl Wm {
             return;
         }
         agents.grant = agents.grant.after(Event::End);
-        agents.begins = false;
-        agents.why = why;
+        (agents.begins, agents.why) = (false, why);
+        (agents.terminals, agents.asks.terminal) = (Terminals::default(), None);
         agents.keep(why);
         if matches!(why, "refused" | "stopped") {
             agents.refused.insert(agents.asker, why);
@@ -351,7 +389,15 @@ impl Wm {
     }
 
     fn agent_waited(&mut self) {
-        if self.agents.grant == Grant::Asked && self.agents.read.is_none() && self.question_is_there() {
+        self.agents.terminals.keep(|id| self.windows.contains_key(&id));
+        let late = self.agents.asked.elapsed() >= WAIT;
+        if self.agents.terminals.asked().is_some() && late {
+            self.terminal_answered(false);
+        }
+        if self.agents.terminals.asked().is_none() {
+            self.agents.asks.terminal = None;
+        }
+        if self.agents.asks_now() && self.agents.read.is_none() && self.question_is_there() {
             self.agents.read = Some(Instant::now());
         }
         let holds = !self.keyboard.pressed_keys().is_empty() || self.mouse.is_grabbed();
