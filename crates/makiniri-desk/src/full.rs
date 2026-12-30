@@ -55,6 +55,20 @@ mod tests {
     use crate::desk::tests::{desk, told};
 
     #[test]
+    fn a_window_behind_a_full_one_keeps_its_size() {
+        let mut desk = desk(2);
+        let sizes = |desk: &crate::Desk| desk.state().windows.iter().map(|w| w.size).collect::<Vec<_>>();
+        desk.open(told("c"), 0).unwrap();
+        let before = sizes(&desk);
+        assert!(before.iter().all(|(w, h)| *w > 0 && *h > 0), "{before:?}");
+        desk.set_full(1, true);
+        desk.focus(1);
+        let after = sizes(&desk);
+        assert_ne!(after[0], before[0], "the full one is as large as its screen");
+        assert_eq!(after[1..], before[1..]);
+    }
+
+    #[test]
     fn a_full_window_is_alone_on_its_screen() {
         let mut desk = desk(2);
         let before = desk.shown();

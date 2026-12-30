@@ -298,6 +298,8 @@ fn a_person_chooses_the_pointer() {
         pointer("cursor { xcursor-theme \"../x\"; xcursor-size 4; }"),
         (None, None)
     );
+    let left = Setup::read("cursor {\n  hide-when-typing\n}", &|_| None).unwrap().left;
+    assert_eq!(left, ["line 2: hide-when-typing: does nothing in cursor"]);
 }
 
 #[test]

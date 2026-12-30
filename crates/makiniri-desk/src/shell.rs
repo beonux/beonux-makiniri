@@ -4,7 +4,9 @@
 //! What the shell is told, and what it asks for.
 
 use crate::Desk;
+use crate::desk::whole;
 use makiniri_ipc::{Action, Key, Output, Shape, State, Which, Window, Workspace};
+use makiniri_layout::WindowId;
 use std::collections::BTreeMap;
 
 /// What only the host can do.
@@ -281,7 +283,14 @@ impl Desk {
         let focused = self.focused();
         let homes = self.homes();
         let places = self.places();
-        let sizes: BTreeMap<u32, [i32; 4]> = self.shown().into_iter().collect();
+        // A window on another workspace or behind one that fills the screen
+        // keeps its size, and who asks for it must not hear 0.
+        let mut sizes = BTreeMap::new();
+        self.layout.each_everywhere(|_, _, WindowId(id), rect| {
+            let [_, _, w, h] = whole(rect);
+            sizes.insert(id, (w, h));
+        });
+        sizes.extend(self.shown().into_iter().map(|(id, [_, _, w, h])| (id, (w, h))));
         let windows = self.windows.iter();
         windows
             .map(|(id, told)| Window {
@@ -292,7 +301,7 @@ impl Desk {
                 workspace: homes.get(id).copied(),
                 focused: Some(*id) == focused,
                 place: places.get(id).copied(),
-                size: sizes.get(id).map_or_else(|| self.last_size(*id), |r| (r[2], r[3])),
+                size: sizes.get(id).copied().unwrap_or_else(|| self.last_size(*id)),
                 mark: self.mark(*id),
             })
             .collect()

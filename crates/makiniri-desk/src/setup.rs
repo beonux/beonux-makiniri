@@ -265,7 +265,9 @@ impl Setup {
         match (node.name.as_str(), node.args.first()) {
             ("xcursor-theme", Some(Value::Str(name))) if is_name(name) => self.pointer.0 = Some(name.clone()),
             ("xcursor-size", Some(Value::Num(n))) if (8.0..=256.0).contains(n) => self.pointer.1 = Some(*n as u32),
-            _ => {}
+            _ => self
+                .left
+                .push(format!("line {}: {}: does nothing in cursor", node.line, node.name)),
         }
     }
 
