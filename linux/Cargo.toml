@@ -33,8 +33,9 @@ features = ["backend_drm", "backend_egl", "backend_gbm", "backend_libinput", "ba
 lto = "thin"
 
 [lints.rust]
-# Allowed in two places, each with its reason: starting the graphics driver,
-# and lending the Wayland display to the event loop.
+# Allowed in three places, each with its reason: starting the graphics driver,
+# lending the Wayland display to the event loop, and copying a picture into
+# the memory of a program that asked for one.
 unsafe_code = "deny"
 missing_docs = "warn"
 

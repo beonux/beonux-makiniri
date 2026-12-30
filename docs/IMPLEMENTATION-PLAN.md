@@ -94,9 +94,9 @@ with the scores where section 5 shows them (D33, superseding D25).
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| As of | 2026-12-20 |
+| As of | 2026-12-30 |
 | Baseline | `beonux/beonux-makiniri` (public, `feat/v0.0.1` after `a35ddf3`, release PR #5, merged by D33), no tagged release yet (the 0.0.1 pre-release withdrawn, D31); standards v0.0.27 |
-| Family | makiniri (lead; Rust core, Swift app and shell, CLI in one repository) |
+| Family | makiniri (lead; Rust core, Swift app and shell, CLI, and the Linux window manager of Beonux, in one repository) |
 | Owner | Sebastien Rousseau |
 | Next review | 2027-01-15 |
 | Plan version | 3 (history in section 14) |
@@ -106,13 +106,16 @@ with the scores where section 5 shows them (D33, superseding D25).
 
 | Figure | Value | Source |
 | --- | --- | --- |
-| Engineering average | 6.6 (all five scored, re-scored on 2026-12-20, evening, unchanged that night); 8 in every category stays the target, no longer a merge condition (D33) | section 5, 2026-12-20 |
+| Engineering average | 6.6 (all five scored, re-scored on 2026-12-20, evening, unchanged that night); 8 in every category stays the target, no longer a merge condition (D33) | section 5, 2026-12-20; the Mac app only |
 | Review findings taken | 36 (F15 to F45 from review 1, F48 to F52 from review 2); 2 positions kept against review 1 (D13, D14) | section 6; section 2 |
 | 0.0.1 progress | merged (D33); of "Left to Do", item 12 is code being watched, item 4 partial, and items 3, 5 to 9 and 11 the owner's | section 1, "Left to Do" |
 | Main competitor | OmniWM v0.9.5, 3,914 stars, absorbing Nehir's maintainer | `gh`, Nehir README, 2026-12-16 |
 | First public release | 0.0.1, on GitHub with Developer ID; not the App Store (D31, D32) | section 2 |
 
-**Engineering Scorecard:**
+| Linux part | not scored; its evidence and gaps stand in every row of section 5 | section 5, "The Linux Part", 2026-12-30 |
+
+**Engineering Scorecard** (the Mac app and the shared core, as of 2026-12-20;
+the Linux part has no score yet):
 
 | Category | Score | Gap to 10 |
 | --- | --- | --- |
@@ -131,6 +134,41 @@ and what lifts each one in section 5, "Release 0.0.1 Scorecard". Not
 re-scored by the maintainer.
 
 ## 1. Status
+
+### Status on 2026-12-30: the Linux Window Manager
+
+**Where it stands.** The Linux part (D35 to D39) is the window manager of
+the Beonux image. Image run 52782015191 of beonux-core built it in, and all
+ten image tests passed. It has run on virtual screens only, never on a real
+computer. The scores of 2026-12-20 describe the Mac app and the shared
+core: nothing in them was measured on Linux. This update adds the evidence
+for Linux to each row of section 5, its findings (F59 to F64), its items
+(P1.20 to P1.25) and its part of the definition of done. It raises no score.
+
+| Measure (Linux) | Value | How It Was Measured |
+| --- | --- | --- |
+| Tests on virtual screens | 257, all passing | `linux/tests/*_test.py`, CI run 52764981711 at `140074c`, 2026-12-30 |
+| Rust tests | 37 in `linux/`, 457 in the shared crates | `cargo test`, the same run |
+| Lines that ran | 98.04% of 5,602; the gate is 97.8% and may only rise | `python3 tests/every.py 97.8`, the same run |
+| Least covered file | `ask.rs`, 78.12% | the same run |
+| Memory in the image | 42.7 MB of the 50 MB allowed (D70 of beonux-core), 20 s after signing in, drawn in software | beonux-core run 52782015191, `budgets.toml` |
+| Layout | p95 2.4 µs at 200 windows, gate 12 µs; shared with the Mac app | `cargo xtask bench`, run 52764981711 |
+| From a key to the picture | not measured | `docs/BENCHMARKS.md` says so |
+| Proofs | the five rule sets of `makiniri-rules` (agent, lock, part, pin, places), checked by Anneal, which is experimental | job "Proofs about the Rust code", the same run |
+| Packages in its lockfile | 120, our own four included; `cargo deny` passes | `linux/Cargo.lock`, 2026-12-30 |
+| Unsafe code of our own | 3 places, each with its reason | `card.rs`, `copy.rs`, `wm.rs`, 2026-12-30 |
+
+| Item | State | Evidence | What Is Left |
+| --- | --- | --- | --- |
+| P1.20 The Linux part in this plan | Done | this update; `scripts/check_plan.py` of the standards passes | nothing |
+| P1.21 From a key to the picture | Next | none | a script, a first measure, a limit in CI |
+| P1.22 Shortcuts without a settings file | Next | `linux/src/session.rs` reads two files and has no third way | built-in keys and a test without both files |
+| P1.23 A released Smithay | Blocked | version 0.7.1 gives 32 errors (beonux-core, 2026-12-30) | a release of Smithay with what we use |
+| P1.24 Real computers | Blocked | none | the owner's tests on a PC and a MacBook Air of 2020 |
+| P1.25 Every line on Linux | Open | 98.04% | about 110 lines, `ask.rs` first |
+
+**Next on Linux:** P1.22, then P1.21; P1.24 as soon as the owner has an
+image on a real computer.
 
 ### Status on 2026-12-20, night (plan 3)
 
@@ -341,7 +379,11 @@ around recovery:
 - `fixtures/`: test apps.
 - `site/`: makiniri.com on Cloudflare Workers static assets.
 
-No code yet. No third-party runtime dependencies (D13).
+- `linux/`: the window manager of Beonux, a Wayland compositor on the same
+  core, in its own workspace with its own lockfile (D36). It uses Smithay.
+
+The Mac app and the shared crates have no third-party runtime dependencies
+(D13). The Linux part has Smithay and what it brings (ADR 0003).
 
 **Family.** makiniri only; a tap repository is added if the Homebrew cask is
 not accepted centrally (P1.12).
@@ -353,7 +395,10 @@ focus.
 
 ### Drift Between the Plan and the Code
 
-This section does not apply: there is no code yet.
+- The stack above names `core/`, `fixtures/` and `site/` as planned. In the
+  repository the crates are in `crates/`, and there is no `site/`.
+- Fixed on 2026-12-30: this section said that there was no code yet, and
+  `linux/Cargo.toml` named two places with unsafe code where there are three.
 
 ## 4. Commercial Lens
 
@@ -530,6 +575,30 @@ with real users (review, pp. 26, 27).
 
 **Gate:** pilot report attached to the candidate.
 
+### The Linux Part
+
+Not scored: a number without evidence would say nothing, and the rows above
+were scored for the Mac app. A first score needs P1.21, P1.22 and P1.24.
+
+| Category | Evidence on Linux, 2026-12-30 | What Is Missing |
+| --- | --- | --- |
+| Architecture and Features | One core for both systems: `makiniri-desk` decides, `linux/` draws and listens; CI also compiles the core for WebAssembly, so it leans on no system (D38). Strip, workspaces, overview, touch, several screens, screen sharing and the lock run in tests | No program that only speaks X11 runs. Without a settings file there is no shortcut (F61) |
+| Performance and Resources | 42.7 MB of 50 MB, held by the image test. The layout has a limit in CI | From a key to the picture nothing is measured, and no limit holds it (F60). Memory with a real graphics driver is unknown (F63) |
+| Security and Supply Chain | Threat model with 13 threats, each with what shows it (`docs/THREAT_MODEL.md`); unsafe code denied but for 3 places; `cargo deny` in CI; Smithay pinned to a full commit | Smithay comes from Git, not from a release, so no crates.io and no advisories by version (F62). Nobody outside has reviewed it |
+| Verification and Reliability | 257 tests on virtual screens, 98.04% of the lines, five rule sets proved, readers fuzzed, ten image tests passed | No real computer (F63); 1.96% of the lines (F64); the proofs cover the rules, not the code that feeds them; no long run |
+| Product, DX and Observability | It is the desktop of the image; a mistake in the settings keeps the last good file; `makiniri validate` checks a file | No person has used it for a day; no shortcut without a settings file (F61) |
+
+| Row | Repository Category | Evidence on Linux | What Is Missing |
+| --- | --- | --- | --- |
+| C1 | Identity and README | The README leads with Beonux and says how to build and check on Linux | Its build commands do not run in CI as they stand there |
+| C2 | Documentation | `docs/CONFIG.md`, `docs/THREAT_MODEL.md`, ADR 0003, `docs/BENCHMARKS.md` | A manual on the web |
+| C3 | Build and Install UX | One `cargo build`; the libraries it needs are named | No `make` target for the Linux part alone |
+| C4 | Releases and Pre-built Binaries | None; the image carries the build | Rides with the first Beonux release |
+| C5 | Packaging and Distribution | A package in beonux-core, pinned to a commit, with the licences of what it uses | No package outside the image; crates.io is not possible (F62) |
+| C6 | Quality Gates in CI | Format, clippy, tests, `cargo deny`, virtual screens and lines on every pull request and night branch | A limit for the time from a key to the picture (F60) |
+| C7 | Supply Chain and Security | Lockfile, allowed licences and one allowed source, checked in CI | A bill of materials of its own; provenance |
+| C8 | Community and Governance | Shared with the Mac app | A second maintainer |
+
 ### Repository Standard
 
 | # | Category | Score | Evidence | Gate That Holds It |
@@ -621,6 +690,7 @@ without people using it: if no pilot happens before 0.0.2, it stays below
 
 | Date | Engineering | Repository | Change and Reason |
 | --- | --- | --- | --- |
+| 2026-12-30 | 6.6 | 6.9 | unchanged, and for the Mac app only: the Linux part got its evidence and its gaps, not a score |
 | 2026-12-20 | 6.6 | 6.9 | night, unchanged: the glide sends a size only on a change and writes off the main thread, measured on kitty and System Settings; not enough for Performance 6 (two apps, tail still over budget); PR #5 merged by D33 |
 | 2026-12-20 | 6.6 | 6.9 | evening, at `0c43253`: Settings without a config file, editable shortcuts, signed updates, Report a Problem (Product 7); the release renumbered 0.0.1 (D31) |
 | 2026-12-20 | 6.4 | 6.9 | the config file, `Makiniri msg` and the niri controls (Product 6), at `6a8cbf8`, gate passing locally |
@@ -708,6 +778,12 @@ F1 to F14 are from plan 1. F15 onwards come from the design review of
 | F56 | Low | Product, DX and Observability | Plan 2 said to upgrade "a test account" to 27.3; macOS upgrades the whole installation, so 27.2.1 is kept only by recording it first | review 2, section 6 | Read | P0.11 |
 | F57 | Medium | Verification and Reliability | GitHub's hosted `macos-26` runner can read and move a fixture window through Accessibility from its shell: `/bin/bash` is pre-granted in TCC, and `makiniri-fixture-driver move A 300 200` reported "applied". The app launched as itself is denied (-25211), so CI tests run with the shell's grant (F53), never Makiniri's own | AX probe run 49933725515, 2026-12-16 | Verified | P0.1 |
 | F58 | Medium | Verification and Reliability | The same runner is macOS 26.7.3 with SIP disabled, unlike the supported platform (27.3, SIP on, D3 and D11): CI proves the code, not the platform; platform claims come from the owner's Mac and the D15 test Mac | AX probe run 49933725515, 2026-12-16 | Verified | P0.11 |
+| F59 | High | Verification and Reliability | This plan described and scored the Mac app only, while the image of Beonux ships the Linux part: 99 commits since 2026-12-27 had no row, no item and no part in the definition of done | `git log --since=2026-12-27 -- linux`, 2026-12-30 | Verified | P1.20 |
+| F60 | High | Performance and Resources | Nobody has measured how long the Linux part takes from a key to the picture. The only limit in CI is on the layout, which is a small part of that way | `docs/BENCHMARKS.md`, "not measured"; `.github/workflows/ci.yml`, 2026-12-30 | Read | P1.21 |
+| F61 | High | Product, DX and Observability | Without a settings file no shortcut exists: the program reads the person's file or the one of Beonux, and has no third way. Outside the image a person cannot open a terminal or leave | `OWN` and `OURS` in `linux/src/session.rs`; the start without a file was seen by beonux-core, 2026-12-30 | Claimed | P1.22 |
+| F62 | Medium | Security and Supply Chain | Smithay is a commit, not a release. crates.io refuses a package that needs one, and the released 0.7.1 gives 32 errors. It also sets the oldest Rust to 1.88, against 1.85 for the rest | `linux/Cargo.toml`; the build with 0.7.1 by beonux-core, 2026-12-30 | Claimed | P1.23 |
+| F63 | High | Verification and Reliability | Every test and every number for Linux comes from a virtual screen. No real graphics driver, screen, touchpad or lid has been tried | CI run 52764981711; `docs/HARDWARE.md` of beonux-core has no result, 2026-12-30 | Verified | P1.24 |
+| F64 | Medium | Verification and Reliability | 1.96% of the lines on Linux never run in a test, against none on the Mac. `ask.rs`, which asks the person for a yes, is the least covered with 78.12% | CI run 52764981711, 2026-12-30 | Verified | P1.25 |
 
 ## 7. The Plan
 
@@ -753,6 +829,12 @@ Every item is marked against plan 1. Versions follow `~/Code/AGENTS.md` §3
 | P1.17 Privacy and presentation mode | Added | Partial | No raw titles stored; redacted traces; one-switch presentation mode | Synthetic secrets never appear in state, traces or exports |
 | P1.18 Head-to-head workflows and pilot | Added | Open | Five workflows on the same Mac; a 12-person pilot | Pilot gate met; losses disclosed with wins |
 | P1.19 niri import subset | Added | Partial | Dry-run importer for a tested subset, line-by-line report | Pinned niri config corpus imports with a report and no execution |
+| P1.20 The Linux part in this plan | Added | Done | Evidence, findings, items and a definition of done for Linux, in the sections where the Mac app has them | `check_plan.py` passes, and each row of section 5 has its Linux part |
+| P1.21 From a key to the picture | Added | Next | Time from a key to the changed picture on a virtual screen, with a limit in CI; the same script runs on a real computer | The script prints the middle and the slowest of 200 keys, and CI fails above the limit |
+| P1.22 Shortcuts without a settings file | Added | Next | A small set of built-in keys when neither file is there: open a terminal, close, go left and right, leave | A test starts it without both files and uses each key |
+| P1.23 A released Smithay | Added | Blocked | Move from the pinned commit to a release, as soon as one has what we use | `cargo publish --dry-run` passes in `linux/` |
+| P1.24 Real computers | Added | Blocked | The table in `docs/HARDWARE.md` of beonux-core, on a PC and on a MacBook Air of 2020 | Each row of the table has a result and the version of the image |
+| P1.25 Every line on Linux | Added | Open | Tests for the lines that never run, `ask.rs` first | `tests/every.py 100` passes in CI |
 
 ### P2: Differentiators Backed by Research (0.0.21 to 0.0.60)
 
@@ -1433,6 +1515,84 @@ pub fn step(state: &mut State, input: Input, tick_ns: u64) -> StepResult; // eff
 - **Rollback:** revert.
 - **Effort:** S · **Depends on:** P1.3 · **Owner:** Sebastien Rousseau
 
+#### P1.20. The Linux Part in This Plan
+
+- **Problem:** F59.
+- **Change:** evidence for Linux in sections 1, 3, 5, 6, 7, 10, 11 and 14, without a score.
+- **Files:** `docs/IMPLEMENTATION-PLAN.md`.
+- **Interface:** none.
+- **Test first:** not a program: the plan before this update has no Linux row in section 5.
+- **Done when:** each row of section 5 has its Linux part and each finding its item. Done on 2026-12-30.
+- **Gate:** `scripts/check_plan.py` of the standards.
+- **Breaking:** none.
+- **Rollback:** revert.
+- **Effort:** S · **Depends on:** D37 · **Owner:** Sebastien Rousseau
+
+#### P1.21. From a Key to the Picture
+
+- **Problem:** F60.
+- **Change:** a script sends keys through a virtual keyboard to the running program, and reads when the picture of the virtual screen changed. It reports the middle, the 95th of 100 and the slowest, and names the computer.
+- **Files:** `linux/tests/`, `docs/BENCHMARKS.md`, `.github/workflows/ci.yml`.
+- **Interface:** `python3 tests/speed.py <limit in ms>`.
+- **Test first:** with a wait of 50 ms put into the way of a key, the script fails.
+- **Done when:** CI holds a limit, and `docs/BENCHMARKS.md` gives the first measure with its computer.
+- **Gate:** the CI job "The Linux window manager".
+- **Breaking:** none.
+- **Rollback:** revert the commit.
+- **Effort:** M · **Depends on:** none · **Owner:** Sebastien Rousseau
+
+#### P1.22. Shortcuts without a Settings File
+
+- **Problem:** F61.
+- **Change:** built-in keys for the case that neither file is there or can be read. With a file nothing changes.
+- **Files:** `linux/src/session.rs`, `crates/makiniri-desk/src/setup.rs`, `docs/CONFIG.md`.
+- **Interface:** none; `docs/CONFIG.md` lists the keys.
+- **Test first:** a start without both files, then the key for a terminal: no program opens today.
+- **Done when:** each built-in key does its work on a virtual screen.
+- **Gate:** the CI job "The Linux window manager".
+- **Breaking:** none.
+- **Rollback:** revert the commit.
+- **Effort:** S · **Depends on:** none · **Owner:** Sebastien Rousseau
+
+#### P1.23. A Released Smithay
+
+- **Problem:** F62.
+- **Change:** move to the first release of Smithay that has what `linux/` uses, and drop the pinned commit. A reviewed change that says which packages came and went (ADR 0003).
+- **Files:** `linux/Cargo.toml`, `linux/Cargo.lock`, `linux/deny.toml`, ADR 0003.
+- **Interface:** none.
+- **Test first:** `cargo publish --dry-run` in `linux/` fails today.
+- **Done when:** the dry run passes, and every test on virtual screens too.
+- **Gate:** `cargo deny check`, with no Git source allowed.
+- **Breaking:** none.
+- **Rollback:** return to the pinned commit.
+- **Effort:** M · **Depends on:** a release of Smithay · **Owner:** Sebastien Rousseau
+
+#### P1.24. Real Computers
+
+- **Problem:** F63.
+- **Change:** follow the table of tests on a PC and on a MacBook Air of 2020: screen, touchpad, touch, lid, second screen, sleep, memory with the real driver, and P1.21.
+- **Files:** `docs/HARDWARE.md` of beonux-core; `docs/BENCHMARKS.md`.
+- **Interface:** none.
+- **Test first:** every row for a real computer is empty today.
+- **Done when:** each row has a result, a failure included, with the version of the image.
+- **Gate:** the table is read before a release (section 10).
+- **Breaking:** none.
+- **Rollback:** none: it changes no code.
+- **Effort:** M · **Depends on:** the owner, and a Beonux image on a USB key · **Owner:** Sebastien Rousseau
+
+#### P1.25. Every Line on Linux
+
+- **Problem:** F64.
+- **Change:** a test for each line that never runs, or the line goes. The gate rises with each step and never falls.
+- **Files:** `linux/tests/`, `linux/src/`.
+- **Interface:** none.
+- **Test first:** the report of CI run 52764981711 names each line.
+- **Done when:** `python3 tests/every.py 100` passes.
+- **Gate:** the CI job "The Linux window manager".
+- **Breaking:** none.
+- **Rollback:** revert the commit.
+- **Effort:** M · **Depends on:** none · **Owner:** Sebastien Rousseau
+
 Open P2 items are dispositions. Each gets a full block (test first,
 files, interface, effort) when it moves to Next. Order: gestures (after
 P0.8); floats, full screen and tabs; drag; ring and MRU; wishlist;
@@ -1565,6 +1725,8 @@ overview previews; capture motion, if qualified; the shell under D14
 | --- | --- | --- | --- | --- | --- |
 | 0.0.1 (internal) | P0 | P0.1, P0.5, P0.7, P0.9 (documents), P0.11, read-only P0.4, capability slice of P1.10. Done when: licence and governance in place; Rust and Swift build; signed app with permanent bundle id; Start Tiling, Stop Tiling and Capability Report; two fixture apps; zero AX writes before Start Tiling; per-app capability with unknown; private-symbols-off build; OmniWM study; 27.2.1 baseline; clean and upgraded 27.3 verified; `make check` passes. With D17 and D18, also tiling in Makiniri.app, with its first-run slices: first slices of P1.4, P1.5, P1.8 and P1.14 on the main display. No animation, parking, config parser or shell | No | Security and Supply Chain | 2026-12 to 2027-01 |
 | 0.0.1 (first public release, D23; numbered 0.0.1 by D31) | P0 and P1 | Section 10 in full. Code: P1.4 AX notifications in place of the poll, P1.14 recovery journal (restore after a crash, not only on quit), P1.11 observation, P1.10 onboarding and capabilities, P1.13 gate homes, P1.12 signed and notarised installer with Corresponding Source, P1.17 presentation mode, P0.7 remaining controls. Evidence: P0.2 latency study, P0.11 27.3 comparison, P0.10 competitor runs, P1.18 workflows and pilot, the display matrix (D15) | No | All | when section 10 passes; not dated |
+| 0.0.1 (the Linux part, in the first Beonux image) | P1 | P1.20, P1.21, P1.22, P1.24. P1.24 is the owner's; without it the release says that no real computer was tried | No | Performance and Resources; Verification and Reliability | with the image |
+| 0.0.2 (the Linux part) | P1 | P1.23, P1.25 | No | Security and Supply Chain; Verification and Reliability | after 0.0.1 |
 | 0.0.3 (internal) | P0 | P0.3 and P0.6, two decision records | No | Performance and Resources | 2027-02 |
 | 0.0.4 (internal) | P1 | P1.1, D27, essential P1.5: one strip, fixed presets, explicit focus, float, one-step undo, Release all | No | Architecture and Features | 2027-02 |
 | 0.0.5 (internal) | P1 | Workspaces, P1.16 reconnect, P1.14 recovery, app policy, first P1.9 inspection commands | No | Verification and Reliability | 2027-03 |
@@ -1596,6 +1758,8 @@ one week of maintenance can sustain.
 | Shell swamps the window manager | High | High | D14 entry condition; shell restartable and off during soaks | Shell work before two qualified candidates |
 | Test hardware insufficient | High | Medium | D15 second Mac, isolated from signing | P0.2 or P0.6 blocked on hardware |
 | Permission friction | High | Medium | Ask after a user action; each capability optional where possible; measured with a recruited first-run cohort, not opt-in bundles (F45) | Pilot first-run failures above 2 of 12 |
+| A graphics driver behaves unlike the virtual one (Linux) | High | High | Real computers before the release (P1.24); the image goes back to the version that worked | A black screen, or memory above 50 MB, on one computer |
+| Smithay changes or stops (Linux) | Medium | High | Pinned to a full commit; `linux/` is the only part that uses it (ADR 0003) | An advisory without a fix |
 | Name conflict | Low | Medium | Diligence before the public candidate (P0.5) | A search hit or maintainer objection |
 
 ## 9. Not to Build
@@ -1628,6 +1792,19 @@ The plan is complete when:
   proves it;
 - the ceilings in section 5 are lifted or still recorded with their reason.
 
+For the Linux part, "complete" also means:
+
+- it runs on two named real computers, one with AMD or Intel graphics and
+  one Intel Mac, for every row of the hardware table (P1.24);
+- from a key to the picture and for its memory a limit holds in CI, and the
+  same script was run on a real computer (P1.21);
+- it can be used without a settings file (P1.22);
+- every line runs in a test, and every threat in `docs/THREAT_MODEL.md`
+  names the test or proof that shows it (P1.25);
+- a dead or missing lock program leaves the screen locked, shown on the
+  image and not only in this repository;
+- its scores in section 5 are given by somebody who names the evidence.
+
 A candidate is published only when its supported workflows have evidence and
 its limits are understandable:
 
@@ -1644,6 +1821,12 @@ failure count, evidence location, unresolved cases, fallback and retest
 trigger.
 
 ## 11. Method and Evidence
+
+- **Read for the Linux part, 2026-12-30:** the repository at `140074c`; the
+  logs of its CI run 52764981711 and of image run 52782015191 of
+  beonux-core. Two statements come from beonux-core and were not repeated
+  here: the start without a settings file, and the 32 errors with Smithay
+  0.7.1. Nothing was run on a real computer.
 
 - **Read:**
   - niri at `87b8944`; dux-shell at `5ec2cc9`.
@@ -1718,6 +1901,7 @@ sources checked on the same day.
 
 | Plan Version | Date | Change |
 | --- | --- | --- |
+| 3 | 2026-12-30 | The Linux window manager gets its evidence, F59 to F64, P1.20 to P1.25 and its part of the definition of done; no score changes |
 | 3 | 2026-12-20, night | D33 merges 0.0.1 and supersedes D25; real-app latency measured and the glide fixed (section 1); item 12's second cause |
 | 3 | 2026-12-20 | Re-scored 6.6 and 6.9; the release renumbered 0.0.1 (D31, superseding D30); "Left to Do" in section 1 lists every remaining item and who carries it |
 | 3 | 2026-12-16 | Second review: go for 0.0.1. D5, D10, D11, D15 made; D16 (SwiftCore) opened; F48 to F56 added; P0.10 and P0.11 added; P0.4, P0.7 and P0.9 corrected; section 10 gate homes clarified; 0.0.1 under way against standards v0.0.22 |

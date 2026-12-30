@@ -141,8 +141,7 @@ All notable changes are recorded here, in the form of
 - `makiniri-desk`, a crate that joins the layout and the shell's messages:
   a host says what happens, the desk decides, and the host reads where each
   window goes. It needs no system, so macOS and Linux can both use it.
-- `linux/`, the window manager for Beonux, as a trial that no image uses
-  yet. It drives the screen, the keyboard and the pointer, places the
+- `linux/`, the window manager of Beonux. The images use it. It drives the screen, the keyboard and the pointer, places the
   windows of programs, and gives bars and docks their edges. A window can
   be put away. A locked screen stays locked when
   the program that locked it stops, and a test on a virtual screen shows
