@@ -259,3 +259,23 @@ fn a_program_gives_the_column_in_use_its_share() {
     assert_eq!(change("AdjustProportion", -50.0), half);
     assert_eq!(change("AdjustProportion", 50.0), all);
 }
+
+#[test]
+fn without_a_window_there_is_no_column_to_size() {
+    let mut desk = desk(1);
+    desk.set_screens(vec![screen("S0", 0, 1920)]).unwrap();
+    let used = desk.focused().unwrap();
+    desk.close(used);
+    let line = r#"{"Action":{"SetColumnWidth":{"change":{"SetProportion":50}}}}"#;
+    assert_eq!(act(&mut desk, line), Err("no column to size".into()));
+}
+
+#[test]
+fn asking_for_the_same_app_again_shows_the_desk() {
+    let mut desk = desk(1);
+    let line = r#"{"Action":{"ShowAppWindows":{"id":1}}}"#;
+    assert_eq!(act(&mut desk, line), Ok(None));
+    assert!(desk.state().corners.is_empty(), "small windows have no corners");
+    assert_eq!(act(&mut desk, line), Ok(None));
+    assert!(!desk.state().corners.is_empty(), "the desk is back");
+}

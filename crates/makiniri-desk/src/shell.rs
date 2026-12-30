@@ -61,8 +61,9 @@ impl Desk {
                 let id = self.window(*id)?;
                 self.focus(id);
             }
-            Action::Width(share) => self.command(&["share", &share.to_string()])?,
-            Action::WidthBy(by) => self.command(&["width-by", &by.to_string()])?,
+            Action::Width(size) | Action::WidthBy(size) => {
+                self.size_column(matches!(action, Action::Width(_)), *size)?;
+            }
             Action::Full(id) => self.fill(*id)?,
             Action::Float(id) => self.pop_out(self.meant(*id)?),
             Action::Overview(_)
@@ -101,12 +102,17 @@ impl Desk {
         Ok(None)
     }
 
+    /// Give the column in use this share of its screen, or so much more.
+    fn size_column(&mut self, whole: bool, size: f64) -> Result<(), String> {
+        let name = if whole { "share" } else { "width-by" };
+        self.command(&[name, &size.to_string()])
+    }
+
     /// Show another part of the desk, or see it in another way.
     fn look(&mut self, action: &Action) -> Result<(), String> {
         match action {
             Action::Overview(open) => self.set_overview(open.unwrap_or(!self.overview)),
             Action::ShowApp(id) => self.show_app_of(*id)?,
-            Action::ShowDesktop => self.set_aside(!self.is_aside()),
             Action::StepView { up } => self.step_view(*up),
             Action::StepWorkspace { up } => {
                 self.aside.wanted = false;
@@ -124,7 +130,8 @@ impl Desk {
                 let key = self.screen_key(name).ok_or("no such output")?;
                 self.layout.go_to_display(key)?;
             }
-            _ => {}
+            // `Action::ShowDesktop`: `act` sends nothing else here.
+            _ => self.set_aside(!self.is_aside()),
         }
         Ok(())
     }
