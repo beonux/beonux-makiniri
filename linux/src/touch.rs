@@ -116,7 +116,9 @@ impl Wm {
         if taken {
             self.lifted();
             self.finger_lets_go();
-            if let Some(window) = self.hands.glass.before() {
+            // Not when nothing changed: a focus brings back the windows that are aside.
+            let before = self.hands.glass.before();
+            if let Some(window) = before.filter(|_| before != self.desk.focused()) {
                 self.desk.focus(window);
                 self.give_focus();
             }
