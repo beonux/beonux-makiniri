@@ -9,6 +9,7 @@ All notable changes are recorded here, in the form of
 
 ## [0.0.1] - Unreleased
 
+- Linux: Super and a letter works in the terminal of Beonux, as it does in kitty.
 ### Added
 
 - On Linux, a person can read later what agents did: when, in which apps, and

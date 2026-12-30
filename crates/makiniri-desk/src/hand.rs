@@ -22,7 +22,8 @@ pub enum After {
 }
 
 /// Terminals, by the start of their names.
-const TERMINALS: [&str; 9] = [
+const TERMINALS: [&str; 10] = [
+    "org.beonux.terminal",
     "kitty",
     "foot",
     "alacritty",
@@ -41,9 +42,12 @@ const TERMINALS: [&str; 9] = [
 const IN_TERMINALS: &str = "cvtnw+=-";
 
 /// What the text editor of Beonux answers to besides: all, find, save, cut
-/// and undo. It runs in kitty, whose settings keep these keys from every
-/// other program there.
+/// and undo. It runs in our terminal or in kitty, and both keep these keys
+/// from every other program there.
 const IN_EDITOR: &str = "afsxz";
+
+/// The terminals that the text editor of Beonux runs in.
+const WITH_EDITOR: [&str; 2] = ["org.beonux.terminal", "kitty"];
 
 /// Apps that show another computer, which wants the key itself.
 const OTHERS: [&str; 5] = [
@@ -113,7 +117,8 @@ pub fn for_app(held: Held, key: char, app: &str) -> Option<Held> {
     let app = app.to_ascii_lowercase();
     let terminal = is_terminal(&app);
     let known = |keys: &str| keys.contains(key.to_ascii_lowercase());
-    let known = !terminal || known(IN_TERMINALS) || app.starts_with("kitty") && known(IN_EDITOR);
+    let editor = WITH_EDITOR.iter().any(|name| app.starts_with(name));
+    let known = !terminal || known(IN_TERMINALS) || editor && known(IN_EDITOR);
     let other = OTHERS.iter().any(|name| app.starts_with(name));
     (fits && known && !other).then_some(Held {
         ctrl: true,
@@ -296,6 +301,7 @@ mod tests {
         }
         for key in ['s', 'z', 'a', 'f', 'X'] {
             assert!(for_app(SUPER, key, "kitty").is_some(), "{key}");
+            assert!(for_app(SUPER, key, "org.beonux.Terminal").is_some(), "{key}");
             assert_eq!(for_app(SUPER, key, "foot"), None, "{key}");
             assert_eq!(for_app(SUPER, key, "org.beonux.install"), None, "{key}");
         }
@@ -308,7 +314,7 @@ mod tests {
 
     #[test]
     fn a_terminal_is_known_by_its_name() {
-        assert!(is_terminal("kitty") && is_terminal("org.gnome.Ptyxis"));
+        assert!(is_terminal("kitty") && is_terminal("org.gnome.Ptyxis") && is_terminal("org.beonux.Terminal"));
         assert!(!is_terminal("org.gnome.TextEditor") && !is_terminal(""));
     }
 
