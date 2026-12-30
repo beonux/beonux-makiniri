@@ -171,10 +171,10 @@ fn the_pill_does_what_it_offers_and_nothing_else() {
 fn an_agent_starts_beside_the_window_it_is_for() {
     let mut desk = desk(2);
     say(&mut desk, 1, "idle", "editor");
-    let first = |desk: &Desk| desk.mark(1).offers[0][0];
-    assert_eq!(first(&desk), "split_column", "there is no agent to start");
+    desk.focus(1);
+    assert_eq!(desk.offer_for('n'), None, "there is no agent to start");
     desk.set_agent(true);
-    assert_eq!(first(&desk), "spawn_agent");
+    assert_eq!(desk.offer_for('n'), Some((1, "spawn_agent")));
     assert_eq!(pill(&mut desk, 1, "spawn_agent"), Ok(Some(Effect::Agent(1))));
     desk.agent_started(700, 1);
     let mut child = told("agent");
@@ -246,4 +246,26 @@ fn only_a_person_accepts_work() {
     ] {
         assert_eq!(Desk::needs_a_person(&action), needs, "{action:?}");
     }
+}
+
+#[test]
+fn width_goes_through_the_widths_and_a_floating_window_goes_back() {
+    let mut desk = desk(1);
+    let wide = |desk: &Desk| desk.place_of(1).unwrap().1[2];
+    let first = wide(&desk);
+    let mut seen = vec![first];
+    for _ in 0..5 {
+        assert_eq!(pill(&mut desk, 1, "width"), Ok(None));
+        seen.push(wide(&desk));
+    }
+    assert!(
+        seen[1] != first && seen[1..].contains(&first),
+        "it comes round: {seen:?}"
+    );
+    assert_eq!(pill(&mut desk, 1, "pop_out"), Ok(None));
+    let names: Vec<_> = desk.mark(1).offers.iter().map(|o| o[1]).collect();
+    assert_eq!(names, ["Put back", "Hide", "Close"]);
+    assert!(pill(&mut desk, 1, "width").is_err());
+    assert_eq!(pill(&mut desk, 1, "pop_out"), Ok(None));
+    assert!(!desk.floats(1));
 }

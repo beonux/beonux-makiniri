@@ -25,6 +25,8 @@ HERE = pathlib.Path(__file__).parent
 PROGRAM = os.path.abspath(sys.argv.pop(1)) if len(sys.argv) > 1 else ""
 BLACK, WINDOW = (0, 0, 0), (0xF2, 0xEC, 0xE3)
 ACCENT = (0x9C, 0xA2, 0xFF)
+# The handle at the top of each window.
+HANDLE = (0x6B, 0x6E, 0x94)
 
 
 def virtual_card():
@@ -49,6 +51,18 @@ def colours(card, which=0, corner=0):
     rows = (pixels[at + corner * 3 : at + width * 3] for at in range(0, top, width * 3))
     seen = b"".join(rows) + pixels[top:]
     return {seen[at : at + 3] for at in range(0, len(seen), 3)}
+
+
+def is_of_handle(colour, below):
+    """Whether this is the handle, or its round end over one of these colours."""
+
+    def lies_between(ground):
+        """On the way from the ground to the handle, but for what rounding does."""
+        way = [h - g for h, g in zip(HANDLE, ground)]
+        far = sum(w * (c - g) for w, c, g in zip(way, colour, ground)) / sum(w * w for w in way)
+        return 0 < far <= 1.01 and all(abs(g + w * far - c) <= 2 for g, w, c in zip(ground, way, colour))
+
+    return any(map(lies_between, below))
 
 
 class Trial(unittest.TestCase):
@@ -100,10 +114,12 @@ class Trial(unittest.TestCase):
         return program
 
     def sees(self, *wanted, corner=0):
-        """The screen has these colours and no other, within two seconds."""
+        """The screen has these colours and no other but a window's handle, within two seconds."""
+        wanted_bytes = {bytes(colour) for colour in wanted}
         for _ in range(20):
             seen = colours(self.card, corner=corner)
-            if seen == {bytes(colour) for colour in wanted}:
+            grounds = [colour for colour in wanted if colour != BLACK]
+            if wanted_bytes <= seen and all(is_of_handle(colour, grounds) for colour in seen - wanted_bytes):
                 return
             time.sleep(0.1)
         self.fail(f"{len(seen)} colours, such as {sorted(seen)[:3]}, not {wanted}")

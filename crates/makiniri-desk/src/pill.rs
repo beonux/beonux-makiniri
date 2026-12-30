@@ -8,7 +8,7 @@
 //! for them. The desk knows that; the shell draws it and says what was
 //! chosen. One window at a time has a pill.
 
-use crate::{Desk, status::Status};
+use crate::{Desk, Line, ring::handle, status::Status};
 use makiniri_ipc::Pill;
 
 /// What a person did that shows a pill.
@@ -18,7 +18,19 @@ pub(crate) struct Asked {
     held: bool,
     /// The pointer rests at the edge of this window.
     near: Option<u32>,
+    /// The handle of this window was pressed: the pill stays.
+    kept: Option<u32>,
 }
+
+/// The number that the handle of a window is drawn under, beside its own.
+pub const HANDLES: u32 = 1 << 30;
+/// The handle: how wide and high it is, and how far below the top edge.
+const HANDLE: [i32; 3] = [55, 5, 5];
+/// The room around a handle that belongs to it: how wide, and how far above
+/// and below the top edge of the window it reaches.
+const ROOM: [i32; 3] = [144, 8, 13];
+/// And for a finger, which needs 44.
+const FINGER_ROOM: [i32; 3] = [144, 21, 23];
 
 /// How far the pill, and the edge that calls it, reach above a window.
 const ABOVE: i32 = 8;
@@ -27,7 +39,7 @@ const EDGE: i32 = 3;
 /// And for a finger, which needs 44 in all.
 const FINGER: i32 = 36;
 /// The height of a target, and the space around it.
-const TARGET: i32 = 34;
+const TARGET: i32 = 44;
 const SPACE: i32 = 5;
 /// How wide the edge is that calls the pill, at most: the pill is not
 /// wider, and what a program has at its corners stays free.
@@ -47,6 +59,54 @@ impl Desk {
     /// The pointer rests at the edge of this window, or at none.
     pub fn near_pill(&mut self, window: Option<u32>) {
         self.asked.near = window;
+    }
+
+    /// A person pressed the handle of this window, or elsewhere.
+    pub fn keep_pill(&mut self, window: Option<u32>) {
+        self.asked.kept = window;
+    }
+
+    /// Something was chosen: the pill has done its work.
+    pub(crate) fn drop_pill(&mut self) {
+        self.asked.near = None;
+        self.asked.kept = None;
+    }
+
+    /// The handle at the top of each window that is drawn, under the number
+    /// that [`HANDLES`] gives it. A window that fills the screen has none,
+    /// and neither has one that is too narrow for it.
+    #[must_use]
+    pub fn handles(&self) -> Vec<(u32, Vec<Line>)> {
+        let all = (0..self.screens.len()).flat_map(|at| self.with_handle(at, self.gliding_on(at)));
+        all.map(|(id, [x, y, w, _])| {
+            let [wide, high, below] = HANDLE;
+            let area = [x + (w - wide) / 2, y + below, wide, high];
+            (HANDLES | id, vec![handle(area)])
+        })
+        .collect()
+    }
+
+    /// Those of these windows of screen `at` that have a handle.
+    fn with_handle(&self, at: usize, mut windows: Vec<(u32, [i32; 4])>) -> Vec<(u32, [i32; 4])> {
+        let full = self.full_on(at);
+        windows.retain(|(id, area)| !self.is_small() && full != Some(*id) && area[2] >= ROOM[0]);
+        windows
+    }
+
+    /// The window whose handle is at this point, or under this finger.
+    #[must_use]
+    pub fn handle_at(&self, x: i32, y: i32, finger: bool) -> Option<u32> {
+        let [wide, above, below] = if finger { FINGER_ROOM } else { ROOM };
+        let at = self.screen_at(x, y);
+        let on = |[left, top, w, h]: [i32; 4], over: i32| {
+            (left..left + w).contains(&x) && (top - over..top + h).contains(&y)
+        };
+        // The front window counts, also where another lies below it.
+        let drawn = self.with_handle(at, self.drawn_on(at));
+        let inside = drawn.iter().rfind(|(_, area)| on(*area, 0));
+        let (id, [left, top, w, _]) = *inside.or_else(|| drawn.iter().rfind(|(_, area)| on(*area, above)))?;
+        let near = (x - left - w / 2).abs() <= wide / 2 && (top - above..top + below).contains(&y);
+        near.then_some(id)
     }
 
     /// The window at whose edge this point, or this finger, is.
@@ -88,7 +148,9 @@ impl Desk {
         let waits = |id: &u32| matches!(self.status(*id), Status::Error | Status::AwaitingApproval);
         let id = self
             .asked
-            .near
+            .kept
+            .filter(|id| self.homes().contains_key(id))
+            .or(self.asked.near)
             .or_else(|| used.filter(|id| self.asked.held || waits(id)))?;
         let find = |at| {
             let drawn = self.drawn_on(at).into_iter().find(|(each, _)| *each == id)?;
@@ -110,7 +172,7 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use crate::{
-        Desk,
+        Desk, HANDLES,
         desk::tests::{desk, told},
     };
     use makiniri_ipc::Action;
@@ -130,10 +192,10 @@ mod tests {
         desk.hold_pill(true);
         let pill = desk.pill().unwrap();
         assert_eq!((pill.window, pill.x + pill.width / 2, pill.y), (id.into(), x, y - 8));
-        assert_eq!(pill.height, 44);
+        assert_eq!(pill.height, 54);
         assert!(desk.on_pill(x + 300, y));
         assert!(!desk.on_pill(x + 306, y));
-        assert!(!desk.on_pill(x, y + 44));
+        assert!(!desk.on_pill(x, y + 54));
         desk.set_overview(true);
         assert_eq!(desk.pill(), None);
         desk.set_overview(false);
@@ -192,7 +254,78 @@ mod tests {
         let (id, ..) = edge(&desk);
         desk.open_from(told("child"), id, 0).unwrap();
         desk.hold_pill(true);
-        assert_eq!(desk.pill().unwrap().height, 83);
+        assert_eq!(desk.pill().unwrap().height, 103);
+    }
+
+    #[test]
+    fn each_window_shows_its_handle() {
+        let mut desk = desk(2);
+        let shown = desk.drawn_on(0);
+        let handles = desk.handles();
+        assert_eq!(handles.len(), 2);
+        for ((id, [x, y, w, _]), (number, lines)) in shown.iter().zip(&handles) {
+            assert_eq!(*number, HANDLES | id);
+            assert_eq!(lines[0].area, [x + (w - 55) / 2, y + 5, 55, 5]);
+        }
+        let id = desk.focused().unwrap();
+        desk.set_full(id, true);
+        assert_eq!(desk.handles().iter().filter(|(n, _)| *n == HANDLES | id).count(), 0);
+        desk.set_overview(true);
+        assert_eq!(desk.handles(), []);
+    }
+
+    #[test]
+    fn a_press_finds_the_handle_and_not_what_is_beside_it() {
+        let desk = desk(1);
+        let (id, x, y) = edge(&desk);
+        for (dx, dy, finger, found) in [
+            (0, 7, false, true),
+            (72, 12, false, true),
+            (73, 7, false, false),
+            (0, 13, false, false),
+            (0, -8, false, true),
+            (0, -9, false, false),
+            (-72, 22, true, true),
+            (0, 23, true, false),
+            (0, -9, true, true),
+        ] {
+            assert_eq!(desk.handle_at(x + dx, y + dy, finger), found.then_some(id), "{dx} {dy}");
+        }
+    }
+
+    #[test]
+    fn a_window_in_front_covers_the_handle_below() {
+        let mut desk = desk(1);
+        let (_, x, y) = edge(&desk);
+        let front = desk
+            .open_floating(crate::desk::tests::told("ask"), None, (300, 200), 0)
+            .unwrap();
+        desk.put(front, [x - 150, y - 50, 300, 200]);
+        let [left, top, wide, _] = desk.place_of(front).unwrap().1;
+        let (x, y) = (left + wide / 2, top + 50);
+        assert_eq!(desk.handle_at(x, y + 7, false), None);
+        assert_eq!(desk.handle_at(x, y - 43, false), Some(front));
+    }
+
+    #[test]
+    fn a_pressed_handle_keeps_the_pill_until_something_is_chosen() {
+        let mut desk = desk(1);
+        let (id, ..) = edge(&desk);
+        desk.keep_pill(Some(id));
+        desk.near_pill(None);
+        assert_eq!(desk.pill().unwrap().window, u64::from(id));
+        desk.keep_pill(None);
+        assert_eq!(desk.pill(), None);
+        desk.keep_pill(Some(id));
+        let action = Action::WindowAction {
+            id: id.into(),
+            name: "width".into(),
+        };
+        desk.act(&action).unwrap();
+        assert_eq!(desk.pill(), None);
+        desk.keep_pill(Some(id));
+        desk.close(id);
+        assert_eq!(desk.pill(), None);
     }
 
     #[test]

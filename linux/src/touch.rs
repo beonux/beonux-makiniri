@@ -71,6 +71,7 @@ impl Wm {
             .then(|| Rest::new(event.slot(), location, event.time()));
         self.hands.rim = self.rim_under(event.slot(), location, event.time());
         self.clocks.finger = location.into();
+        let on_handle = self.touches_handle(event.slot(), location, event.time());
         let mut under = self.under(location);
         let root = under.as_ref().map(|(surface, _)| root(surface));
         let in_menu = root.is_some_and(|root| self.popups.find_popup(&root).is_some());
@@ -84,6 +85,7 @@ impl Wm {
             }
         }
         self.near_edge(location, under.as_ref().map(|(surface, _)| surface), true);
+        under = under.filter(|_| !on_handle);
         self.note_pill(location);
         self.note_typing(location);
         let down = DownEvent {
@@ -170,6 +172,7 @@ impl Wm {
             self.dirty = true;
             return;
         }
+        self.untouches_handle();
         self.hands.rim = None;
         if self.hands.glass.up(finger) {
             return;

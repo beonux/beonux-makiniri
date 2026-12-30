@@ -8,7 +8,7 @@
 
 use crate::{
     Desk, Effect, Line, Told, ring, shadow,
-    status::{By, Offer, PIN, POP_OUT, PUT_BACK, Role, SPAWN, Signal, Status, UNPIN, offers},
+    status::{By, Offer, PIN, POP_OUT, PUT_BACK, Role, SPAWN, Signal, Status, UNPIN, WIDTH, offers, others},
     step_ms,
 };
 use makiniri_ipc::{Action, Mark};
@@ -156,16 +156,34 @@ impl Desk {
         self.cluster(self.lead(id)).len() < 2
     }
 
+    /// What the pill of this window offers now.
     fn offers(&self, id: u32) -> Vec<&'static Offer> {
-        let role = self.kept.get(&id).map(|k| k.role).unwrap_or_default();
-        let mut offers = offers(role, self.status(id));
+        self.fitting(id, offers(self.role(id), self.status(id)))
+    }
+
+    /// The same, and what only the keys and programs ask for.
+    fn all_offers(&self, id: u32) -> Vec<&'static Offer> {
+        let mut all = self.offers(id);
+        let more = self.fitting(id, others(self.role(id)));
+        all.extend(more.into_iter().filter(|o| !self.offers(id).contains(o)));
+        all
+    }
+
+    fn role(&self, id: u32) -> Role {
+        self.kept.get(&id).map(|k| k.role).unwrap_or_default()
+    }
+
+    /// These offers as they fit the place of the window. One that floats has
+    /// any size already, and one that is kept in view stays where it is.
+    fn fitting(&self, id: u32, mut offers: Vec<&'static Offer>) -> Vec<&'static Offer> {
         offers.retain(|o| self.agent || **o != SPAWN);
         if self.is_pinned(id) {
-            offers.retain(|o| **o != POP_OUT);
+            offers.retain(|o| **o != POP_OUT && **o != WIDTH);
             let pin = offers.iter_mut().filter(|o| ***o == PIN);
             pin.for_each(|o| *o = &UNPIN);
         } else if self.floats(id) {
-            let out = offers.iter_mut().filter(|o| ***o == POP_OUT);
+            offers.retain(|o| **o != PIN);
+            let out = offers.iter_mut().filter(|o| ***o == POP_OUT || ***o == WIDTH);
             out.for_each(|o| *o = &PUT_BACK);
         }
         offers
@@ -184,14 +202,19 @@ impl Desk {
 
     /// Do what the pill of a window offers.
     pub(crate) fn take(&mut self, id: u32, name: &str) -> Result<Option<Effect>, String> {
-        self.near_pill(None);
-        let offers = self.offers(id);
+        self.drop_pill();
+        let offers = self.all_offers(id);
         let offer = offers.iter().find(|o| o.name == name).ok_or("not offered now")?;
         match (offer.by, offer.name) {
             (By::Desk, "yield") => self.put_away(id),
             (By::Desk, "acknowledge") => self.acknowledge(id),
             (By::Desk, "pop_out") => self.pop_out(id),
             (By::Desk, "pin") => self.pin(id),
+            (By::Desk, "width") => {
+                self.set_full(id, false);
+                self.focus(id);
+                return self.command(&["cycle-width"]).map(|()| None);
+            }
             (By::Desk, "spawn_agent") => return Ok(Some(Effect::Agent(id))),
             (By::Desk, "archive") => self.park(id),
             (By::Desk, "split_column") => {
@@ -218,7 +241,7 @@ impl Desk {
 
     /// Do something with the whole cluster of a window.
     pub(crate) fn take_all(&mut self, id: u32, name: &str) -> Result<Option<Effect>, String> {
-        self.near_pill(None);
+        self.drop_pill();
         let lead = self.lead(id);
         match name {
             "park" => self.park(id),
@@ -253,7 +276,7 @@ impl Desk {
     pub fn offer_for(&self, letter: char) -> Option<(u32, &'static str)> {
         let id = self.focused()?;
         let has = |o: &&Offer| o.keys.ends_with(letter.to_ascii_uppercase());
-        self.offers(id).into_iter().find(has).map(|o| (id, o.name))
+        self.all_offers(id).into_iter().find(has).map(|o| (id, o.name))
     }
 
     /// The rings to draw, for each window on a screen, the front first, at
@@ -292,7 +315,7 @@ impl Desk {
 
     /// What to tell the shell of a window beside its place.
     pub(crate) fn mark(&self, id: u32) -> Mark {
-        let role = self.kept.get(&id).map(|k| k.role).unwrap_or_default();
+        let role = self.role(id);
         let offers = self.offers(id);
         Mark {
             status: self.status(id).name(),

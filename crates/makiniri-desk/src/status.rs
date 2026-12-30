@@ -133,31 +133,33 @@ const fn offer(name: &'static str, label: &'static str, keys: &'static str, by: 
 }
 
 /// The person has seen the error.
-pub static ACKNOWLEDGE: Offer = offer("acknowledge", "Acknowledge", "Super+Alt+K", By::Desk);
+pub static ACKNOWLEDGE: Offer = offer("acknowledge", "Got it", "Super+Alt+K", By::Desk);
 /// Let the agent go on.
 pub static APPROVE: Offer = offer("approve", "Approve", "Super+Alt+A", By::Program);
 /// Show what the agent changed.
-pub static DIFF: Offer = offer("diff", "Diff", "Super+Alt+D", By::Program);
+pub static DIFF: Offer = offer("diff", "Show changes", "Super+Alt+D", By::Program);
 /// Out of sight; the work goes on.
-pub static YIELD: Offer = offer("yield", "Yield to Background", "Super+Alt+Y", By::Desk);
+pub static YIELD: Offer = offer("yield", "Hide", "Super+Alt+Y", By::Desk);
 /// End the agent.
-pub static TERMINATE: Offer = offer("terminate", "Terminate", "Super+Alt+X", By::Desk);
+pub static TERMINATE: Offer = offer("terminate", "Stop the agent", "Super+Alt+X", By::Desk);
+/// The next width: half of the screen, good to read, all of it.
+pub static WIDTH: Offer = offer("width", "Width", "Super+Alt+F", By::Desk);
 /// Stay in place while the strip scrolls.
-pub static PIN: Offer = offer("pin", "Pin to Strip", "Super+Alt+P", By::Desk);
+pub static PIN: Offer = offer("pin", "Keep in view", "Super+Alt+P", By::Desk);
 /// Scroll with the strip again.
-pub static UNPIN: Offer = offer("pin", "Unpin", "Super+Alt+P", By::Desk);
+pub static UNPIN: Offer = offer("pin", "Let it scroll", "Super+Alt+P", By::Desk);
 /// Float over the strip.
-pub static POP_OUT: Offer = offer("pop_out", "Pop Out", "Super+Alt+U", By::Desk);
+pub static POP_OUT: Offer = offer("pop_out", "Float", "Super+Alt+U", By::Desk);
 /// Back into the strip.
-pub static PUT_BACK: Offer = offer("pop_out", "Put Back", "Super+Alt+U", By::Desk);
+pub static PUT_BACK: Offer = offer("pop_out", "Put back", "Super+Alt+U", By::Desk);
 /// Close the window.
-pub static DISMISS: Offer = offer("dismiss", "Dismiss", "Super+Alt+W", By::Desk);
+pub static DISMISS: Offer = offer("dismiss", "Close", "Super+Alt+W", By::Desk);
 /// Start an agent beside this window.
-pub static SPAWN: Offer = offer("spawn_agent", "Spawn Agent", "Super+Alt+N", By::Desk);
+pub static SPAWN: Offer = offer("spawn_agent", "New agent", "Super+Alt+N", By::Desk);
 /// Stack this window with its neighbour, or take it out.
-pub static SPLIT: Offer = offer("split_column", "Split Column", "Super+Alt+S", By::Desk);
+pub static SPLIT: Offer = offer("split_column", "Stack", "Super+Alt+S", By::Desk);
 /// Put this window and all that belong to it away.
-pub static ARCHIVE: Offer = offer("archive", "Archive Context", "Super+Alt+B", By::Desk);
+pub static ARCHIVE: Offer = offer("archive", "Hide together", "Super+Alt+B", By::Desk);
 
 /// What the pill of a window offers now, the most likely first: two to
 /// four.
@@ -166,11 +168,21 @@ pub fn offers(role: Role, status: Status) -> Vec<&'static Offer> {
     let all: &[&'static Offer] = match (role, status) {
         (Role::Agent, Status::AwaitingApproval) => &[&APPROVE, &DIFF, &YIELD, &TERMINATE],
         (Role::Agent, _) => &[&DIFF, &YIELD, &TERMINATE],
-        (Role::Reference, _) => &[&PIN, &POP_OUT, &YIELD, &DISMISS],
-        (Role::Editor, _) => &[&SPAWN, &SPLIT, &ARCHIVE, &DISMISS],
+        (Role::Reference | Role::Editor, _) => &[&WIDTH, &PIN, &YIELD, &DISMISS],
     };
     let seen = (status == Status::Error).then_some(&ACKNOWLEDGE);
     seen.into_iter().chain(all.iter().copied()).take(4).collect()
+}
+
+/// What only the keys and programs ask for. The pill has the few things
+/// that a person needs often.
+#[must_use]
+pub fn others(role: Role) -> Vec<&'static Offer> {
+    match role {
+        Role::Agent => vec![],
+        Role::Reference => vec![&POP_OUT],
+        Role::Editor => vec![&POP_OUT, &SPAWN, &SPLIT, &ARCHIVE],
+    }
 }
 
 #[cfg(test)]
@@ -209,8 +221,9 @@ mod tests {
             for status in Status::ALL {
                 let offers = offers(role, status);
                 assert!((2..=4).contains(&offers.len()), "{role:?} {status:?}");
-                let keys: BTreeSet<_> = offers.iter().map(|o| o.keys).collect();
-                assert_eq!(keys.len(), offers.len(), "each has keys of its own");
+                let all = || offers.iter().copied().chain(others(role));
+                let keys: BTreeSet<_> = all().map(|o| o.keys).collect();
+                assert_eq!(keys.len(), all().count(), "each has keys of its own");
                 assert_eq!(offers[0] == &ACKNOWLEDGE, status == Status::Error);
                 let asks = offers.contains(&&APPROVE);
                 assert_eq!(asks, (role, status) == (Role::Agent, Status::AwaitingApproval));
@@ -220,7 +233,7 @@ mod tests {
 
     #[test]
     fn an_offer_is_its_words() {
-        let made = offer("diff", "Diff", "Super+Alt+D", By::Program);
+        let made = offer("diff", "Show changes", "Super+Alt+D", By::Program);
         assert_eq!(made, DIFF);
     }
 

@@ -27,7 +27,7 @@ const PRESS: Duration = Duration::from_millis(377);
 /// How long a click on the pill counts: the shell answers it at once.
 const CLICK: Duration = Duration::from_secs(1);
 /// The shell's own name for the surface that it draws the pill on.
-const NAME: &str = "beonux:pill";
+pub const NAME: &str = "beonux:pill";
 
 /// What is under way.
 #[derive(Default)]
@@ -39,7 +39,7 @@ pub struct Clocks {
     edge: Option<u32>,
     rest: Option<RegistrationToken>,
     /// When a person last clicked the pill, and which program drew it.
-    used: Option<(Instant, i32)>,
+    pub used: Option<(Instant, i32)>,
     /// Where a finger last was on the screen.
     pub finger: (f64, f64),
     /// The corner that the pointer rests in.

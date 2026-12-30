@@ -89,7 +89,8 @@ impl Wm {
         if self.locked.state.hides() {
             return;
         }
-        let (rings, next) = self.desk.rings(self.since_start());
+        let (mut rings, next) = self.desk.rings(self.since_start());
+        rings.extend(self.desk.handles());
         self.rings.set(rings);
         let lit = self.card.as_ref().is_some_and(Card::lit);
         let Some(next) = next.filter(|_| lit && !self.rings.ticks) else {

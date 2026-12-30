@@ -38,10 +38,10 @@ class CopyTests(Trial):
     def test_the_picture_is_the_screen(self):
         """All of it, and the same colours, the right way round."""
         width, height, _ = screen.grab(self.card)
-        self.assertEqual(
-            self.shot("all", "now"),
-            [str(width), str(height), *names(BLACK, WINDOW, ACCENT)],
-        )
+        seen = self.shot("all", "now")
+        self.assertEqual(seen[:2], [str(width), str(height)])
+        others = [c for c in seen[2:] if not is_of_handle(bytes.fromhex(c), [WINDOW])]
+        self.assertEqual(others, names(BLACK, WINDOW, ACCENT))
         # The gap above the window, and the middle of the window.
         self.assertEqual(self.shot("0", "0", str(width), "9", "now")[2:], names(BLACK))
         self.assertEqual(self.shot("100", "100", "50", "20", "now"), ["50", "20", *names(WINDOW)])
@@ -69,7 +69,8 @@ class CopyTests(Trial):
                 near = (wide - 41 if right else 40) + (high - 41 if low else 40) * wide
                 self.assertEqual(pixels[3 * near :][:3], bytes(WINDOW))
                 size = self.ask("Windows")["Ok"]["Windows"][0]["layout"]["window_size"]
-                part = ["20", "20", str(size[0] - 20), str(size[1] - 20), "now"]
+                # Below the handle, which is at the top of the window.
+                part = ["20", "40", str(size[0] - 20), str(size[1] - 40), "now"]
                 self.assertEqual(self.shot(*part)[2:], names(WINDOW))
                 self.assertEqual(self.shot("0", "0", str(sides[0]), "9", "now")[2:], names(BLACK))
                 self.assertEqual(self.shot("0", "0", "9", str(sides[1]), "now")[2:], names(BLACK))

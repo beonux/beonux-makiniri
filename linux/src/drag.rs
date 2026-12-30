@@ -125,6 +125,9 @@ impl Wm {
             return false;
         };
         let from = rest.at();
+        // A finger that drags the pill has chosen nothing on it.
+        self.clocks.used = None;
+        self.desk.keep_pill(None);
         let drag = self.desk.hold_by_bar(id, (from.x, from.y), edges);
         if !self.takes_hold(drag) {
             return false;
@@ -135,7 +138,7 @@ impl Wm {
         self.drag_to(at)
     }
 
-    fn hold_window(&mut self, drag: Option<Drag>, at: Point<f64, Logical>, time: InputTime) {
+    pub fn hold_window(&mut self, drag: Option<Drag>, at: Point<f64, Logical>, time: InputTime) {
         if self.takes_hold(drag) {
             self.leave_all(at, time);
         }
@@ -183,7 +186,7 @@ impl Wm {
         did
     }
 
-    fn leave_all(&mut self, location: Point<f64, Logical>, time: InputTime) {
+    pub fn leave_all(&mut self, location: Point<f64, Logical>, time: InputTime) {
         let (pointer, serial) = (self.mouse.clone(), SERIAL_COUNTER.next_serial());
         pointer.motion(self, None, &MotionEvent { location, serial, time });
         pointer.frame(self);

@@ -31,6 +31,10 @@ pub struct Hands {
     pub drags: Option<TouchSlot>,
     /// The finger on the rim of a window: once it moves, it holds these edges.
     pub rim: Option<(crate::rest::Rest, u32, makiniri_desk::Edges)>,
+    /// The mouse button that is down on a handle or on the pill.
+    pub press: Option<crate::handle::Press>,
+    /// The window whose handle a finger is on.
+    pub touched: Option<u32>,
     /// The one finger that came down and has not moved.
     pub tap: Option<crate::rest::Rest>,
     /// The finger that may ask for a menu.

@@ -27,6 +27,9 @@ All notable changes are recorded here, in the form of
 - The window in use is never behind a floating one, and all windows show every window once, none behind another.
 - Linux: a tap opens the keyboard on the screen only on the line of the text cursor, or where the cursor goes then.
 - Linux: without a config file there are a few shortcuts, so that a person can open a terminal and leave.
+- Linux: each window has a handle in the middle of its top edge. A click or a tap on it opens the pill, which stays until
+  something is chosen or a press elsewhere. Pulling the handle, or any part of the pill, moves the window.
+- The pill says what a person wants in plain words: Width, Keep in view, Hide, Close. Width is new, with Super, Alt and F.
 - No crate has unsafe code, except three files of the Linux part that start the graphics card. `make check` holds that.
 - Linux: Super and a letter works in the terminal of Beonux, as it does in kitty.
 ### Added

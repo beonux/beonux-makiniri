@@ -54,6 +54,7 @@ pub use dock::Listed;
 pub use float::Drag;
 pub use glass::Glass;
 pub use part::{ARMS, EDGES, Part};
+pub use pill::HANDLES;
 pub use rim::Edges;
 pub use ring::{Form, Line, Look, ring, shadow, step_ms};
 pub use shelf::Way;

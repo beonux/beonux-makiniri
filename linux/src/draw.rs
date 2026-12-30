@@ -12,7 +12,7 @@ use crate::{
     round::{Drawn, Rounded, Shaders},
     wm::Wm,
 };
-use makiniri_desk::{ARMS, EDGES, Names};
+use makiniri_desk::{ARMS, EDGES, HANDLES, Names};
 use smithay::{
     backend::{
         drm::compositor::{FrameFlags, PrimaryPlaneElement},
@@ -236,6 +236,7 @@ impl Wm {
         for (id, [x, y, w, h]) in windows.into_iter().rev() {
             let Some(window) = self.windows.get(&id) else { continue };
             let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
+            pieces.extend(self.rings.pieces(shaders, HANDLES | id, corner, scale));
             pieces.extend(if small {
                 small_pieces(renderer, shaders, window, (area, radius), scale)
             } else {

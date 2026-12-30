@@ -14,7 +14,7 @@ import threading
 import time
 import unittest
 
-from keyboard import keyboard, pointer
+from keyboard import glass, keyboard, pointer
 from trial import HERE, PROGRAM, Trial
 
 
@@ -55,7 +55,7 @@ class PillTests(Trial):
             press("super", 0.5)
             self.assertIsNone(self.pill())
         _, seen, _ = self.heard
-        self.assertEqual((seen["window"], seen["height"]), (self.window["id"], 44))
+        self.assertEqual((seen["window"], seen["height"]), (self.window["id"], 54))
         self.assertEqual(seen["width"], self.window["layout"]["window_size"][0])
 
     def test_a_pointer_that_rests_at_the_edge_shows_it(self):
@@ -88,6 +88,43 @@ class PillTests(Trial):
                 self.assertIsNotNone(self.pill(), down)
             go(middle, 30.5 / self.high, press=False)
             self.assertIsNone(self.pill(), "on the bar itself")
+
+    def handle(self):
+        """The middle of the handle, as shares of the screen. The window begins at 13, 13."""
+        return (13 + self.window["layout"]["window_size"][0] / 2) / self.wide, 20 / self.high
+
+    def test_a_click_on_the_handle_keeps_the_pill(self):
+        """Until a press elsewhere, also when the pointer goes away."""
+        with pointer() as go:
+            go(*self.handle())
+            self.assertEqual(self.pill()["window"], self.window["id"])
+            go(0.5, 0.9, press=False)
+            self.assertIsNotNone(self.pill(), "the pointer only left")
+            go(0.2, 0.6)
+            self.assertIsNone(self.pill())
+
+    def test_a_tap_on_the_handle_keeps_the_pill(self):
+        """At once, without a rest, and what is chosen is done."""
+        with glass() as tap:
+            time.sleep(0.3)
+            tap(*self.handle())
+            self.assertEqual(self.pill()["window"], self.window["id"])
+            before = self.window["layout"]["window_size"][0]
+            self.assertIn("Ok", self.act("WindowAction", id=self.window["id"], action="width"))
+            self.assertIsNone(self.pill())
+            (after,) = self.ask("Windows")["Ok"]["Windows"]
+            self.assertNotEqual(after["layout"]["window_size"][0], before)
+
+    def test_a_finger_drags_a_window_by_its_handle(self):
+        """Out of its column: it floats where it is let go."""
+        with glass() as tap:
+            time.sleep(0.3)
+            middle, top = self.handle()
+            tap(middle, top, to=(middle, 0.5))
+            time.sleep(0.5)
+            (window,) = self.ask("Windows")["Ok"]["Windows"]
+            self.assertTrue(window["is_floating"])
+            self.assertIsNone(self.pill())
 
     def test_a_window_that_waits_for_a_person_shows_it(self):
         """By itself, until they have seen it."""

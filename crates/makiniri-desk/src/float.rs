@@ -227,10 +227,10 @@ mod tests {
                 name: "pop_out".into(),
             })
         };
-        assert_eq!(desk.mark(id).offers[1][1], "Pop Out");
+        assert_eq!(desk.mark(id).offers[0][1], "Width");
         act(&mut desk).unwrap();
         assert!(desk.floats(id));
-        assert_eq!(desk.mark(id).offers[1][1], "Put Back");
+        assert_eq!(desk.mark(id).offers[0][1], "Put back");
         let (screen, [x, y, w, h]) = desk.place_of(id).unwrap();
         let [left, top, wide, high] = screen.free;
         assert!((f64::from(w) * 0.618 - f64::from(h)).abs() < 1.0);
@@ -255,10 +255,7 @@ mod tests {
         let mut desk = desk(1);
         let first = desk.focused().unwrap();
         let names = |desk: &crate::Desk| desk.mark(first).offers.iter().map(|o| o[1]).collect::<Vec<_>>();
-        assert_eq!(
-            names(&desk),
-            ["Pin to Strip", "Pop Out", "Yield to Background", "Dismiss"]
-        );
+        assert_eq!(names(&desk), ["Width", "Keep in view", "Hide", "Close"]);
         for n in 0..4 {
             desk.open(told(&n.to_string()), 0).unwrap();
         }
@@ -267,7 +264,7 @@ mod tests {
             name: "pin".into(),
         };
         desk.act(&pin).unwrap();
-        assert_eq!(names(&desk), ["Unpin", "Yield to Background", "Dismiss"]);
+        assert_eq!(names(&desk), ["Let it scroll", "Hide", "Close"]);
         let place = desk.place_of(first).unwrap().1;
         for id in 2..6 {
             desk.focus(id);

@@ -212,6 +212,7 @@ impl Wm {
         let pointer = self.mouse.clone();
         let areas: Vec<_> = self.desk.screens().iter().map(|s| s.area).collect();
         let location = plain::on_screen(&areas, at.x, at.y).into();
+        self.pulls_handle(location, time);
         if self.dragged(location, time) {
             return;
         }
@@ -252,6 +253,7 @@ impl Wm {
         let pointer = self.mouse.clone();
         if event.state() == ButtonState::Pressed && !pointer.is_grabbed() {
             self.clicked(pointer.current_location());
+            self.presses_handle(event.button_code(), pointer.current_location(), event.time());
             self.grip(event.button_code(), pointer.current_location(), event.time());
         }
         self.note_pill(pointer.current_location());
@@ -271,6 +273,9 @@ impl Wm {
             },
         );
         pointer.frame(self);
+        if self.leaves_handle(event.button_code(), event.state()) {
+            self.moved(pointer.current_location(), time); // it is over a program again
+        }
         if event.state() == ButtonState::Released && self.drag.take().is_some() {
             self.desk.let_go();
             self.give_focus();
