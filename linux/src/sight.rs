@@ -60,6 +60,7 @@ impl Wm {
         let _ = std::fs::remove_dir_all(&folder);
         DirBuilder::new().mode(0o700).create(&folder)?;
         self.agents.pictures += 1;
+        self.agents.noted.pictures += 1;
         self.agents.shown = Shown {
             picture: self.agents.pictures,
             size,

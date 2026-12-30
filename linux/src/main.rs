@@ -30,6 +30,7 @@ mod lights;
 mod lock;
 mod named;
 mod night;
+mod noted;
 mod parts;
 mod pill;
 mod places;

@@ -11,7 +11,7 @@
 //! the person stops it, when the screen locks, and when the agent or the
 //! shell that shows the Stop button is gone.
 
-use crate::{acts::Shown, kept::kept, wm::Wm};
+use crate::{acts::Shown, kept::kept, noted::Noted, wm::Wm};
 use makiniri_desk::setup::Agents as May;
 use makiniri_ipc::{Agent, Asks, agent_changed, agent_state, agent_windows, failed, handled};
 use makiniri_rules::agent::{Event, Grant};
@@ -73,6 +73,8 @@ pub struct Agents {
     pub shown: Shown,
     /// The window in use when the agent last saw or chose one.
     pub used_window: Option<u32>,
+    /// What it did, for the person to read later.
+    pub noted: Noted,
 }
 
 impl Default for Agents {
@@ -101,6 +103,7 @@ impl Default for Agents {
             pictures: 0,
             shown: Shown::default(),
             used_window: None,
+            noted: Noted::default(),
         }
     }
 }
@@ -125,6 +128,11 @@ impl Agents {
     /// the rule has them.
     pub fn may_act(&self, closed: bool, same: bool) -> bool {
         !self.begins && self.grant.may_act(self.asks.uses, closed, same)
+    }
+
+    /// Write down how it stands, for the person to read later.
+    fn keep(&self, end: &str) {
+        self.noted.keep(&self.asks.name, self.asks.uses, end);
     }
 
     /// What the shell shows.
@@ -211,7 +219,7 @@ impl Wm {
         agents.asks.program = pid.and_then(started_by).unwrap_or_default();
         (agents.shell, agents.read, agents.begins) = (None, None, false);
         (agents.shown, agents.used_window) = (Shown::default(), None);
-        agents.asked = Instant::now();
+        (agents.asked, agents.noted) = (Instant::now(), Noted::new());
         handled()
     }
 
@@ -231,6 +239,7 @@ impl Wm {
         self.agents.shell = pid;
         self.agents.asks.uses &= uses;
         self.agent_begins(Event::Yes);
+        self.agents.keep("working");
         handled()
     }
 
@@ -306,6 +315,7 @@ impl Wm {
         agents.grant = agents.grant.after(Event::End);
         agents.begins = false;
         agents.why = why;
+        agents.keep(why);
         if matches!(why, "refused" | "stopped") {
             agents.refused.insert(agents.asker, why);
             agents.no = Some(Instant::now());

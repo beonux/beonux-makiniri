@@ -6,6 +6,7 @@
 Run it as `session_test.py` is run. It takes about forty seconds.
 """
 
+import pathlib
 import queue
 import sys
 import threading
@@ -109,6 +110,27 @@ class ClickTests(Acts):
             beside = {"picture": new["id"], "x": 9999, "y": 0}
             self.assertEqual(agent.ask({"Click": beside}), "changed")
             self.assertEqual([w for w in hears() if "button" in w], [])
+
+
+class NotedTests(Acts):
+    """What a person can read later of what an agent did."""
+
+    def test_a_person_can_read_later_what_an_agent_did(self):
+        """How often and in which app, and nothing of what it wrote or saw."""
+        self.window()
+        with pointer() as go:
+            agent, shown = self.allowed(go, asks=True, may=True)
+            self.assertEqual([line[2] for line in self.noted()], ["working"], "it stands there from the yes on")
+            picture = agent.see(window=2)["Picture"]
+            self.assertEqual(self.click(agent, picture), "Handled")
+            self.assertEqual(agent.ask({"Type": {"text": "secret"}}), "Handled")
+            self.assertEqual(self.through(shown, "Stop"), "Ok")
+            agent.until("ended")
+        (line,) = self.noted()
+        self.assertGreater(int(line[1]), int(line[0]))
+        self.assertEqual(line[2:], ["stopped", "use", "1", "1", "1", "Codex", "org.beonux.Hears"])
+        file = pathlib.Path(self.folder.name) / "beonux/agents.tsv"
+        self.assertEqual(file.stat().st_mode & 0o777, 0o600)
 
 
 class LetterTests(Acts):
