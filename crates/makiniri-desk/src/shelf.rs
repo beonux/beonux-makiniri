@@ -65,10 +65,10 @@ impl Desk {
         match (at, way) {
             (_, Way::Leave) | (None, Way::Go) => self.set_overview(false),
             (Some(at), way) => self.steer_shelf(&waiting, at, way),
-            (None, Way::Left) => self.layout.focus_column(true),
+            (None, Way::Left) => self.step(true),
             (None, Way::Right) => {
                 let before = self.layout.focused();
-                self.layout.focus_column(false);
+                self.step(false);
                 self.marked = waiting.first().copied().filter(|_| self.layout.focused() == before);
             }
             // There may be no workspace on that side.
