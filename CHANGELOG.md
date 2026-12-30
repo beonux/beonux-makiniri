@@ -11,6 +11,9 @@ All notable changes are recorded here, in the form of
 
 ### Added
 
+- On Linux, a person can read later what agents did: when, in which apps, and
+  how many pictures, clicks and texts. The last 50 are kept, without any text,
+  picture or title of a window.
 - On Linux, an agent (a program that works for a person) can ask to see the
   desktop, over the window manager's own socket. It is off until the config
   file says `agents "ask"`. The person is asked each time, and only a press

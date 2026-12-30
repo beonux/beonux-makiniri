@@ -89,6 +89,14 @@ on the socket in `NIRI_SOCKET`. It adds these requests for an agent, a
 program that works for a person. The permission belongs to the connection
 that asked and ends with it.
 
+What an agent did is written to `~/.local/state/beonux/agents.tsv`, one line
+for each of the last 50 questions: start and end in seconds since 1970 (the
+end is 0 while it works), `working`, `stopped`, `refused`, `locked` or
+`gone`, `look` or `use`, how many pictures, clicks and texts, the name the
+agent gave, and the apps it used. It holds no text, no picture and no title
+of a window. Only this user can open the file. Another program of the same
+user could change it, so it is no proof.
+
 | Request, inside `{"BeonuxAgent": …}` | From | Answer |
 | :--- | :--- | :--- |
 | `{"Ask":{"name":"…","use":false}}` | agent | `Handled`; the person is asked. `use` asks for clicks and keys too, which the person may leave out |

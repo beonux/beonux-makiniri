@@ -65,6 +65,7 @@ class Trial(unittest.TestCase):
         self.env = dict(
             os.environ,
             XDG_RUNTIME_DIR=self.folder.name,
+            XDG_STATE_HOME=self.folder.name,
             LIBSEAT_BACKEND="builtin",
             SEATD_VTBOUND=self.console,
             MAKINIRI_CARD=self.card,

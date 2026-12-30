@@ -115,6 +115,11 @@ class Agents(Trial):
         """The number of the question there is, as the shell hears it."""
         return self.told()["serial"]
 
+    def noted(self):
+        """The lines of the file, each in its parts."""
+        text = (pathlib.Path(self.folder.name) / "beonux/agents.tsv").read_text(encoding="utf-8")
+        return [line.split("\t") for line in text.splitlines()]
+
     def told(self):
         """What a shell that begins to listen hears of the agent."""
         with socket.socket(socket.AF_UNIX) as shell:
@@ -124,6 +129,20 @@ class Agents(Trial):
             for line in shell.makefile():
                 if "BeonuxAgentChanged" in line:
                     return json.loads(line)["BeonuxAgentChanged"]["agent"]
+
+
+class NotedTests(Agents):
+    """What a person can read later of what agents did."""
+
+    def test_an_agent_that_got_no_yes_is_noted_too(self):
+        """With nothing that it did, as it did nothing."""
+        agent = Connection(self)
+        self.assertEqual(agent.begin("Claude Code"), "Handled")
+        shown = self.question()
+        answer = {"serial": self.serial(), "yes": False, "use": False}
+        self.assertEqual(self.through(shown, {"Answer": answer}), "Ok")
+        agent.until("ended")
+        self.assertEqual([line[2:] for line in self.noted()], [["refused", "look", "0", "0", "0", "Claude Code", ""]])
 
 
 class QuestionTests(Agents):

@@ -97,6 +97,17 @@ impl Wm {
             return Err(("no_window", "the person looks at all windows, or at the desktop"));
         }
         self.dirty = true;
+        self.agent_does(act)?;
+        let noted = &mut self.agents.noted;
+        match act {
+            Act::Click { .. } | Act::Scroll { .. } => noted.clicks += 1,
+            Act::Type(_) | Act::Press(_) => noted.writings += 1,
+            Act::Focus(_) => {}
+        }
+        Ok(handled())
+    }
+
+    fn agent_does(&mut self, act: &Act) -> Result<(), No> {
         match act {
             Act::Click { at, button, count } => {
                 let place = self.agent_points(*at)?;
@@ -115,14 +126,18 @@ impl Wm {
                 self.agent_focuses(id);
             }
         }
-        Ok(handled())
+        Ok(())
     }
 
     /// Whether the agent may act in this window. The rule is proved; what is
-    /// told to it is decided here.
-    fn agent_may_act(&self, id: u32, same: bool) -> Result<(), No> {
+    /// told to it is decided here. A yes notes the app, for the person.
+    fn agent_may_act(&mut self, id: u32, same: bool) -> Result<(), No> {
         let closed = self.is_for_persons(id);
         if self.agents.may_act(closed, same) {
+            if let Some(top) = self.windows.get(&id).and_then(|w| w.toplevel()) {
+                let app = self.told(top).app;
+                self.agents.noted.app(app);
+            }
             return Ok(());
         }
         Err(if closed { CLOSED } else { CHANGED })
@@ -210,7 +225,7 @@ impl Wm {
 
     /// The window that gets letters has to be the one that the agent saw or
     /// chose: another one may have come in front since.
-    fn agent_may_write(&self) -> Result<(), No> {
+    fn agent_may_write(&mut self) -> Result<(), No> {
         let has = self.keyboard.current_focus().ok_or(CLOSED)?;
         let id = self.window_with(&has).ok_or(CLOSED)?;
         self.agent_may_act(id, self.agents.used_window == Some(id))
