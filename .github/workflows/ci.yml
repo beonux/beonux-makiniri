@@ -1,0 +1,183 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The gate job runs `cargo xtask ci`, the single gate, and nothing else:
+# a check belongs in the gate, not here. The other jobs cover what the
+# gate cannot: the Rust floor, an unsigned bundle, and the standards pin.
+# Pull requests never see signing credentials or AX grants (plan P1.13).
+
+name: CI
+
+on:
+  push:
+    branches: [main, "night/*"]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  gate:
+    name: Gate (cargo xtask ci)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt, llvm-tools
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: typos-cli
+      - name: Install reuse and SwiftLint
+        run: |
+          pipx install "reuse[charset-normalizer]==6.2.0"
+          command -v swiftlint || brew install swiftlint
+      - run: cargo xtask ci
+      - name: Unsigned bundle builds and passes codesign
+        run: SIGN=- scripts/bundle.sh
+
+  shared:
+    # A Mac is not always free. What needs none is told here within minutes.
+    name: Shared gate (cargo xtask shared)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt, llvm-tools
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: typos-cli
+      - name: Install reuse
+        run: pipx install "reuse[charset-normalizer]==6.2.0"
+      - run: cargo xtask shared
+      - name: The layout stays within its time
+        run: cargo xtask bench
+
+  msrv:
+    name: Rust 1.85 (MSRV)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # pinned
+        with:
+          toolchain: "1.85"
+      - run: cargo test --workspace --locked
+
+  linux:
+    name: The Linux window manager
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: linux
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt, llvm-tools
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: linux
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-deny
+      - name: Install the libraries that Smithay links
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl-dev libgbm-dev libgl1-mesa-dri libgles-dev \
+            libinput-dev libseat-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - name: The shared crates need no system
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo check --target wasm32-unknown-unknown --manifest-path ../Cargo.toml --locked -p makiniri-desk
+      - name: The name Beonux, the README, and the names of functions and tests
+        run: python3 ../scripts/test_name.py && python3 ../scripts/test_readme.py && python3 ../scripts/test_check_names.py
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: cargo deny check
+      - name: Fetch the shortcuts that the image ships
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          # The same branch, or the default one where core has no such branch.
+          core() { git clone --quiet --depth 1 "$@" https://github.com/beonux/beonux-core "$GITHUB_WORKSPACE/../beonux-core"; }
+          core --branch "$BRANCH" || core
+      - name: Every test on virtual screens, and the share of lines that ran
+        run: |
+          # Older kernels keep it in a package of its own.
+          sudo modprobe vkms || {
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+            sudo modprobe vkms
+          }
+          sudo modprobe uinput
+          # The share may only rise.
+          python3 tests/every.py 97.8
+
+  anneal:
+    # It brings a compiler and Lean of its own, both of a fixed version.
+    name: Proofs about the Rust code (Anneal)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: stable
+      - run: cargo install cargo-anneal --version =0.2.0-alpha.19 --locked
+      - run: cargo anneal setup
+      - run: make anneal
+
+  standards:
+    name: Standards are the latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: stable
+      - run: cargo xtask standards
+
+  python:
+    name: Python lint (ruff)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m venv "$RUNNER_TEMP/lint"
+      - run: '"$RUNNER_TEMP/lint/bin/pip" install --quiet --require-hashes --no-deps --only-binary :all: -r .github/ruff.txt'
+      - run: '"$RUNNER_TEMP/lint/bin/ruff" check .'

@@ -1,0 +1,294 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The socket on which the top bar and the dock ask and listen.
+
+use crate::kept::kept;
+use crate::wm::Wm;
+use makiniri_desk::{Desk, Effect};
+use makiniri_ipc::{Inbox, Key, Outbox, Request, State, chosen, failed, handled, shaped, shot};
+use smithay::reexports::{
+    calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic},
+    rustix::net::sockopt::socket_peercred,
+};
+use std::{
+    collections::BTreeMap,
+    error::Error,
+    io::{ErrorKind, Read, Write},
+    os::unix::net::{UnixListener, UnixStream},
+    path::PathBuf,
+};
+
+/// One program that asks.
+struct Asker {
+    /// Its place among all.
+    id: u64,
+    stream: UnixStream,
+    inbox: Inbox,
+    outbox: Outbox,
+    /// It hears of every change.
+    listens: bool,
+    /// The number of its process.
+    pid: Option<i32>,
+}
+
+/// All of them, and what they know.
+pub struct Shell {
+    askers: BTreeMap<u64, Asker>,
+    last: u64,
+    told: Option<State>,
+    /// The shortcuts that were used and that it has not heard of yet.
+    pub signs: Vec<String>,
+    pub path: PathBuf,
+}
+
+impl Drop for Shell {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+impl Asker {
+    /// Send what fits now; the rest goes when there is room.
+    fn send(&mut self) -> Result<(), ErrorKind> {
+        while !self.outbox.next().is_empty() {
+            match self.stream.write(self.outbox.next()) {
+                Ok(0) => return Err(ErrorKind::WriteZero),
+                Ok(count) => self.outbox.wrote(count),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(()),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Err(e.kind()),
+            }
+        }
+        Ok(())
+    }
+
+    fn say(&mut self, lines: &[String]) -> Result<(), ErrorKind> {
+        for line in lines {
+            self.outbox.push(line).map_err(|_| ErrorKind::OutOfMemory)?;
+        }
+        self.send()
+    }
+
+    /// The whole lines that arrived; none left to come is an error.
+    fn read(&mut self) -> Result<Vec<String>, ErrorKind> {
+        let (mut lines, mut bytes) = (Vec::new(), [0; 4096]);
+        loop {
+            match self.stream.read(&mut bytes) {
+                Ok(0) if lines.is_empty() => return Err(ErrorKind::UnexpectedEof),
+                Ok(0) => return Ok(lines),
+                Ok(n) => lines.extend(self.inbox.push(&bytes[..n]).map_err(|_| ErrorKind::OutOfMemory)?),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(lines),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Err(e.kind()),
+            }
+        }
+    }
+}
+
+impl Shell {
+    /// Open the socket, in the folder only this user can read.
+    pub fn listen(events: &LoopHandle<'static, Wm>) -> Result<Self, Box<dyn Error>> {
+        let folder = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is not set")?;
+        let path = PathBuf::from(folder).join(format!("makiniri.{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let socket = UnixListener::bind(&path)?;
+        socket.set_nonblocking(true)?;
+        println!("NIRI_SOCKET={}", path.display());
+        events.insert_source(Generic::new(socket, Interest::READ, Mode::Level), |_, socket, wm| {
+            while let Ok((stream, _)) = socket.accept() {
+                kept(wm.joined(stream), "a program could not ask");
+            }
+            Ok(PostAction::Continue)
+        })?;
+        Ok(Self {
+            askers: BTreeMap::new(),
+            last: 0,
+            told: None,
+            signs: Vec::new(),
+            path,
+        })
+    }
+
+    /// Whether this connection is still there.
+    pub fn is_here(&self, id: u64) -> bool {
+        self.askers.contains_key(&id)
+    }
+
+    /// Whether this program hears of every change.
+    pub fn listens(&self, pid: i32) -> bool {
+        self.askers.values().any(|a| a.listens && a.pid == Some(pid))
+    }
+
+    /// One line for one program.
+    pub fn tell(&mut self, id: u64, line: &str) {
+        let line = [line.to_owned()];
+        self.askers.retain(|at, asker| *at != id || asker.say(&line).is_ok());
+    }
+}
+
+impl Wm {
+    fn joined(&mut self, stream: UnixStream) -> Result<(), Box<dyn Error>> {
+        stream.set_nonblocking(true)?;
+        self.shell.last += 1;
+        let (id, watched) = (self.shell.last, stream.try_clone()?);
+        self.events
+            .insert_source(Generic::new(watched, Interest::BOTH, Mode::Edge), move |_, _, wm| {
+                Ok(if wm.heard(id) {
+                    PostAction::Continue
+                } else {
+                    PostAction::Remove
+                })
+            })?;
+        let asker = Asker {
+            id,
+            pid: socket_peercred(&stream).ok().map(|who| who.pid.as_raw_nonzero().get()),
+            stream,
+            inbox: Inbox::default(),
+            outbox: Outbox::default(),
+            listens: false,
+        };
+        self.shell.askers.insert(id, asker);
+        Ok(())
+    }
+
+    /// Answer what program `id` asked. False when it is gone.
+    fn heard(&mut self, id: u64) -> bool {
+        let Some(mut asker) = self.shell.askers.remove(&id) else {
+            return false;
+        };
+        let done = asker.read().and_then(|lines| {
+            for line in lines {
+                let answers = self.answer(&mut asker, &line);
+                asker.say(&answers)?;
+            }
+            asker.send()
+        });
+        let stays = done.is_ok();
+        if stays {
+            self.shell.askers.insert(id, asker);
+        }
+        stays
+    }
+
+    fn answer(&mut self, asker: &mut Asker, line: &str) -> Vec<String> {
+        let request = match Request::parse(line) {
+            Ok(request) => request,
+            Err(why) => return vec![failed(&why)],
+        };
+        if request == Request::Keys {
+            return vec![self.tell_signs()];
+        }
+        if let Request::Agent(asked) = request {
+            return vec![self.agent_asked(asker.id, asker.pid, asked)];
+        }
+        let Request::Act(action) = &request else {
+            let state = self.desk.state();
+            let mut lines = vec![state.answer(&request, env!("CARGO_PKG_VERSION"))];
+            if request == Request::EventStream {
+                asker.listens = true;
+                // Those who listen already hear of this state first, so that
+                // everyone's next news starts from the same one.
+                self.tell_shell();
+                lines.extend(state.events(None));
+                lines.push(self.touch_used());
+                lines.push(self.agent_now());
+                lines.push(self.awake_now());
+            }
+            return lines;
+        };
+        // A locked desktop is not to be changed, only its screens.
+        if self.locked.state.hides() && !matches!(action, makiniri_ipc::Action::Screens(_)) {
+            return vec![failed("the screen is locked")];
+        }
+        if Desk::needs_a_person(action) && !self.pill_clicked(asker.pid) {
+            return vec![failed("only a person can choose this, on the pill or with its keys")];
+        }
+        if matches!(action, makiniri_ipc::Action::Keyboard(Key::Type { .. })) && !self.may_type(asker.pid) {
+            return vec![failed(
+                "only the keyboard on the screen types, while a person touches it",
+            )];
+        }
+        self.dirty = true;
+        vec![match self.desk.act(action) {
+            Ok(effect) => {
+                if let Some(effect) = &effect {
+                    self.carry_out(effect);
+                }
+                match effect {
+                    Some(Effect::ShapeScreen(name, _)) => shaped(self.outputs().iter().any(|o| o.name() == name)),
+                    _ => handled(),
+                }
+            }
+            Err(why) => failed(&why),
+        }]
+    }
+
+    pub fn ask_to_close(&self, ids: &[u32]) {
+        let windows = ids.iter().filter_map(|id| self.windows.get(id));
+        for top in windows.filter_map(|w| w.toplevel()) {
+            top.send_close();
+        }
+    }
+
+    /// Those who listen hear what a person chose for a window.
+    fn tell_choice(&mut self, id: u32, name: &str) {
+        self.tell_all(&chosen(id.into(), name));
+    }
+
+    /// One line for all who listen.
+    pub fn tell_all(&mut self, line: &str) {
+        let line = [line.to_owned()];
+        self.shell.askers.retain(|_, a| !a.listens || a.say(&line).is_ok());
+    }
+
+    /// The shortcuts of this turn, after all that they changed.
+    pub fn tell_signs_used(&mut self) {
+        for line in std::mem::take(&mut self.shell.signs) {
+            self.tell_all(&line);
+        }
+    }
+
+    pub fn carry_out(&mut self, effect: &Effect) {
+        match effect {
+            Effect::Quit => self.running = false,
+            Effect::Reload => self.reload(),
+            Effect::Shoot(id, path, pointer) => {
+                let done = self.shoot(*id, path, *pointer);
+                if kept(done, format_args!("no picture of window {id}")).is_some() {
+                    self.tell_all(&shot(path));
+                }
+            }
+            Effect::ShapeScreen(name, shape) => {
+                self.wishes.push((name.clone(), *shape));
+                self.shape_screens();
+            }
+            Effect::Screens(on) => self.light_screens(*on),
+            Effect::Close(ids) => self.ask_to_close(ids),
+            Effect::Keyboard(Key::Type { code, level, ctrl }) => self.type_key(*code, *level, *ctrl),
+            Effect::Keyboard(Key::NextLayout) => self.next_layout(),
+            Effect::Agent(id) => {
+                let words = self.setup.agent.clone().unwrap_or_default();
+                if let Some(pid) = self.programs.start(&words) {
+                    self.desk.agent_started(pid, *id);
+                }
+            }
+            Effect::Tell(id, name) => self.tell_choice(*id, name),
+            Effect::Commit { lead, close } => {
+                self.tell_choice(*lead, "commit");
+                self.ask_to_close(close);
+            }
+        }
+    }
+
+    /// Tell those who listen what changed.
+    pub fn tell_shell(&mut self) {
+        let state = self.desk.state();
+        if self.shell.told.as_ref() == Some(&state) {
+            return;
+        }
+        let news = state.events(self.shell.told.as_ref());
+        self.shell.askers.retain(|_, a| !a.listens || a.say(&news).is_ok());
+        self.shell.told = Some(state);
+    }
+}

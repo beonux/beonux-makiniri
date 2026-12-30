@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A program that takes one picture of the first screen, for tests.
+
+Its arguments are "all", or left, top, width and height; then "now", "next"
+(when the screen changes), "pointer" (it is in the picture), "small" (too little memory) or "twice". It prints
+the size of the picture and its colours in hexadecimal, or "failed".
+"""
+
+import struct
+import sys
+import tempfile
+
+from locker import Wayland
+
+
+def until(way, thing):
+    """The next event of this object."""
+    while True:
+        event = way.next()
+        if event[0] == thing:
+            return event[1:]
+
+
+def memory(way, shm, size, form):
+    """A buffer of this size, and its file."""
+    width, height, stride = size
+    file = tempfile.TemporaryFile()  # pylint: disable=consider-using-with
+    file.truncate(stride * height)
+    pool, buffer = way.new(), way.new()
+    way.send(shm, 0, pool, stride * height, fd=file.fileno())
+    way.send(pool, 0, buffer, 0, width, height, stride, form)
+    return file, buffer
+
+
+def main():
+    """Ask, give the memory, wait, and say what is on it."""
+    way = Wayland()
+    way.find()
+    output, shm = way.bind("wl_output"), way.bind("wl_shm")
+    manager, frame = way.bind("zwlr_screencopy_manager_v1", 3), way.new()
+    *area, how = sys.argv[1:]
+    if area == ["all"]:
+        way.send(manager, 0, frame, int(how == "pointer"), output)
+    else:
+        way.send(manager, 1, frame, 0, output, *map(int, area))
+    code, body = until(way, frame)
+    if code == 3:
+        print("failed", flush=True)
+        return
+    form, width, height, stride = struct.unpack("<IIII", body)
+    assert until(way, frame)[0] == 6, "that is all of it"
+    if how == "small":
+        height -= 1
+    file, buffer = memory(way, shm, (width, height, stride), form)
+    way.send(frame, 2 if how == "next" else 0, buffer)
+    if how == "next":
+        print("waits", flush=True)
+    if how == "twice":
+        way.send(frame, 0, buffer)
+    while True:
+        code, _ = until(way, frame)
+        if code == 3:
+            print("failed", flush=True)
+            return
+        # The first picture may be there before the second wish arrives, which ends the connection.
+        if code == 2 and how != "twice":
+            break
+    file.seek(0)
+    pixels = file.read()
+    seen = {pixels[at : at + 3][::-1].hex() for at in range(0, len(pixels), 4)}
+    print(width, height, *sorted(seen), flush=True)
+
+
+if __name__ == "__main__":
+    main()

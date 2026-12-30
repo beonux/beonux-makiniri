@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""When the shell is told to show the pill of a window, and when not.
+
+Run it as `session_test.py` is run. It takes about ten seconds.
+"""
+
+import json
+import pathlib
+import socket
+import sys
+import threading
+import time
+import unittest
+
+from keyboard import keyboard, pointer
+from trial import HERE, PROGRAM, Trial
+
+
+class PillTests(Trial):
+    """One window, a keyboard, and a shell that listens."""
+
+    def setUp(self):
+        """Listen from the start."""
+        super().setUp()
+        self.heard = []
+        shell = socket.socket(socket.AF_UNIX)
+        self.addCleanup(shell.close)
+        shell.connect(self.env["NIRI_SOCKET"])
+        shell.sendall(b'"EventStream"\n')
+        threading.Thread(target=self.listen, args=(shell.makefile(),), daemon=True).start()
+        (screen,) = self.ask("Outputs")["Ok"]["Outputs"].values()
+        self.wide, self.high = screen["logical"]["width"], screen["logical"]["height"]
+        (self.window,) = self.ask("Windows")["Ok"]["Windows"]
+
+    def listen(self, lines):
+        """Keep every pill that is told."""
+        for line in lines:
+            event = json.loads(line)
+            if "BeonuxPillChanged" in event:
+                self.heard.append(event["BeonuxPillChanged"]["pill"])
+
+    def pill(self):
+        """The last one told, when there was time for it."""
+        time.sleep(0.5)
+        return self.heard[-1]
+
+    def test_super_shows_it_and_a_shortcut_does_not(self):
+        """Held alone; and it goes when Super does."""
+        self.assertIsNone(self.pill())
+        with keyboard() as press:
+            press("super+l", 0.5)
+            self.assertEqual(self.heard, [None])
+            press("super", 0.5)
+            self.assertIsNone(self.pill())
+        _, seen, _ = self.heard
+        self.assertEqual((seen["window"], seen["height"]), (self.window["id"], 44))
+        self.assertEqual(seen["width"], self.window["layout"]["window_size"][0])
+
+    def test_a_pointer_that_rests_at_the_edge_shows_it(self):
+        """Crossing the edge does not, and the pill stays while it is used."""
+        middle = (13 + self.window["layout"]["window_size"][0] / 2) / self.wide
+        with pointer() as go:
+            go(middle, 0.5, press=False)
+            go(middle, 10 / self.high, press=False)
+            time.sleep(0.05)
+            go(middle, 0.5, press=False)
+            self.assertIsNone(self.pill())
+            self.assertEqual(self.heard, [None])
+            go(middle, 10 / self.high, press=False)
+            self.assertEqual(self.pill()["window"], self.window["id"])
+            go(middle, 30 / self.high, press=False)
+            self.assertIsNotNone(self.pill())
+            go(middle, 0.5, press=False)
+            self.assertIsNone(self.pill())
+
+    def test_the_bar_above_does_not_hide_the_edge(self):
+        """It reaches down to the window, but shows nothing there."""
+        bar = self.start([sys.executable, str(HERE / "guest.py"), "bar"])
+        self.assertEqual(bar.stdout.readline(), "ready\n")
+        middle = (13 + self.window["layout"]["window_size"][0] / 2) / self.wide
+        with pointer() as go:
+            for down in (45, 51, 54):  # the window begins at 52
+                go(middle, 0.5, press=False)
+                self.assertIsNone(self.pill())
+                go(middle, (down + 0.5) / self.high, press=False)
+                self.assertIsNotNone(self.pill(), down)
+            go(middle, 30.5 / self.high, press=False)
+            self.assertIsNone(self.pill(), "on the bar itself")
+
+    def test_a_window_that_waits_for_a_person_shows_it(self):
+        """By itself, until they have seen it."""
+        self.assertIn("Ok", self.act("SetStatus", id=self.window["id"], status="error"))
+        self.assertIsNotNone(self.pill())
+        self.act("WindowAction", id=self.window["id"], action="acknowledge")
+        self.assertIsNone(self.pill())
+
+
+class ApprovalTests(Trial):
+    """An agent that waits, and programs that would like to answer for the person."""
+
+    def setUp(self):
+        """The window waits."""
+        super().setUp()
+        self.act("SetStatus", id=1, status="awaiting_approval", role="agent")
+
+    def approve(self):
+        """What the window manager answers to any program."""
+        return "Ok" in self.act("WindowAction", id=1, action="approve")
+
+    def test_no_program_approves(self):
+        """Neither one window nor a whole group; other actions still work."""
+        self.assertFalse(self.approve())
+        self.assertNotIn("Ok", self.act("ClusterAction", id=1, action="commit"))
+        self.assertIn("Ok", self.act("WindowAction", id=1, action="yield"))
+
+    def test_a_click_on_the_pill_approves_once(self):
+        """A click elsewhere is none, and an old one is worth nothing."""
+        shown = self.start([sys.executable, str(HERE / "guest.py"), "pill"])
+        self.assertEqual(shown.stdout.readline(), "ready\n")
+
+        def chosen():
+            """What the program that drew the pill is answered."""
+            asked = {"Action": {"WindowAction": {"id": 1, "action": "approve"}}}
+            print(json.dumps(asked), file=shown.stdin, flush=True)
+            return "Ok" in shown.stdout.readline()
+
+        with pointer() as go:
+            go(0.25, 0.5)
+            time.sleep(0.2)
+            self.assertFalse(chosen(), "a click on the window")
+            go(0.25, 0.03)
+            time.sleep(0.2)
+            self.assertFalse(self.approve(), "another program that waits for a click")
+            self.assertTrue(chosen())
+            self.assertFalse(chosen(), "a second time")
+            go(0.25, 0.03)
+            time.sleep(1.2)
+            self.assertFalse(chosen(), "too late")
+
+    def test_the_keys_of_the_pill_choose_too(self):
+        """Super, Alt and a letter are a person. On a locked screen they are nothing."""
+        away = lambda: self.ask("Windows")["Ok"]["Windows"][0]["workspace_id"] is None
+        with keyboard() as press, socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(self.env["NIRI_SOCKET"])
+            shell.settimeout(3)
+            shell.sendall(b'"EventStream"\n')
+            press("super+alt+a")
+            chosen = next(line for line in shell.makefile() if "Chosen" in line)
+            self.assertEqual(json.loads(chosen), {"WindowActionChosen": {"id": 1, "action": "approve"}})
+            locker = self.start([sys.executable, str(HERE / "locker.py"), "5a2d82"])
+            self.assertEqual(locker.stdout.readline(), "locked\n")
+            press("super+alt+y")
+            print("unlock", file=locker.stdin, flush=True)
+            locker.wait(5)
+            self.assertFalse(away())
+            press("super+alt+y")
+            time.sleep(0.5)
+            self.assertTrue(away())
+
+
+class AgentTests(Trial):
+    """A setup that names a program for an agent."""
+
+    def call(self):
+        """With that setup."""
+        config = pathlib.Path(self.folder.name) / "config.kdl"
+        program = [sys.executable, str(HERE / "window.py"), "5a2d82"]
+        config.write_text("spawn-agent " + " ".join(map(json.dumps, program)) + "\n")
+        return [PROGRAM, "-c", str(config)]
+
+    def spawn(self):
+        """An agent for the first window, and what the desktop knows then."""
+        self.act("SetStatus", id=1, status="idle", role="editor")
+        self.act("WindowAction", id=1, action="spawn_agent")
+        return self.windows(2)
+
+    def windows(self, many):
+        """All windows, once there are so many."""
+        for _ in range(30):
+            time.sleep(0.1)
+            windows = self.ask("Windows")["Ok"]["Windows"]
+            if len(windows) == many:
+                break
+        return windows
+
+    def test_an_agent_starts_beside_the_window(self):
+        """It joins the group of the window and is an agent there."""
+        told = {w["id"]: (w["beonux"]["role"], w["beonux"]["cluster"]) for w in self.spawn()}
+        self.assertEqual(told, {1: ("editor", 1), 2: ("agent", 1)})
+        self.act("WindowAction", id=2, action="terminate")
+        self.assertEqual([w["id"] for w in self.windows(1)], [1])
+
+    def test_a_person_takes_the_work_and_the_agents_go(self):
+        """The first window is told, keeps the focus and stays."""
+        self.spawn()
+        shown = self.start([sys.executable, str(HERE / "guest.py"), "pill"])
+        shown.stdout.readline()
+        with pointer() as go, socket.socket(socket.AF_UNIX) as shell:
+            shell.connect(self.env["NIRI_SOCKET"])
+            shell.settimeout(3)
+            shell.sendall(b'"EventStream"\n')
+            go(0.25, 0.03)
+            time.sleep(0.2)
+            commit = {"Action": {"ClusterAction": {"id": 2, "action": "commit"}}}
+            print(json.dumps(commit), file=shown.stdin, flush=True)
+            self.assertIn("Ok", shown.stdout.readline())
+            chosen = next(line for line in shell.makefile() if "Chosen" in line)
+        self.assertEqual(json.loads(chosen), {"WindowActionChosen": {"id": 1, "action": "commit"}})
+        self.assertEqual([(w["id"], w["is_focused"]) for w in self.windows(1)], [(1, True)])
+
+
+if __name__ == "__main__":
+    unittest.main()

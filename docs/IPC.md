@@ -1,0 +1,140 @@
+<!-- SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com> -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+# Makiniri msg
+
+`Makiniri msg` talks to the running Makiniri the way `niri msg` talks
+to niri: one request line over a Unix socket, answered with lines that
+end in `end`. A status bar or a script uses it to run actions, list
+windows and follow the layout. The protocol is versioned with the
+release and is not stable before 0.1.0.
+
+## Requests
+
+| Request | Reply |
+| :--- | :--- |
+| `action NAME [ARGS]` | `ok`, after the action has been applied to the layout |
+| `windows` | `window ID APP DISPLAY WORKSPACE COLUMN FOCUSED` per tiled window |
+| `focused-window` | the focused window, the same way |
+| `workspaces` | `workspace SHOWN COUNT [NAME]` on the focused display |
+| `revision` | `revision R`: the layout's revision now |
+| `event-stream` | the layout now, then a line at every change |
+
+Displays, workspaces and columns are counted from 1. A window is named
+by Makiniri's id and its app's bundle ID, never by its title.
+
+An event-stream line is `layout FOCUSED WORKSPACE WORKSPACES COLUMN
+COLUMNS REVISION`, with `-` where there is none. The first line is the
+layout as it is when the stream opens, so nothing between subscribing
+and the first change is missed.
+
+## Options
+
+Options come before the request:
+
+- `id=N` (up to 64 characters): the reply starts with `id N`. A request
+  sent again with the same N, after a lost reply say, is not run again:
+  the first reply is repeated. A toggle or a relative move sent twice
+  this way happens once. The last 64 ids of a tiling session are kept;
+  the same id for a different request is refused.
+- `if-revision=R`: run the request only if the layout is still at
+  revision R, else `error superseded`. The revision rises when a frame
+  or the windows shown change, not on a focus change alone.
+
+```sh
+Makiniri msg id=41 if-revision=12 action move-left
+```
+
+## Errors
+
+An error reply is `error CODE TEXT`. The codes are stable; the text is
+for people and may change.
+
+| Code | Meaning |
+| :--- | :--- |
+| `unknown-request` | not one of the requests above |
+| `bad-request` | a malformed option, an action with no name, or a reused id |
+| `denied` | a command only Makiniri itself sends, such as `open` |
+| `failed` | the layout model refused the action |
+| `superseded` | `if-revision` named a revision the layout has left |
+| `busy` | 16 event streams are already open |
+
+## Exit status
+
+| Status | Meaning |
+| :--- | :--- |
+| 0 | done |
+| 1 | Makiniri said no (an `error` line) |
+| 2 | no request given; the usage is printed |
+| 3 | Makiniri is not tiling (no socket) |
+
+## Limits and safety
+
+- The socket is readable and writable by your user only (mode 0600, in
+  Makiniri's private state folder, or at `MAKINIRI_SOCKET`), and a
+  connection from another user is closed unread.
+- A request is read with a 5 s bound and at most one line of 128 bytes.
+- Makiniri never waits on a client: replies are sent off the thread that
+  handles keys, and an event-stream client too far behind to take a
+  line whole is dropped. It can connect again and starts from the
+  layout as it is.
+- At most 16 event streams are open at once.
+- Only window-manager requests are offered: no raw Accessibility calls,
+  no shell commands, and no window titles or screen contents.
+
+## Agents (Linux)
+
+The Linux window manager speaks niri's protocol, one JSON line each way,
+on the socket in `NIRI_SOCKET`. It adds these requests for an agent, a
+program that works for a person. The permission belongs to the connection
+that asked and ends with it.
+
+What an agent did is written to `~/.local/state/beonux/agents.tsv`, one line
+for each of the last 50 questions: start and end in seconds since 1970 (the
+end is 0 while it works), `working`, `stopped`, `refused`, `locked` or
+`gone`, `look` or `use`, how many pictures, clicks and texts, the name the
+agent gave, and the apps it used. It holds no text, no picture and no title
+of a window. Only this user can open the file. Another program of the same
+user could change it, so it is no proof.
+
+| Request, inside `{"BeonuxAgent": …}` | From | Answer |
+| :--- | :--- | :--- |
+| `{"Ask":{"name":"…","use":false}}` | agent | `Handled`; the person is asked. `use` asks for clicks and keys too, which the person may leave out |
+| `"Windows"` | agent | the windows: `id`, `app_id`, `title` |
+| `{"See":{"window":12,"largest":1568}}` | agent | a PNG file: `id`, `path`, `width`, `height`. Without `window` it is the screen in use |
+| `{"Click":{"picture":7,"x":120,"y":80,"button":"left","count":1}}` | agent | `Handled`. The place is a pixel of the newest picture. `button` (`left`, `right`, `middle`) and `count` (1 to 3) may be left out |
+| `{"Scroll":{"picture":7,"x":120,"y":80,"down":3,"right":0}}` | agent | `Handled`. Steps of the wheel, up to 20; less than 0 is up and left |
+| `{"Type":{"text":"…"}}` | agent | `Handled`. Up to 100 letters, all of them or none, for the window that was in use in the newest picture |
+| `{"Press":{"keys":"Ctrl+S"}}` | agent | `Handled`. The same window. The names are those of the config file; `Super` belongs to the desktop |
+| `{"Focus":{"window":12}}` | agent | `Handled`; the window comes to the front, and letters may go to it |
+| `"End"` | agent | it gives the permission back |
+| `{"Answer":{"serial":1,"yes":true,"use":false}}` | shell | the person's answer. `use` allows clicks and keys, if the agent asked for them. A yes counts only from the program that drew the question (`beonux:agent`), within a second of a press on it |
+| `"Resume"` | shell | the same rule, on any part of the shell |
+| `"Stop"` | anyone | it ends |
+
+A refusal begins with one of these words: `off`, `not_granted`, `asking`,
+`refused`, `stopped`, `paused`, `locked`, `look_only`, `off_limits`,
+`changed`, `untypable`, `no_window`, `no_picture`, `busy`. The agent's connection hears
+`{"BeonuxAgentState":{"state":"asked|working|paused|ended","why":…}}`; an
+event stream hears `BeonuxAgentChanged` with the agent's name, its program,
+its state and `use`.
+
+- The name is what the agent says of itself. `program` is the file of the
+  process that started it, which it cannot choose.
+- The rule itself, that nothing but a person's yes or resume lets an agent
+  work and that a touch always pauses it, is proved in Lean
+  (`proofs/anneal/agent`).
+- Clicks and letters go to the window itself. They start no shortcut of the
+  desktop, do not keep the screen awake and do not count as a person.
+- `changed` means that another window is at that place now, or that the
+  window moved: take a new picture. What an app shows inside its window may
+  still have changed.
+- `off_limits` are the windows that only a person uses: terminals (every
+  program that holds one, whatever its name), System Settings, the shell,
+  and the windows that a rule keeps private. A rule for an app that writes
+  passwords belongs in the config file.
+- That an agent acts only while it may see, with a yes to clicks and keys,
+  outside those windows and on what it has seen, is proved in Lean too. What
+  the window manager tells that rule is tested, not proved.
+- This guards the door for agents. A program outside a sandbox can still
+  take a picture through the ways of the desktop's own tools.

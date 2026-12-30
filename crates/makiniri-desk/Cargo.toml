@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+name = "makiniri-desk"
+description = "What the window manager holds: screens, windows and what is asked of them, for macOS and Linux."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+makiniri-ipc = { path = "../makiniri-ipc" }
+makiniri-layout = { path = "../makiniri-layout" }
+makiniri-rules = { path = "../makiniri-rules" }
+
+[lints]
+workspace = true

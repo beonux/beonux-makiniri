@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Developer tasks. `make check` is the single gate: it runs
+# `cargo xtask ci`, which is every check CI runs.
+
+.PHONY: help check shared coverage bench anneal source swift standards bundle baseline install uninstall sbom soak perf demo clean
+
+# The built window manager, and the picture behind its windows.
+DEMO_PROGRAM ?= linux/target/debug/makiniri
+DEMO_WALLPAPER ?= ../beonux-wallpapers/wallpapers/bay-dark.png
+
+help: ## List the tasks
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+check: ## Run every gate CI runs (Rust, sources, Swift, licences)
+	cargo xtask ci
+
+shared: ## Every gate that needs no Mac
+	cargo xtask shared
+
+coverage: ## Rust tests; every line of the shared crates must run
+	cargo xtask coverage
+
+bench: ## Time the layout; fails above the budget
+	cargo xtask bench
+
+anneal: ## What is proved about the Rust code itself (needs cargo-anneal 0.2.0-alpha.19)
+	set -e; for unit in crates/makiniri-rules/proofs/anneal/*.json; do \
+	  echo "$$unit"; cargo anneal verify --request "$$unit"; done
+
+source: ## Source checks only: SPDX, em dash, observation-only, dependency baseline
+	cargo xtask source
+	python3 scripts/check_names.py
+
+swift: ## Build, test and lint the Swift package, with and without private symbols
+	cargo xtask swift
+
+standards: ## Fail when a newer sebastienrousseau/standards release exists (network)
+	cargo xtask standards
+
+bundle: ## Build and sign Makiniri.app and the two fixture apps into build/
+	scripts/bundle.sh
+
+baseline: bundle ## Record the capability report of the signed app, launched as itself
+	scripts/baseline.sh
+
+sbom: ## Write the SPDX bill of materials for this commit to target/sbom/
+	cargo xtask sbom
+
+soak: ## Long run on fixture windows (SOAK=3600 seconds by default); takes the keyboard, so on an unused Mac
+	MAKINIRI_SOAK_SECONDS=$(or $(SOAK),3600) swift test --package-path app --filter 'tilingStaysRightForAsLongAsTheSoakRuns|SoakCounts'
+
+perf: bundle ## Real apps against .perf-budgets, on this Mac only (moves your windows and puts them back)
+	cargo xtask perf
+
+install: bundle ## Install Makiniri.app into ~/Applications (PREFIX=... for another folder)
+	scripts/install.sh install
+
+uninstall: ## Remove Makiniri.app, its state, settings and Accessibility grant
+	scripts/install.sh uninstall
+
+demo: ## Film the demo of the README (a Linux test machine only)
+	sudo python3 linux/demo/make.py $(DEMO_PROGRAM) $(DEMO_WALLPAPER) .github/demo.gif
+
+clean: ## Remove build output
+	cargo clean
+	rm -rf app/.build build

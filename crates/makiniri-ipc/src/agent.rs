@@ -1,0 +1,261 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What an agent asks, what the shell answers for the person, and what both
+//! hear. An agent is a program that works for a person and wants to see the
+//! desktop. Its permission belongs to the connection on which it asked.
+//!
+//! A refusal begins with one word that never changes, for the program, and
+//! goes on with a sentence, for whoever reads it.
+
+use crate::{
+    act::Act,
+    json::{Value, map},
+};
+
+/// The longest name that a person is shown.
+const NAME: usize = 40;
+
+/// One request about an agent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Agent {
+    /// It would like the permission.
+    Ask {
+        /// What it calls itself. Nobody has checked that.
+        name: String,
+        /// It would like to click and type too.
+        uses: bool,
+    },
+    /// It would like a picture.
+    See {
+        /// Of this window, or of the screen in use.
+        window: Option<u64>,
+        /// The longer side of the picture has at most so many pixels.
+        largest: u32,
+    },
+    /// It would like to know which windows there are.
+    Windows,
+    /// It is done.
+    End,
+    /// The person chose an answer on the question with this number.
+    Answer {
+        /// The number.
+        serial: u64,
+        /// Yes.
+        yes: bool,
+        /// It may click and type too. Without this it only sees.
+        uses: bool,
+    },
+    /// It clicks or types.
+    Act(Act),
+    /// The person lets it go on.
+    Resume,
+    /// The person stops it. Anyone may ask this: it only takes away.
+    Stop,
+}
+
+impl Agent {
+    /// Read one from the member `BeonuxAgent` of a request.
+    pub(crate) fn read(value: &Value) -> Option<Self> {
+        match value.text() {
+            Some("Windows") => return Some(Self::Windows),
+            Some("End") => return Some(Self::End),
+            Some("Resume") => return Some(Self::Resume),
+            Some("Stop") => return Some(Self::Stop),
+            _ => {}
+        }
+        if let Some(ask) = value.get("Ask") {
+            let name = readable(ask.get("name")?.text()?);
+            let uses = ask.get("use").and_then(Value::truth).unwrap_or(false);
+            return (!name.is_empty()).then_some(Self::Ask { name, uses });
+        }
+        if let Some(see) = value.get("See") {
+            let window = see.get("window").filter(|w| **w != Value::Null);
+            return Some(Self::See {
+                window: window.map(|w| w.count().ok_or(())).transpose().ok()?,
+                largest: u32::try_from(see.get("largest")?.count()?).ok()?,
+            });
+        }
+        if let Some(answer) = value.get("Answer") {
+            return Some(Self::Answer {
+                serial: answer.get("serial")?.count()?,
+                yes: answer.get("yes")?.truth()?,
+                uses: answer.get("use").map_or(Some(false), Value::truth)?,
+            });
+        }
+        Act::read(value).map(Self::Act)
+    }
+}
+
+/// A name as a person can read it: on one line, not too long, and without
+/// the signs that turn or hide the letters beside them.
+fn readable(name: &str) -> String {
+    let hidden = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
+    };
+    let seen: String = name.chars().filter(|c| !hidden(*c)).take(NAME).collect();
+    seen.trim().to_owned()
+}
+
+/// What the shell shows of an agent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asks {
+    /// The number of its question.
+    pub serial: u64,
+    /// What it calls itself.
+    pub name: String,
+    /// The program that started it, from the root of the disk.
+    pub program: String,
+    /// It wants to click and type, or may.
+    pub uses: bool,
+    /// `asked`, `working` or `paused`.
+    pub state: &'static str,
+}
+
+/// The event that tells the shell which agent there is, or that there is
+/// none.
+#[must_use]
+pub fn agent_changed(agent: Option<&Asks>) -> String {
+    let told = agent.map_or(Value::Null, |a| {
+        map([
+            ("serial", a.serial.into()),
+            ("name", a.name.as_str().into()),
+            ("program", a.program.as_str().into()),
+            ("use", a.uses.into()),
+            ("state", a.state.into()),
+        ])
+    });
+    map([("BeonuxAgentChanged", map([("agent", told)]))]).to_string()
+}
+
+/// The news for the agent itself: how its permission stands, and why it
+/// ended.
+#[must_use]
+pub fn agent_state(state: &str, why: Option<&str>) -> String {
+    let words = map([("state", state.into()), ("why", why.into())]);
+    map([("BeonuxAgentState", words)]).to_string()
+}
+
+/// The answer that names the file with a picture.
+#[must_use]
+pub fn agent_picture(id: u64, path: &str, [width, height]: [u32; 2]) -> String {
+    let about = map([
+        ("id", id.into()),
+        ("path", path.into()),
+        ("width", u64::from(width).into()),
+        ("height", u64::from(height).into()),
+    ]);
+    map([("Ok", map([("Picture", about)]))]).to_string()
+}
+
+/// The answer that lists windows: the number, the app and the title of each.
+#[must_use]
+pub fn agent_windows(windows: &[(u64, String, String)]) -> String {
+    let one = |(id, app, title): &(u64, String, String)| {
+        map([
+            ("id", (*id).into()),
+            ("app_id", app.as_str().into()),
+            ("title", title.as_str().into()),
+        ])
+    };
+    let all = Value::List(windows.iter().map(one).collect());
+    map([("Ok", map([("Windows", all)]))]).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Agent, Asks, agent_changed, agent_picture, agent_state, agent_windows};
+    use crate::Request;
+
+    fn read(line: &str) -> Option<Agent> {
+        match Request::parse(&format!("{{\"BeonuxAgent\":{line}}}")) {
+            Ok(Request::Agent(agent)) => Some(agent),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn each_request_is_read() {
+        let see = |window| Some(Agent::See { window, largest: 1568 });
+        assert_eq!(read(r#"{"See":{"window":12,"largest":1568}}"#), see(Some(12)));
+        assert_eq!(read(r#"{"See":{"window":null,"largest":1568}}"#), see(None));
+        assert_eq!(read(r#"{"See":{"largest":1568}}"#), see(None));
+        assert_eq!(read(r#""Windows""#), Some(Agent::Windows));
+        assert_eq!(read(r#""End""#), Some(Agent::End));
+        assert_eq!(read(r#""Resume""#), Some(Agent::Resume));
+        assert_eq!(read(r#""Stop""#), Some(Agent::Stop));
+        let answer = |uses| Agent::Answer {
+            serial: 3,
+            yes: true,
+            uses,
+        };
+        assert_eq!(read(r#"{"Answer":{"serial":3,"yes":true}}"#), Some(answer(false)));
+        assert_eq!(
+            read(r#"{"Answer":{"serial":3,"yes":true,"use":true}}"#),
+            Some(answer(true))
+        );
+    }
+
+    #[test]
+    fn a_request_with_wrong_words_is_none() {
+        for wrong in [
+            r#""Look""#,
+            r#"{"See":{"window":"twelve","largest":1568}}"#,
+            r#"{"See":{"window":12}}"#,
+            r#"{"See":{"largest":99999999999}}"#,
+            r#"{"Answer":{"serial":3}}"#,
+            r#"{"Answer":{"yes":true}}"#,
+            r#"{"See":{"largest":"big"}}"#,
+            r#"{"Answer":{"serial":"3","yes":true}}"#,
+            r#"{"Answer":{"serial":3,"yes":"yes"}}"#,
+            r#"{"Answer":{"serial":3,"yes":true,"use":1}}"#,
+            r#"{"Ask":{"name":7}}"#,
+            r#"{"Ask":{}}"#,
+            r#"{"Ask":{"name":" "}}"#,
+            "{}",
+        ] {
+            assert_eq!(read(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_name_cannot_hide_what_it_is() {
+        let name = |text: &str| match read(&format!(r#"{{"Ask":{{"name":"{text}","use":true}}}}"#)) {
+            Some(Agent::Ask { name, uses: true }) => name,
+            _ => String::new(),
+        };
+        assert_eq!(name("Claude Code"), "Claude Code");
+        assert_eq!(name(r"a\nb\u202Ec\u200Bd"), "abcd");
+        assert_eq!(name(&"é".repeat(90)).chars().count(), 40);
+        assert_eq!(name(r"\u202E"), "", "nothing is left of it");
+        let asks = r#"{"Ask":{"name":"Codex"}}"#;
+        assert!(matches!(read(asks), Some(Agent::Ask { uses: false, .. })));
+    }
+
+    #[test]
+    fn what_is_told_is_what_was_agreed() {
+        let asks = Asks {
+            serial: 3,
+            name: "Codex".into(),
+            program: "/usr/bin/node".into(),
+            uses: true,
+            state: "asked",
+        };
+        let said = r#"{"BeonuxAgentChanged":{"agent":{"serial":3,"name":"Codex","program":"/usr/bin/node","use":true,"state":"asked"}}}"#;
+        assert_eq!(agent_changed(Some(&asks)), said);
+        assert_eq!(agent_changed(None), r#"{"BeonuxAgentChanged":{"agent":null}}"#);
+        assert_eq!(
+            agent_state("ended", Some("stopped")),
+            r#"{"BeonuxAgentState":{"state":"ended","why":"stopped"}}"#
+        );
+        assert_eq!(
+            agent_picture(7, "/run/7.png", [300, 200]),
+            r#"{"Ok":{"Picture":{"id":7,"path":"/run/7.png","width":300,"height":200}}}"#
+        );
+        assert_eq!(
+            agent_windows(&[(1, "kitty".into(), "fish".into())]),
+            r#"{"Ok":{"Windows":[{"id":1,"app_id":"kitty","title":"fish"}]}}"#
+        );
+    }
+}

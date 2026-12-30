@@ -1,0 +1,287 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The session around the window manager: how it was called, the config
+//! file, and the programs it starts.
+//!
+//! **Data.** [`Call`] is the command line. [`Programs`] holds what every
+//! program is told and the ones that still run, so that none that ended
+//! stays behind.
+
+use crate::kept::kept;
+use makiniri_desk::setup::Setup;
+use makiniri_ipc::client;
+use std::{
+    cell::RefCell,
+    error::Error,
+    io::{BufRead as _, BufReader, Write as _},
+    os::unix::{
+        net::{UnixDatagram, UnixStream},
+        process::CommandExt as _,
+    },
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    time::Duration,
+};
+
+/// How to call it, for `--help`.
+pub const HELP: &str = "usage: makiniri [-c FILE] [--session]
+       makiniri msg [--json] REQUEST
+       makiniri msg action NAME [--WORD VALUE]...
+       makiniri validate [-c FILE]
+
+  -c FILE    read this config file, not the person's own
+  --session  tell systemd and D-Bus, as the service of a session does
+  msg        put a request to the one that runs: outputs, workspaces, windows
+             and more, or an action such as close-window
+  validate   say whether a config file can be read";
+
+/// Where the config file is, under a folder of the person, and ours.
+const OWN: &str = "niri/config.kdl";
+const OURS: &str = "/usr/share/beonux/niri/config.kdl";
+/// Where the system keeps the keyboard layout that a person chose.
+const SYSTEM: &str = "/etc/vconsole.conf";
+/// What the session's other programs need to know of a login.
+const LOGIN: [&str; 4] = ["XDG_SESSION_ID", "XDG_SEAT", "XDG_VTNR", "XDG_SESSION_CLASS"];
+
+/// What the command line asks.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Call {
+    /// Run, with this config file, as the service of a session or not.
+    Run { config: Option<PathBuf>, session: bool },
+    /// Put a request to the one that runs.
+    Ask(Vec<String>),
+    /// Say whether a config file can be read.
+    Validate(Option<PathBuf>),
+    /// Say how it is called.
+    Help,
+}
+
+impl Call {
+    /// Read the words after the program's name.
+    pub fn read(mut words: impl Iterator<Item = String>) -> Self {
+        let (mut config, mut session, mut validate) = (None, false, false);
+        let mut first = true;
+        while let Some(word) = words.next() {
+            match (word.as_str(), config.is_none()) {
+                ("msg", _) if first => return Self::Ask(words.collect()),
+                ("validate", _) if first => validate = true,
+                ("--session", _) if !validate => session = true,
+                ("-c" | "--config", true) => match words.next() {
+                    Some(path) => config = Some(path.into()),
+                    None => return Self::Help,
+                },
+                _ => return Self::Help,
+            }
+            first = false;
+        }
+        if validate {
+            return Self::Validate(config);
+        }
+        Self::Run { config, session }
+    }
+}
+
+/// Read the config file asked for, or else the person's, or else ours. One
+/// that cannot be read gives the plain setup, and says why: a person can
+/// always sign in.
+pub fn setup(asked: Option<&Path>) -> Setup {
+    let first = config_file(asked);
+    for path in [first.as_path(), Path::new(OURS)] {
+        match read(path).0 {
+            Ok(setup) => {
+                for line in &setup.left {
+                    eprintln!("makiniri: {}: {line}", path.display());
+                }
+                return setup;
+            }
+            Err(why) => eprintln!("makiniri: {}: {why}", path.display()),
+        }
+    }
+    Setup::default()
+}
+
+/// The config file asked for, or else the person's, or else ours.
+pub fn config_file(asked: Option<&Path>) -> PathBuf {
+    if let Some(path) = asked {
+        // From the root, so that the folders above it can be watched.
+        return std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+    }
+    own_file().filter(|p| p.exists()).unwrap_or_else(|| OURS.into())
+}
+
+/// Where a person's own config file is, or would be.
+fn own_file() -> Option<PathBuf> {
+    let folder = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+    let folder = folder.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")));
+    folder.map(|f| f.join(OWN))
+}
+
+/// Read the config file while the session runs. A person's own one may come
+/// only then, so it is among the files even when it is not there.
+pub fn read_now(asked: Option<&Path>) -> (Result<Setup, String>, Files) {
+    let path = config_file(asked);
+    let (setup, mut files) = read(&path);
+    let own = own_file().filter(|own| asked.is_none() && *own != path);
+    files.extend(own.map(|own| (own, None)));
+    (setup, files)
+}
+
+/// Each file that was looked for, and its text if it is there.
+pub type Files = Vec<(PathBuf, Option<String>)>;
+
+/// Read one config file and those it includes.
+pub fn read(path: &Path) -> (Result<Setup, String>, Files) {
+    let files = RefCell::new(Files::new());
+    let open = |path: PathBuf| {
+        let text = std::fs::read_to_string(&path);
+        files.borrow_mut().push((path, text.as_ref().ok().cloned()));
+        text
+    };
+    let folder = path.parent().unwrap_or(Path::new("/"));
+    let text = open(path.to_owned()).map_err(|e| e.to_string());
+    let setup = text.and_then(|text| Setup::read(&text, &|other| open(folder.join(other)).ok()));
+    // One of the files, so that another keyboard is in use as soon as it is chosen.
+    let system = open(SYSTEM.into()).unwrap_or_default();
+    let setup = setup.map(|mut setup| {
+        setup.keyboard.or_system(&system);
+        setup
+    });
+    (setup, files.into_inner())
+}
+
+/// Put a request to the window manager that runs, and give its answer.
+pub fn ask(words: &[String]) -> Result<String, Box<dyn Error>> {
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let request = client::line(&words)?;
+    let path = std::env::var_os("NIRI_SOCKET").ok_or("no window manager runs here: NIRI_SOCKET is not set")?;
+    let mut stream = UnixStream::connect(path)?;
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    writeln!(stream, "{request}")?;
+    let mut answer = String::new();
+    BufReader::new(stream).read_line(&mut answer)?;
+    Ok(client::answer(&answer)?)
+}
+
+/// The programs we started, and what each is told.
+#[derive(Debug, Default)]
+pub struct Programs {
+    told: Vec<(String, Option<String>)>,
+    running: Vec<Child>,
+}
+
+impl Programs {
+    /// Every program from now on gets this name; no value takes it away.
+    pub fn tell(&mut self, name: &str, value: Option<&str>) {
+        self.told.push((name.to_owned(), value.map(str::to_owned)));
+    }
+
+    fn command(&self, words: &[String]) -> Option<Command> {
+        let (name, rest) = words.split_first()?;
+        let mut command = Command::new(name);
+        command.args(rest).stdin(Stdio::null());
+        for (name, value) in &self.told {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
+        Some(command)
+    }
+
+    /// Start a program. It has a group of its own, so that a signal to us
+    /// does not end it. Its process comes back.
+    pub fn start(&mut self, words: &[String]) -> Option<i32> {
+        let started = self.command(words)?.process_group(0).spawn();
+        let child = kept(started, format_args!("{} does not start", words[0]))?;
+        let pid = child.id().cast_signed();
+        self.running.push(child);
+        Some(pid)
+    }
+
+    /// Let go of those that ended.
+    pub fn sweep(&mut self) {
+        self.running.retain_mut(|child| matches!(child.try_wait(), Ok(None)));
+    }
+
+    /// Tell D-Bus and systemd what our programs are told, so that those
+    /// they start find the screen, and then that the session is ready.
+    pub fn announce(&self) -> Result<(), Box<dyn Error>> {
+        let mut words = vec!["dbus-update-activation-environment".to_owned(), "--systemd".to_owned()];
+        words.extend(
+            LOGIN
+                .iter()
+                .filter(|n| std::env::var_os(n).is_some())
+                .map(|n| (*n).to_owned()),
+        );
+        let named = self
+            .told
+            .iter()
+            .filter_map(|(n, v)| Some(format!("{n}={}", v.as_ref()?)));
+        words.extend(named);
+        if let Some(mut command) = self.command(&words)
+            && !command.status()?.success()
+        {
+            eprintln!("makiniri: D-Bus was not told of the session");
+        }
+        if let Some(path) = std::env::var_os("NOTIFY_SOCKET") {
+            UnixDatagram::unbound()?.send_to(b"READY=1", path)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Call, Programs, SYSTEM, read_now};
+
+    fn call(line: &str) -> Call {
+        Call::read(line.split_whitespace().map(str::to_owned))
+    }
+
+    fn run(config: Option<&str>, session: bool) -> Call {
+        let config = config.map(Into::into);
+        Call::Run { config, session }
+    }
+
+    #[test]
+    fn the_command_line_is_read() {
+        assert_eq!(call(""), run(None, false));
+        assert_eq!(call("--session"), run(None, true));
+        assert_eq!(call("-c a.kdl --session"), run(Some("a.kdl"), true));
+        assert_eq!(call("msg -j windows"), Call::Ask(vec!["-j".into(), "windows".into()]));
+        assert_eq!(call("validate --config a"), Call::Validate(Some("a".into())));
+        for wrong in ["-c", "--fast", "-c a -c b", "--session msg x", "validate --session"] {
+            assert_eq!(call(wrong), Call::Help, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn the_keyboard_of_the_system_is_among_the_files() {
+        let path = std::env::temp_dir().join(format!("makiniri-{}.kdl", std::process::id()));
+        std::fs::write(&path, "input { keyboard { xkb { layout \"gb\"; }; }; }").unwrap();
+        let (setup, files) = read_now(Some(&path));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(setup.unwrap().keyboard.layout, "gb");
+        assert!(
+            files
+                .iter()
+                .any(|(file, _)| file.as_path() == std::path::Path::new(SYSTEM))
+        );
+    }
+
+    #[test]
+    fn a_program_gets_what_it_is_told_and_is_let_go() {
+        let mut programs = Programs::default();
+        programs.tell("BEONUX_A", Some("one"));
+        programs.tell("HOME", None);
+        let line = "test \"$BEONUX_A\" = one && test -z \"$HOME\"";
+        programs.start(&["sh".into(), "-c".into(), line.into()]);
+        programs.start(&["/no/such/program".into()]);
+        programs.start(&[]);
+        assert_eq!(programs.running.len(), 1);
+        assert!(programs.running[0].wait().is_ok_and(|s| s.success()));
+        programs.sweep();
+        assert!(programs.running.is_empty());
+    }
+}

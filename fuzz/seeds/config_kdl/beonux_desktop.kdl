@@ -1,0 +1,186 @@
+// Beonux default niri configuration
+// Paired with dux-shell (dms) and kitty terminal
+
+input {
+    keyboard {
+        // No layout here: it is the one of the system, which the installation asks for.
+        repeat-delay 250
+        repeat-rate 40
+    }
+    touchpad {
+        tap
+        natural-scroll
+        dwt
+    }
+    focus-follows-mouse max-scroll-amount="0%"
+}
+
+layout {
+    // Every size here is a step of the golden ratio; tokens.json lists them.
+    gaps 13
+    center-focused-column "on-overflow"
+    preset-column-widths {
+        proportion 0.38197
+        proportion 0.61803
+    }
+    default-column-width { proportion 0.61803; }
+    shadow {
+        on
+        softness 40
+        spread 0
+        offset x=0 y=13
+        color "#04040C73"
+    }
+}
+
+window-rule {
+    geometry-corner-radius 13
+    clip-to-geometry true
+}
+
+// The shell blurs its own panels to their exact shape (blurEnabled in dms/settings.json).
+// A rule here would blur the full width of the bar and dock and cover window edges.
+
+animations {
+    window-open {
+        spring damping-ratio=0.86 stiffness=720 epsilon=0.0001
+    }
+    window-close {
+        spring damping-ratio=1.0 stiffness=900 epsilon=0.0001
+    }
+    workspace-switch {
+        spring damping-ratio=1.0 stiffness=1000 epsilon=0.0001
+    }
+    horizontal-view-movement {
+        spring damping-ratio=1.0 stiffness=850 epsilon=0.0001
+    }
+    window-movement {
+        spring damping-ratio=0.9 stiffness=800 epsilon=0.0001
+    }
+    window-resize {
+        spring damping-ratio=0.9 stiffness=800 epsilon=0.0001
+    }
+    overview-open-close {
+        spring damping-ratio=1.0 stiffness=900 epsilon=0.0001
+    }
+}
+
+overview {
+    zoom 0.5
+    backdrop-color "#0d0d18"
+}
+
+window-rule {
+    match app-id="^kitty$"
+    opacity 0.88
+    background-effect {
+        blur true
+    }
+}
+
+window-rule {
+    match app-id="Picture[- ]in[- ]Picture"
+    open-floating true
+    default-column-width { fixed 320; }
+    default-floating-position x=16 y=16 relative-to="bottom-right"
+}
+
+window-rule {
+    match app-id="^org\\.beonux\\.Security$"
+    block-out-from "screencast"
+}
+
+layer-rule {
+    match namespace="^dms:wallpaper$"
+    place-within-backdrop true
+}
+
+prefer-no-csd
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+environment {
+    ELECTRON_OZONE_PLATFORM_HINT "auto"
+    MOZ_ENABLE_WAYLAND "1"
+    QT_QPA_PLATFORM "wayland"
+    SDL_VIDEODRIVER "wayland"
+    TERMINAL "kitty"
+    EDITOR "nvim"
+    VISUAL "nvim"
+}
+
+// Nothing is started here: dms.service comes with graphical-session.target and draws the wallpaper.
+
+binds {
+    Mod+Return repeat=false { spawn "kitty"; }
+    Mod+T repeat=false { spawn "kitty"; }
+    Mod+Space repeat=false hotkey-overlay-title="Launcher" { spawn "dms" "ipc" "call" "spotlight" "toggle"; }
+    Mod+D repeat=false hotkey-overlay-title="Launcher" { spawn "dms" "ipc" "call" "spotlight" "toggle"; }
+    Mod+Tab repeat=false hotkey-overlay-title="Overview" { toggle-overview; }
+    Mod+A repeat=false hotkey-overlay-title="Control centre" { spawn "dms" "ipc" "call" "control-center" "toggle"; }
+    Mod+N repeat=false hotkey-overlay-title="Notifications" { spawn "dms" "ipc" "call" "notifications" "toggle"; }
+    Mod+V repeat=false hotkey-overlay-title="Clipboard" { spawn "dms" "ipc" "call" "clipboard" "toggle"; }
+    Mod+E repeat=false hotkey-overlay-title="Files" { spawn "nautilus" "--new-window"; }
+    Mod+Q { close-window; }
+
+    Mod+H { focus-column-left; }
+    Mod+L { focus-column-right; }
+    Mod+J { focus-window-down; }
+    Mod+K { focus-window-up; }
+
+    Mod+Shift+H { move-column-left; }
+    Mod+Shift+L { move-column-right; }
+    Mod+Shift+J { move-window-down; }
+    Mod+Shift+K { move-window-up; }
+
+    Mod+R repeat=false { switch-preset-column-width; }
+    Mod+F repeat=false { maximize-column; }
+    Mod+Shift+F { fullscreen-window; }
+
+    Mod+1 { focus-workspace 1; }
+    Mod+2 { focus-workspace 2; }
+    Mod+3 { focus-workspace 3; }
+    Mod+4 { focus-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+
+    Mod+Shift+1 { move-column-to-workspace 1; }
+    Mod+Shift+2 { move-column-to-workspace 2; }
+    Mod+Shift+3 { move-column-to-workspace 3; }
+    Mod+Shift+4 { move-column-to-workspace 4; }
+    Mod+Shift+5 { move-column-to-workspace 5; }
+
+    // The shell takes the pictures, and keeps them in Pictures/Screenshots.
+    Print repeat=false hotkey-overlay-title="Take a picture of a part of the screen" { spawn "dms" "screenshot" "region"; }
+    Ctrl+Print repeat=false hotkey-overlay-title="Take a picture of the screen" { spawn "dms" "screenshot" "full"; }
+    Alt+Print repeat=false hotkey-overlay-title="Take a picture of the window" { spawn "dms" "screenshot" "window"; }
+
+    XF86AudioRaiseVolume allow-when-locked=true { spawn "dms" "ipc" "call" "audio" "increment" "5"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn "dms" "ipc" "call" "audio" "decrement" "5"; }
+    XF86AudioMute repeat=false allow-when-locked=true { spawn "dms" "ipc" "call" "audio" "mute"; }
+    XF86AudioMicMute repeat=false allow-when-locked=true hotkey-overlay-title="Microphone on or off" { spawn "dms" "ipc" "call" "audio" "micmute"; }
+    XF86AudioPlay repeat=false allow-when-locked=true hotkey-overlay-title="Play or pause" { spawn "dms" "ipc" "call" "mpris" "playPause"; }
+    XF86AudioNext repeat=false allow-when-locked=true hotkey-overlay-title="Next track" { spawn "dms" "ipc" "call" "mpris" "next"; }
+    XF86AudioPrev repeat=false allow-when-locked=true hotkey-overlay-title="Previous track" { spawn "dms" "ipc" "call" "mpris" "previous"; }
+    XF86MonBrightnessUp { spawn "dms" "ipc" "call" "brightness" "increment" "5" ""; }
+    XF86MonBrightnessDown { spawn "dms" "ipc" "call" "brightness" "decrement" "5" ""; }
+
+    Ctrl+Alt+Delete repeat=false hotkey-overlay-title="Power menu" { spawn "dms" "ipc" "call" "powermenu" "toggle"; }
+    // Signing out ends every app, so a key only opens the menu that asks.
+    Mod+Shift+E repeat=false hotkey-overlay-title="Power menu" { spawn "dms" "ipc" "call" "powermenu" "toggle"; }
+    Mod+Escape repeat=false hotkey-overlay-title="Lock the screen" { spawn "dms" "ipc" "call" "lock" "lock"; }
+}
+
+// What you choose in Settings. A missing file is fine.
+// The files in dms/ come from the shell and those in beonux/ from System Settings.
+// For most settings the later file wins. For a display the first one does.
+include optional=true "dms/colors.kdl"
+include optional=true "dms/input.kdl"
+include optional=true "dms/cursor.kdl"
+include optional=true "dms/binds.kdl"
+include optional=true "beonux/windows.kdl"
+include optional=true "beonux/input.kdl"
+include optional=true "beonux/displays.kdl"
+include optional=true "beonux/shortcuts.kdl"
+include optional=true "dms/outputs.kdl"
