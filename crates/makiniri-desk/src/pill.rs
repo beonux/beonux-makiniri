@@ -108,7 +108,10 @@ impl Desk {
             let area = [x + (w - wide) / 2, y + below, wide, high];
             (
                 HANDLES | id,
-                self.clear(id, vec![make_handle(area, self.asked.over == Some(id))]),
+                self.clear(
+                    id,
+                    vec![make_handle(area, self.asked.over == Some(id), self.look.ink())],
+                ),
             )
         })
         .collect()

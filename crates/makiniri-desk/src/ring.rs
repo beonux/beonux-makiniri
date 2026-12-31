@@ -22,6 +22,47 @@ pub struct Look {
     pub card: Option<[u8; 3]>,
 }
 
+impl Look {
+    /// Behind windows of a light look the accent is dark, and the line
+    /// beside it white.
+    pub(crate) fn ink(&self) -> Ink {
+        let light = |[r, g, b]: [u8; 3]| u32::from(r) + u32::from(g) + u32::from(b) > 3 * 127;
+        if self.card.is_some_and(light) {
+            Ink::DAY
+        } else {
+            Ink::NIGHT
+        }
+    }
+}
+
+/// The accent, for the window in use, and the line beside it. One of the
+/// two has a contrast of 3 to 1 or more to any picture behind them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ink {
+    pub(crate) accent: [u8; 3],
+    pub(crate) edge: [u8; 3],
+}
+
+impl Ink {
+    /// For the dark look, and before a look is chosen.
+    pub const NIGHT: Self = Self {
+        accent: ACCENT,
+        edge: EDGE,
+    };
+    /// For the light look.
+    pub const DAY: Self = Self {
+        accent: [0x39, 0x3D, 0x8F],
+        edge: [0xFF, 0xFF, 0xFF],
+    };
+
+    /// A line in the accent, `wide` thick, around `area`, and the other one
+    /// around it.
+    fn lines(self, area: [i32; 4], radius: i32, wide: i32, beside: i32) -> Vec<Line> {
+        let near = frame(area, radius, 0, wide, self.accent);
+        [near, frame(area, radius, wide, beside, self.edge)].concat()
+    }
+}
+
 /// A part of a ring, or a shadow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Line {
@@ -80,8 +121,8 @@ const CARD: ([u8; 3], u8) = ([0x0D, 0x0D, 0x18], 0xB3);
 
 /// A workspace in the overview, the front first. `far` of [`FULL`] while the
 /// overview opens.
-pub(crate) fn card(area: [i32; 4], radius: i32, used: bool, colour: Option<[u8; 3]>, far: i32) -> Vec<Line> {
-    let [r, g, b] = colour.unwrap_or(CARD.0);
+pub(crate) fn card(area: [i32; 4], radius: i32, used: bool, look: Look, far: i32) -> Vec<Line> {
+    let [r, g, b] = look.card.unwrap_or(CARD.0);
     let form = Form {
         frame: area,
         radius,
@@ -95,7 +136,7 @@ pub(crate) fn card(area: [i32; 4], radius: i32, used: bool, colour: Option<[u8; 
         form: Some(form),
     };
     let mut lines = if used && far > FULL / 2 {
-        [frame(area, radius, 0, 1, ACCENT), frame(area, radius, 1, 1, EDGE)].concat()
+        look.ink().lines(area, radius, 1, 1)
     } else {
         Vec::new()
     };
@@ -103,16 +144,15 @@ pub(crate) fn card(area: [i32; 4], radius: i32, used: bool, colour: Option<[u8; 
     lines
 }
 
-/// The accent of Beonux.
-pub(crate) const ACCENT: [u8; 3] = [0x9C, 0xA2, 0xFF];
+/// The accent of Beonux in the dark look.
+pub(crate) const ACCENT: [u8; 3] = [0xAC, 0xB2, 0xFF];
 /// Amber, for a question.
 const AMBER: [u8; 3] = [0xF2, 0xB4, 0x51];
 /// Red, for an error.
 const RED: [u8; 3] = [0xFF, 0x8D, 0x80];
 /// Muted, for a window at rest.
 const QUIET: [u8; 3] = [0x6B, 0x6E, 0x94];
-/// What stands beside each colour. One of the two has a contrast of 3 to 1
-/// or more to any picture behind them.
+/// What stands beside each colour but the dark accent.
 const EDGE: [u8; 3] = [0, 0, 0];
 
 /// How many places the travelling light has.
@@ -133,15 +173,15 @@ pub const fn step_ms(status: Status) -> Option<u32> {
 /// first. `step` counts the steps of a moving one; none is for people who
 /// want no movement.
 #[must_use]
-pub fn ring(area: [i32; 4], radius: i32, status: Status, focused: bool, step: Option<u32>) -> Vec<Line> {
+pub fn ring(area: [i32; 4], radius: i32, status: Status, focused: bool, step: Option<u32>, ink: Ink) -> Vec<Line> {
     let radius = radius.min(area[2] / 2).min(area[3] / 2).max(0);
     let frame = |off, wide, colour| frame(area, radius, off, wide, colour);
     match status {
-        Status::Idle if focused => [frame(0, 2, ACCENT), frame(2, 1, EDGE)].concat(),
+        Status::Idle if focused => ink.lines(area, radius, 2, 1),
         Status::Idle => frame(0, 1, QUIET),
         Status::Streaming => {
-            let light = plain(light(area, radius, step.unwrap_or(0) % STEPS), ACCENT);
-            [vec![light], frame(0, 1, ACCENT), frame(1, 2, EDGE)].concat()
+            let light = plain(light(area, radius, step.unwrap_or(0) % STEPS), ink.accent);
+            [vec![light], ink.lines(area, radius, 1, 2)].concat()
         }
         Status::Error => [frame(0, 2, RED), frame(2, 2, EDGE), frame(4, 2, RED)].concat(),
         Status::AwaitingApproval => {
@@ -154,7 +194,7 @@ pub fn ring(area: [i32; 4], radius: i32, status: Status, focused: bool, step: Op
 
 /// The handle at the top of a window: a bar with round ends, in the accent
 /// while the pointer is on it.
-pub(crate) fn make_handle(area: [i32; 4], is_pointed: bool) -> Line {
+pub(crate) fn make_handle(area: [i32; 4], is_pointed: bool, ink: Ink) -> Line {
     let form = Form {
         frame: area,
         radius: area[3] / 2,
@@ -164,7 +204,7 @@ pub(crate) fn make_handle(area: [i32; 4], is_pointed: bool) -> Line {
     };
     Line {
         form: Some(form),
-        ..plain(area, if is_pointed { ACCENT } else { QUIET })
+        ..plain(area, if is_pointed { ink.accent } else { QUIET })
     }
 }
 

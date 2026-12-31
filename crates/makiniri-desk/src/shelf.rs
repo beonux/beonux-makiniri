@@ -203,7 +203,7 @@ mod tests {
             desk.steer(way);
             let ringed = |id| desk.rings(0).0.into_iter().find(|(each, _)| *each == id).unwrap().1;
             let place = |id| desk.drawn_on(0).into_iter().find(|(each, _)| *each == id).unwrap().1;
-            let used = |id| ringed(id) == crate::ring(place(id), 0, crate::Status::Idle, true, None);
+            let used = |id| ringed(id) == crate::ring(place(id), 0, crate::Status::Idle, true, None, crate::Ink::NIGHT);
             assert_eq!([1, 3, 4].map(used), [1, 3, 4].map(|id| id == on), "{way:?}");
         }
         desk.steer(Down);

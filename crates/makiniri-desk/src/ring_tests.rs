@@ -22,7 +22,7 @@ fn luminance(colour: [u8; 3]) -> f64 {
 const RADII: [i32; 3] = [0, 13, 999];
 
 fn with(radius: i32, status: Status, focused: bool, step: Option<u32>) -> Vec<(i32, Line)> {
-    let lines = ring(AREA, radius, status, focused, step).into_iter();
+    let lines = ring(AREA, radius, status, focused, step, Ink::NIGHT).into_iter();
     lines.map(|line| (radius.min(AREA[3] / 2), line)).collect()
 }
 
@@ -63,17 +63,46 @@ fn a_ring_covers_no_window() {
 /// is at least their own contrast, so the better is its root or more.
 #[test]
 fn a_ring_is_seen_on_any_picture() {
-    for colour in [ACCENT, AMBER, RED] {
-        let own = (luminance(colour) + 0.05) / 0.05;
-        assert!(own >= 9.0, "{colour:?} beside black: {own}");
+    let others = [AMBER, RED].map(|c| (c, EDGE));
+    for (colour, edge) in [Ink::NIGHT, Ink::DAY]
+        .map(|i| (i.accent, i.edge))
+        .into_iter()
+        .chain(others)
+    {
+        let [a, b] = [colour, edge].map(|c| if c == EDGE { 0.05 } else { luminance(c) + 0.05 });
+        let own = a.max(b) / a.min(b);
+        assert!(own >= 9.0, "{colour:?} beside {edge:?}: {own}");
     }
+}
+
+/// The shell writes the colour behind the overview for each look. The ring
+/// follows it.
+#[test]
+fn the_ring_is_dark_in_the_light_look() {
+    let ink = |card| {
+        Look {
+            card,
+            ..Look::default()
+        }
+        .ink()
+    };
+    assert_eq!([None, Some([0x0D, 0x0D, 0x18])].map(ink), [Ink::NIGHT; 2]);
+    assert_eq!(ink(Some([0xF2, 0xEC, 0xE3])), Ink::DAY);
+    let mut desk = crate::desk::tests::desk(1);
+    let ring_of = |desk: &crate::Desk| desk.rings(0).0[0].1[0].colour;
+    assert_eq!(ring_of(&desk), [0xAC, 0xB2, 0xFF, 0xFF]);
+    desk.set_look(Look {
+        card: Some([0xF2, 0xEC, 0xE3]),
+        ..Look::default()
+    });
+    assert_eq!(ring_of(&desk), [0x39, 0x3D, 0x8F, 0xFF]);
 }
 
 #[test]
 fn each_status_has_a_form_of_its_own() {
     for step in [None, Some(1)] {
         let forms = Status::ALL.map(|s| {
-            let lines = ring(AREA, 13, s, true, step);
+            let lines = ring(AREA, 13, s, true, step, Ink::NIGHT);
             let seen = lines.into_iter().filter(|l| l.colour[..3] != EDGE);
             seen.map(|l| (l.area, l.form)).collect::<Vec<_>>()
         });
@@ -86,7 +115,8 @@ fn each_status_has_a_form_of_its_own() {
 #[test]
 fn only_work_and_questions_move() {
     for status in Status::ALL {
-        let still = ring(AREA, 13, status, true, Some(0)) == ring(AREA, 13, status, true, Some(1));
+        let [first, second] = [0, 1].map(|n| ring(AREA, 13, status, true, Some(n), Ink::NIGHT));
+        let still = first == second;
         assert_eq!(still, step_ms(status).is_none(), "{status:?}");
     }
 }
@@ -108,7 +138,7 @@ fn the_light_goes_from_end_to_end() {
 #[test]
 fn a_ring_has_no_hole() {
     for radius in RADII {
-        let lines = ring(AREA, radius, Status::Idle, false, None);
+        let lines = ring(AREA, radius, Status::Idle, false, None, Ink::NIGHT);
         let top = lines.iter().filter(|l| l.area[1] == AREA[1] - 1);
         let mut across: Vec<(i32, i32)> = top.map(|l| (l.area[0], l.area[0] + l.area[2])).collect();
         across.sort_unstable();

@@ -288,37 +288,45 @@ impl Desk {
     pub fn rings(&self, ms: u64) -> (Vec<(u32, Vec<Line>)>, Option<u64>) {
         // In the overview the keys can be on a window that was put away.
         let (focused, mut next) = (self.marked.or(self.focused()), None);
-        let full: Vec<u32> = (0..self.screens.len())
-            .filter(|_| !self.overview)
-            .filter_map(|at| self.full_on(at))
-            .collect();
-        let mut areas = self.all_gliding();
-        areas.retain(|(id, _)| !full.contains(id));
+        let areas = self.places_of_rings();
         let radius = self.small_radius();
         let rings = areas.iter().map(|(id, area)| {
-            let status = self.status(*id);
-            let time = step_ms(status).filter(|_| !self.is_still()).map(u64::from);
+            let time = step_ms(self.status(*id)).filter(|_| !self.is_still()).map(u64::from);
             let left = time.map(|t| t - ms % t);
             next = [next, left].into_iter().flatten().min();
             // The count may start again after 27 years.
             let step = time.map(|t| u32::try_from(ms / t).unwrap_or(0));
-            (
-                *id,
-                self.clear(*id, ring(*area, radius, status, focused == Some(*id), step)),
-            )
+            (*id, self.ring_of(*id, *area, focused == Some(*id), step))
         });
         let mut all: Vec<_> = rings.collect();
         all.extend(self.part_lines());
         if self.is_small() {
             all.push((0, self.cards()));
         } else if self.look.shadow {
-            all.extend(
-                areas
-                    .iter()
-                    .map(|(id, area)| (SHADOWS | id, self.clear(*id, vec![shadow(*area, radius)]))),
-            );
+            all.extend(self.shadows(&areas, radius));
         }
         (all, next)
+    }
+
+    /// Every window with its place, but for those that fill a screen.
+    fn places_of_rings(&self) -> Vec<(u32, [i32; 4])> {
+        let full = |at| self.full_on(at).filter(|_| !self.overview);
+        let full: Vec<u32> = (0..self.screens.len()).filter_map(full).collect();
+        let mut areas = self.all_gliding();
+        areas.retain(|(id, _)| !full.contains(id));
+        areas
+    }
+
+    /// The ring of one window at `area`, `used` when the keys are on it.
+    fn ring_of(&self, id: u32, area: [i32; 4], used: bool, step: Option<u32>) -> Vec<Line> {
+        let lines = ring(area, self.small_radius(), self.status(id), used, step, self.look.ink());
+        self.clear(id, lines)
+    }
+
+    /// The shadow of each window at these places.
+    fn shadows(&self, areas: &[(u32, [i32; 4])], radius: i32) -> Vec<(u32, Vec<Line>)> {
+        let one = |(id, area): &(u32, [i32; 4])| (SHADOWS | id, self.clear(*id, vec![shadow(*area, radius)]));
+        areas.iter().map(one).collect()
     }
 
     /// What to tell the shell of a window beside its place.

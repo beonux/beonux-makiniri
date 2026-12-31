@@ -3,15 +3,14 @@
 # Functions and files over a limit of the standard. This list may only shrink.
 crates/makiniri-desk/src/cluster.rs::fitting cyclomatic=13 halstead=34.5
 crates/makiniri-desk/src/cluster.rs::open_from cyclomatic=12 halstead=30.5
-crates/makiniri-desk/src/cluster.rs::rings cyclomatic=11 halstead=36
+crates/makiniri-desk/src/cluster.rs::rings halstead=32
 crates/makiniri-desk/src/cluster.rs::take cyclomatic=17 halstead=33.2571
 crates/makiniri-desk/src/cursor.rs::turn halstead=30.3529
 crates/makiniri-desk/src/float.rs::a_window_dragged_by_its_title_bar_floats_where_it_is_let_go halstead=38.5472
 crates/makiniri-desk/src/float.rs::drag halstead=36.1538
 crates/makiniri-desk/src/float.rs::hold halstead=33
-crates/makiniri-desk/src/glide.rs::<anonymous> halstead=40.3333
 crates/makiniri-desk/src/glide.rs::a_window_that_goes_to_another_screen_is_seen_on_both halstead=33.4074
-crates/makiniri-desk/src/glide.rs::glide cyclomatic=19 halstead=57.5556
+crates/makiniri-desk/src/glide.rs::glide cyclomatic=19 halstead=39.8649
 crates/makiniri-desk/src/hand.rs::accent cyclomatic=16
 crates/makiniri-desk/src/hand.rs::for_app cyclomatic=14
 crates/makiniri-desk/src/overview.rs::zoomed_on halstead=35.5
@@ -23,7 +22,7 @@ crates/makiniri-desk/src/rim.rs::held cyclomatic=13 halstead=35.9667
 crates/makiniri-desk/src/rim.rs::rim_at cyclomatic=13 halstead=44.6429
 crates/makiniri-desk/src/ring.rs::corners halstead=32.2241
 crates/makiniri-desk/src/ring.rs::frame halstead=35.9348
-crates/makiniri-desk/src/ring.rs::ring halstead=34.125
+crates/makiniri-desk/src/ring.rs::ring halstead=32.4844
 crates/makiniri-desk/src/row.rs::is_clear cyclomatic=11 halstead=37.6923
 crates/makiniri-desk/src/row.rs::step halstead=31.8
 crates/makiniri-desk/src/setup.rs::bind cyclomatic=12
@@ -33,7 +32,6 @@ crates/makiniri-desk/src/setup.rs::screen cyclomatic=13
 crates/makiniri-desk/src/setup.rs::section cyclomatic=29
 crates/makiniri-desk/src/shelf.rs::shelf_on halstead=32.5714
 crates/makiniri-desk/src/shelf.rs::steer cyclomatic=12
-crates/makiniri-desk/src/shelf.rs::the_keys_reach_a_window_put_away_and_bring_it_back halstead=30.3295
 crates/makiniri-desk/src/shell.rs::act cyclomatic=34 halstead=40
 crates/makiniri-desk/src/shell.rs::look cyclomatic=15
 crates/makiniri-desk/src/shell.rs::name_workspace cyclomatic=16 halstead=37.3333
@@ -49,12 +47,11 @@ crates/makiniri-ipc/src/client.rs::line cyclomatic=15
 crates/makiniri-ipc/src/json.rs::word cyclomatic=11
 crates/makiniri-ipc/src/json.rs::write cognitive=16 cyclomatic=13
 crates/makiniri-ipc/src/request.rs::for_work cyclomatic=11
-crates/makiniri-ipc/src/request.rs::parse cyclomatic=20
 crates/makiniri-ipc/src/request.rs::plain cyclomatic=15
 crates/makiniri-ipc/src/request.rs::read cyclomatic=34
 crates/makiniri-ipc/src/request.rs::with_words cyclomatic=34 halstead=32.3333
 crates/makiniri-ipc/src/request_tests.rs::every_action_of_the_shell_is_understood sloc=62
-crates/makiniri-ipc/src/state.rs::answer cyclomatic=13
+crates/makiniri-ipc/src/state.rs::answer cyclomatic=11
 crates/makiniri-layout/src/actions_table.rs lines=539
 crates/makiniri-layout/src/actions_tests.rs::words cyclomatic=18
 crates/makiniri-layout/src/bin/makiniri-strip.rs::main cyclomatic=12
@@ -124,7 +121,7 @@ linux/src/dock.rs::tell_change halstead=42.75
 linux/src/draw.rs::draw halstead=43.4444
 linux/src/draw.rs::draw_head cyclomatic=11
 linux/src/draw.rs::pieces cyclomatic=11 halstead=33.5116
-linux/src/draw.rs::window_pieces halstead=35.4583
+linux/src/draw.rs::window_pieces halstead=34.5
 linux/src/frost.rs::behind cyclomatic=11
 linux/src/gestures.rs::pinched halstead=33.8333
 linux/src/hand.rs::carry cyclomatic=13
@@ -138,7 +135,6 @@ linux/src/input.rs::key cyclomatic=16
 linux/src/input.rs::scrolled halstead=31.3636
 linux/src/input.rs::start cyclomatic=15
 linux/src/input.rs::under cyclomatic=23 halstead=31.7625
-linux/src/main.rs::main cyclomatic=16
 linux/src/pill.rs::near_edge cyclomatic=15
 linux/src/places.rs::corners cyclomatic=13 halstead=48.36
 linux/src/places.rs::crossed halstead=31.9
@@ -146,10 +142,9 @@ linux/src/places.rs::together cyclomatic=12 halstead=42.3409
 linux/src/plain.rs::rows cyclomatic=16
 linux/src/pointers.rs::find cognitive=17 cyclomatic=13
 linux/src/screens.rs::shape halstead=31
-linux/src/session.rs::read cyclomatic=13
+linux/src/session.rs::read cyclomatic=11
 linux/src/share.rs::shared_pieces cyclomatic=13
 linux/src/share.rs::tell halstead=32
-linux/src/shell.rs::answer cyclomatic=16
 linux/src/shell.rs::carry_out cyclomatic=14
 linux/src/shell.rs::read cyclomatic=13
 linux/src/small.rs::shrink halstead=31.25

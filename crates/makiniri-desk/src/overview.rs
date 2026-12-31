@@ -199,7 +199,7 @@ impl Desk {
             let card = move |(number, area)| (number, around(area, &windows));
             self.cards_at(at, far).into_iter().map(card)
         });
-        all.flat_map(|(number, area)| ring::card(area, self.small_radius(), used == Some(number), self.look.card, far))
+        all.flat_map(|(number, area)| ring::card(area, self.small_radius(), used == Some(number), self.look, far))
             .collect()
     }
 

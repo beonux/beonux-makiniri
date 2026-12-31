@@ -99,6 +99,13 @@ class LookTests(Trial):
         _, (left, _, right, _) = self.picture()
         self.assertAlmostEqual(left + right, width, delta=2)
 
+    def test_the_ring_follows_the_look(self):
+        """By day it is dark with a white line beside it."""
+        self.config.write_text(CORNERS + 'overview { backdrop-color "#F2ECE3"; }\n', encoding="utf-8")
+        self.act("LoadConfigFile")
+        self.sees((0x39, 0x3D, 0x8F), (0xFF, 0xFF, 0xFF), WINDOW)
+        self.assertNotIn(bytes(ACCENT), trial.colours(self.card))
+
     def test_a_shadow_falls(self):
         """Below the window more than above, and only when it is asked for."""
         at, (left, top, right, low) = self.picture()

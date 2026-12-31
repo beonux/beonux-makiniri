@@ -16,7 +16,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "tests")
 
 from locker import Wayland  # noqa: E402  (its folder is named just above)
 
-INK, SIDE, PALE, DIM, INDIGO, SOFT = 0xFF15161F, 0xFF1D1F2C, 0xFFE8E8F0, 0xFF6E7187, 0xFF9CA2FF, 0xFF4349C8
+INK, SIDE, PALE, DIM, INDIGO, SOFT = 0xFF15161F, 0xFF1D1F2C, 0xFFE8E8F0, 0xFF6E7187, 0xFFACB2FF, 0xFF4349C8
 TINTS = (0xFFE07A5F, 0xFFF2CC8F, 0xFF81B29A, 0xFF5B8DEF, 0xFFB388EB, 0xFF3D9A9B)
 EVERY_EDGE = 15
 

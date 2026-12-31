@@ -24,7 +24,7 @@ import screen
 HERE = pathlib.Path(__file__).parent
 PROGRAM = os.path.abspath(sys.argv.pop(1)) if len(sys.argv) > 1 else ""
 BLACK, WINDOW = (0, 0, 0), (0xF2, 0xEC, 0xE3)
-ACCENT = (0x9C, 0xA2, 0xFF)
+ACCENT = (0xAC, 0xB2, 0xFF)
 # The handle at the top of each window.
 HANDLE = (0x6B, 0x6E, 0x94)
 
