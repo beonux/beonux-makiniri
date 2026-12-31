@@ -18,6 +18,7 @@ All notable changes are recorded here, in the form of
 
 ### Changes
 
+- Linux: a window that is left out of a shared picture, such as the one for a password, leaves no shadow there either.
 - Linux: a question when an agent wants to call a tool, for the guard that stands between them. A yes counts only after a
   press on it, and there is one question at a time.
 - The third-party packages of the Linux part are listed, and the gate fails when one is added. CI also builds that part

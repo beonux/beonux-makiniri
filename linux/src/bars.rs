@@ -6,7 +6,7 @@
 
 use std::cell::Cell;
 
-use crate::kept::kept;
+use crate::{draw::Eyes, kept::kept};
 use crate::{named, typing, wm::Wm};
 use smithay::{
     backend::renderer::utils::with_renderer_surface_state,
@@ -65,11 +65,14 @@ impl Wm {
         at.map(|at| self.desk.seen_on(at)).unwrap_or_default()
     }
 
-    /// The windows whose shadow falls on this screen.
-    pub fn shades_on(&self, output: &Output) -> Vec<u32> {
+    /// The windows whose shadow falls on this screen, for these eyes.
+    pub fn shades_on(&self, output: &Output, eyes: Eyes) -> Vec<u32> {
         let name = output.name();
         let at = self.desk.screens().iter().position(|s| s.name == name);
-        at.map(|at| self.desk.shades_on(at)).unwrap_or_default()
+        let mut shades = at.map(|at| self.desk.shades_on(at)).unwrap_or_default();
+        // The shadow of a window that is left out would show where it stands.
+        shades.retain(|id| self.is_shown_to(eyes, *id));
+        shades
     }
 
     /// Whether one window fills this screen, over the bars.

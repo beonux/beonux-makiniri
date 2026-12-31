@@ -54,6 +54,19 @@ class VeilTests(blur_test.Glass):
         time.sleep(1)
         self.assertIn(bytes(share_test.OTHER).hex(), self.next(self.caller("screen"))[2:])
 
+    def test_a_hidden_window_leaves_no_shadow_for_others(self):
+        """Alone on a light ground a window has a soft shadow in many greys. The person sees them, and the others do not."""
+        self.config.write_text(VEIL.partition("layer-rule")[0] + "layout { shadow { on; }; }\n", encoding="utf-8")
+        time.sleep(1)
+        program = self.program()
+        self.sheet(program, blur_test.BACKGROUND, blur_test.LIGHT, blur_test.LIGHT)
+        self.act("CloseWindow", id=None)
+        time.sleep(1)
+        ground = trial.colours(self.card)
+        self.secret()
+        self.assertGreater(len(trial.colours(self.card) - ground), 20, "the window and its shadow")
+        self.assertEqual({bytes.fromhex(word) for word in self.next(self.caller("screen"))[2:]}, ground)
+
     def camera(self):
         """The colours in a picture that the person takes."""
         camera = self.start([sys.executable, str(HERE / "camera.py"), "all", "now"])

@@ -217,7 +217,7 @@ impl Wm {
         &self,
         renderer: &mut GlesRenderer,
         shaders: &Shaders,
-        (output, eyes): (&Output, Eyes),
+        seen @ (output, eyes): (&Output, Eyes),
         corner: Point<i32, Logical>,
     ) -> Vec<Piece> {
         let scale = Scale::from(output.current_scale().fractional_scale());
@@ -240,7 +240,7 @@ impl Wm {
             pieces.extend(self.window_piece(renderer, shaders, (id, window), (area, radius), scale));
             pieces.extend(self.rings.pieces(shaders, id, corner, scale));
         }
-        pieces.extend(self.behind_windows(shaders, output, corner, scale));
+        pieces.extend(self.behind_windows(shaders, seen, corner, scale));
         pieces
     }
 
@@ -265,11 +265,11 @@ impl Wm {
     fn behind_windows(
         &self,
         shaders: &Shaders,
-        output: &Output,
+        (output, eyes): (&Output, Eyes),
         corner: Point<i32, Logical>,
         scale: Scale<f64>,
     ) -> Vec<Piece> {
-        let shadows = self.shades_on(output).into_iter().map(|id| SHADOWS | id);
+        let shadows = self.shades_on(output, eyes).into_iter().map(|id| SHADOWS | id);
         let numbers = shadows.chain([0]);
         numbers
             .flat_map(|number| self.rings.pieces(shaders, number, corner, scale))
@@ -287,7 +287,7 @@ impl Wm {
 
     /// Whether these eyes see this window. An agent sees no terminal without
     /// a yes to it.
-    fn is_shown_to(&self, eyes: Eyes, id: u32) -> bool {
+    pub fn is_shown_to(&self, eyes: Eyes, id: u32) -> bool {
         match eyes {
             Eyes::Agent => self.agent_may_read(id),
             _ => !self.veil_for(eyes).is_some_and(|veil| self.is_veiled(veil, id)),
