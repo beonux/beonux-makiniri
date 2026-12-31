@@ -18,6 +18,7 @@ All notable changes are recorded here, in the form of
 
 ### Changes
 
+- The gate looks at the form of every page: one title, no heading that skips a level, and words for each picture.
 - Linux: windows move in one new way. They speed up softly, keep their speed and slow down softly, and the parts of the
   time are powers of the golden ratio. Who changes their mind on the way sees no jump, and a held key gives one even
   movement. Each step now follows the beat of the screen.

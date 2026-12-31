@@ -4,7 +4,7 @@
 # Developer tasks. `make check` is the single gate: it runs
 # `cargo xtask ci`, which is every check CI runs.
 
-.PHONY: help check shared coverage bench anneal lean source swift standards bundle baseline install uninstall linux install-linux uninstall-linux sbom soak perf demo clean complexity
+.PHONY: help check shared coverage bench anneal lean pages source swift standards bundle baseline install uninstall linux install-linux uninstall-linux sbom soak perf demo clean complexity
 
 # The built window manager, and the picture behind its windows.
 DEMO_PROGRAM ?= linux/target/debug/makiniri
@@ -33,12 +33,15 @@ lean: ## What is proved about the rules that Anneal cannot read (needs Lean)
 	@! grep -rnwE "sorry|admit|axiom|native_decide" crates/makiniri-desk/proofs --include="*.lean" --exclude-dir=.lake
 	@PATH="$$HOME/.elan/bin:$$PATH" bash -c "cd crates/makiniri-desk/proofs && lake build"
 
-source: ## Source checks only: SPDX, em dash, observation-only, dependency baseline
-	cargo xtask source
-	python3 scripts/check_names.py
+pages: ## Links, form, versions and the list of names on the pages
 	python3 -I scripts/check_links.py
+	python3 -I scripts/check_form.py
 	python3 -I scripts/check_versions.py
 	python3 -I scripts/check_inventory.py
+
+source: pages ## Source checks only: SPDX, em dash, observation-only, dependency baseline
+	cargo xtask source
+	python3 scripts/check_names.py
 	python3 scripts/check_unsafe.py linux/src/card.rs linux/src/copy.rs linux/src/wm.rs
 
 swift: ## Build, test and lint the Swift package, with and without private symbols
