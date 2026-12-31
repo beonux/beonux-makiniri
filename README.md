@@ -17,7 +17,7 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/beonux/beonux-makiniri"><img src="https://img.shields.io/ossf-scorecard/github.com/beonux/beonux-makiniri?style=for-the-badge&amp;label=OpenSSF%20Scorecard&amp;logo=openssf" alt="OpenSSF Scorecard" height="28" /></a>
   <a href="https://www.bestpractices.dev/projects/19066"><img src="https://img.shields.io/cii/percentage/19066?style=for-the-badge&amp;label=OpenSSF%20Best%20Practices&amp;logo=openssf" alt="OpenSSF Best Practices" height="28" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg?style=for-the-badge" alt="License: GPL-3.0-or-later" height="28" /></a>
-  <a href="#requirements"><img src="https://img.shields.io/badge/Rust-1.85-93450a.svg?style=for-the-badge&amp;logo=rust" alt="Rust 1.85" height="28" /></a>
+  <a href="#requirements"><img src="https://img.shields.io/badge/Rust-1.88-93450a.svg?style=for-the-badge&amp;logo=rust" alt="Rust 1.88" height="28" /></a>
 </p>
 
 <p align="center">
@@ -84,6 +84,13 @@ On Linux, build the window manager and let it check a settings file:
 cargo build --manifest-path linux/Cargo.toml
 echo 'layout { gaps 13; }' > config.kdl
 linux/target/debug/makiniri validate -c config.kdl
+```
+
+To choose it at the login screen, where the session is called Beonux, build and install it. `sudo make uninstall-linux` takes away what this puts there:
+
+```sh
+make linux
+sudo make install-linux
 ```
 
 On a Mac, build the app and open it. Then turn on **Tiling** in its menu:

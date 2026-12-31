@@ -9,6 +9,8 @@ All notable changes are recorded here, in the form of
 
 ## [0.0.1] - Unreleased
 
+- Linux: `make linux` and `sudo make install-linux` put Makiniri on a computer without Beonux, and `sudo make uninstall-linux`
+  takes it away again. The login screen then offers the session.
 - Linux: a double click or a double tap on the handle of a window chooses nothing. The pill opened with "Keep in view"
   under the pointer, and the second press took it.
 - Linux: a line under `cursor` in the settings that does nothing here, such as `hide-when-typing`, is named when they are
