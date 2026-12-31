@@ -9,6 +9,7 @@ use crate::{
     card::{Head, Now},
     frost::{Corners, Frost},
     parts::{Cut, cut},
+    pointers::hotspot,
     round::{Drawn, Rounded, Shaders},
     wm::Wm,
 };
@@ -27,14 +28,14 @@ use smithay::{
         },
     },
     desktop::{PopupManager, Window, layer_map_for_output, utils::send_frames_surface_tree},
-    input::pointer::{CursorIcon, CursorImageStatus, CursorImageSurfaceData},
+    input::pointer::{CursorIcon, CursorImageStatus},
     output::Output,
     reexports::{
         calloop::timer::{TimeoutAction, Timer},
         wayland_server::protocol::wl_surface::WlSurface,
     },
     utils::{IsAlive, Logical, Physical, Point, Rectangle, Scale, Size},
-    wayland::{compositor::with_states, shell::wlr_layer::Layer},
+    wayland::shell::wlr_layer::Layer,
 };
 use std::time::Duration;
 
@@ -313,15 +314,8 @@ impl Wm {
         let at = Point::<f64, Logical>::from(self.pointer()) - corner.to_f64();
         match &self.cursor {
             CursorImageStatus::Hidden => vec![],
-            CursorImageStatus::Surface(surface) if surface.alive() => {
-                let spot = with_states(surface, |states| {
-                    let data = states
-                        .data_map
-                        .get::<CursorImageSurfaceData>()
-                        .and_then(|d| d.lock().ok());
-                    data.map(|d| d.hotspot).unwrap_or_default()
-                });
-                let at = (at - spot.to_f64()).to_physical_precise_round(scale);
+            CursorImageStatus::Surface(surface) if surface.alive() && !self.keeps_arrow() => {
+                let at = (at - hotspot(surface).to_f64()).to_physical_precise_round(scale);
                 tree(renderer, surface, at, scale, Kind::Cursor)
             }
             shape => {

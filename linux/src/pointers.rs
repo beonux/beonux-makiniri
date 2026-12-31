@@ -19,9 +19,13 @@ use smithay::{
             gles::GlesRenderer,
         },
     },
-    input::pointer::{CursorIcon, CursorImageStatus},
-    reexports::calloop::timer::{TimeoutAction, Timer},
+    input::pointer::{CursorIcon, CursorImageStatus, CursorImageSurfaceData},
+    reexports::{
+        calloop::timer::{TimeoutAction, Timer},
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
     utils::{Logical, Physical, Point, Rectangle, Scale, Size, Transform},
+    wayland::compositor::with_states,
 };
 use std::{
     collections::BTreeMap,
@@ -33,6 +37,15 @@ use std::{
 const LAST: &str = "Adwaita";
 /// How many themes are looked through, should they name each other.
 const THEMES: usize = 16;
+
+/// The point of a picture that a program drew, with which one points.
+pub fn hotspot(picture: &WlSurface) -> Point<i32, Logical> {
+    with_states(picture, |states| {
+        let data = states.data_map.get::<CursorImageSurfaceData>();
+        let data = data.and_then(|d| d.lock().ok());
+        data.map(|d| d.hotspot).unwrap_or_default()
+    })
+}
 
 struct Picture {
     buffer: MemoryRenderBuffer,

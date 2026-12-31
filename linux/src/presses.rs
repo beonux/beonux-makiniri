@@ -29,6 +29,8 @@ const READ: Duration = Duration::from_secs(1);
 const PRESS: Duration = Duration::from_secs(1);
 /// Return, space and Enter on the number pad, as xkb counts keys.
 const CHOOSES: [u32; 3] = [36, 65, 104];
+/// It says no.
+const ESCAPE: u32 = 9;
 
 /// A press on a part of the shell.
 pub struct Press {
@@ -38,15 +40,16 @@ pub struct Press {
     owner: i32,
     /// The name of the part.
     on: String,
-    /// It began when the question there could have been read.
-    read: bool,
+    /// It began when the question there could have been read: since when that
+    /// one was on the screen. Another question has another time.
+    read: Option<Instant>,
 }
 
 impl Wm {
     /// Since when a person can read the question with this name, if they can
     /// now. `before` is what this said last.
     pub fn read_since(&self, name: &str, before: Option<Instant>) -> Option<Instant> {
-        let is_dark = self.card.as_ref().is_none_or(|card| card.asleep);
+        let is_dark = self.card.as_ref().is_none_or(|card| card.asleep || !card.active);
         let shows = !is_dark && self.shows_part(name);
         shows.then(|| before.unwrap_or_else(Instant::now))
     }
@@ -60,17 +63,39 @@ impl Wm {
         })
     }
 
+    /// Whether the pointer is the plain arrow. A program can draw one as large
+    /// as the screen, and would cover a question or the lock with it.
+    pub fn keeps_arrow(&self) -> bool {
+        self.locked.state.hides() || self.agents.asks_now() || self.agents.tools.asks_now()
+    }
+
     /// A button or a finger goes down or up here.
     pub fn note_agent(&mut self, at: Point<f64, Logical>, down: bool) {
         let under = self.under(at).map(|(surface, _)| surface);
         self.press_on(under.as_ref(), down);
     }
 
-    /// Return and space press the button that has the keyboard.
+    /// Return and space press the button that has the keyboard, and Escape
+    /// is never a yes.
     pub fn note_agent_key(&mut self, code: Keycode, state: KeyState) {
-        if state == KeyState::Pressed && CHOOSES.contains(&code.raw()) {
-            let focus = self.keyboard.current_focus();
-            self.press_on(focus.as_ref(), true);
+        if state != KeyState::Pressed {
+            return;
+        }
+        let focus = self.keyboard.current_focus();
+        let press = focus.and_then(|surface| self.press_at(&surface));
+        self.note_elsewhere(press.as_ref().filter(|_| !self.keyboard.modifier_state().logo));
+        if CHOOSES.contains(&code.raw()) {
+            self.agents.press = press;
+        } else if code.raw() == ESCAPE {
+            self.agents.press = press.map(|p| Press { read: None, ..p });
+        }
+    }
+
+    /// Someone who uses anything but the question about a tool took the
+    /// desktop back.
+    fn note_elsewhere(&mut self, press: Option<&Press>) {
+        if press.is_none_or(|p| p.on != TOOL) {
+            self.agents.tools.leave();
         }
     }
 
@@ -78,6 +103,9 @@ impl Wm {
     /// that came down elsewhere meant something else.
     fn press_on(&mut self, surface: Option<&WlSurface>, down: bool) {
         let press = surface.and_then(|s| self.press_at(s));
+        if down {
+            self.note_elsewhere(press.as_ref());
+        }
         self.agents.press = if down {
             press
         } else {
@@ -95,27 +123,33 @@ impl Wm {
     fn press_at(&self, surface: &WlSurface) -> Option<Press> {
         let owner = surface.client()?.get_credentials(&self.display).ok()?.pid;
         let on = self.layer_of(surface)?.namespace().to_owned();
-        let since = match on.as_str() {
-            AGENT => self.agents.read,
-            TOOL => self.agents.tools.read(),
-            _ => None,
-        };
+        let read = self.question_read(&on).filter(|since| since.elapsed() >= READ);
         Some(Press {
             when: Instant::now(),
             owner,
             on,
-            read: since.is_some_and(|since| since.elapsed() >= READ),
+            read,
         })
+    }
+
+    /// Since when the question that is open under this name can be read.
+    fn question_read(&self, name: &str) -> Option<Instant> {
+        match name {
+            AGENT => self.agents.read,
+            TOOL => self.agents.tools.read(),
+            _ => None,
+        }
     }
 
     /// Whether a person has just pressed something that this program drew,
     /// and if it is a `question`, once they could have read it. One press is
     /// good for one answer.
     pub fn agent_pressed(&mut self, asker: Option<i32>, question: Option<&str>) -> bool {
-        let press = self
-            .agents
-            .press
-            .take_if(|p| asker == Some(p.owner) && question.is_none_or(|name| p.on == name && p.read));
+        let open = question.map(|name| (name, self.question_read(name)));
+        let press = self.agents.press.take_if(|p| {
+            let meant = open.is_none_or(|(name, read)| p.on == name && read.is_some() && p.read == read);
+            asker == Some(p.owner) && meant
+        });
         press.is_some_and(|p| p.when.elapsed() < PRESS)
     }
 }

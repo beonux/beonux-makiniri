@@ -68,7 +68,6 @@ class QuestionAttacks(Tools):
             time.sleep(0.1)
             self.assertEqual(self.says(shown, "once", 1), "not_granted")
 
-
     def test_a_yes_to_a_tool_takes_no_desktop_back(self):
         """The hand came down on the question, so the agent that worked goes on once that hand rests."""
         with pointer() as go:
@@ -85,11 +84,19 @@ class QuestionAttacks(Tools):
             agent.until("paused")
 
     def test_after_three_noes_there_is_a_pause(self):
-        """An agent that goes on asking would keep a person from working."""
-        for serial in (1, 2, 3):
+        """An agent that goes on asking would keep a person from working. A no that nobody pressed does not count."""
+        for serial in range(1, 5):
             guard = self.asks()
             Connection(self).ask_for_tool({"Answer": {"serial": serial, "said": "no"}})
             self.assertEqual(self.hears(guard), "no")
+        shown = self.shows()
+        with pointer() as go:
+            for serial in range(5, 8):
+                guard = self.asks()
+                go(0.5, 0.03)
+                time.sleep(0.1)
+                self.assertEqual(self.says(shown, "no", serial), "Ok")
+                self.assertEqual(self.hears(guard), "no")
         self.assertEqual(Connection(self).ask_for_tool({"Ask": CALL}), "refused")
         self.assertIsNone(self.open_question())
 

@@ -37,7 +37,8 @@ struct Open {
     since: Instant,
     /// Since when it is on the screen.
     read: Option<Instant>,
-    /// An agent was at work on the desktop when it came.
+    /// An agent was at work on the desktop when it came, and since then the
+    /// person has used nothing but the question.
     works: bool,
 }
 
@@ -50,6 +51,13 @@ impl Tools {
     /// Since when a person can read the question.
     pub fn read(&self) -> Option<Instant> {
         self.open.as_ref()?.read
+    }
+
+    /// The person uses something else while the question is open.
+    pub fn leave(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.works = false;
+        }
     }
 
     /// Whether the person has said no so often that they want to be left alone.
@@ -108,7 +116,10 @@ impl Wm {
         };
         let works = open.works;
         if said == Said::No {
-            self.agents.tools.noes.push(Instant::now());
+            // One that no person pressed takes the question away, and that is all.
+            if self.agent_pressed(pid, None) {
+                self.agents.tools.noes.push(Instant::now());
+            }
         } else if !self.agent_pressed(pid, Some(TOOL)) {
             return nobody("only a person can allow this, on the question");
         } else if works && self.agents.is(Grant::Paused) {
