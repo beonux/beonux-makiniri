@@ -1,4 +1,6 @@
 /target/
+/linux/target/
+/dist/
 /app/.build/
 /app/.swiftpm/
 /build/

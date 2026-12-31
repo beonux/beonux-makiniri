@@ -119,6 +119,8 @@ jobs:
           cargo check --target wasm32-unknown-unknown --manifest-path ../Cargo.toml --locked -p makiniri-desk
       - name: The name Beonux, the README, and the names of functions and tests
         run: python3 ../scripts/test_name.py && python3 ../scripts/test_readme.py && python3 ../scripts/test_check_names.py && python3 ../scripts/test_check_pages.py && python3 ../scripts/test_check_inventory.py && python3 ../scripts/test_man.py
+      - name: The completions, and the scripts that make a release
+        run: python3 ../scripts/test_completions.py && python3 ../scripts/test_crate_licences.py && python3 ../scripts/test_cyclonedx.py && python3 ../scripts/test_release_notes.py
       - name: What the installer puts on a computer goes away again
         run: python3 ../scripts/test_install_linux.py
       - run: cargo fmt --check

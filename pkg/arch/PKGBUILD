@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+pkgname=makiniri
+pkgver=0.0.1
+pkgrel=1
+pkgdesc='Window manager of Beonux: windows side by side in rows, on Wayland'
+arch=('x86_64' 'aarch64')
+url='https://github.com/beonux/beonux-makiniri'
+license=('GPL-3.0-or-later')
+depends=('gcc-libs' 'glibc' 'libglvnd' 'libinput' 'libx11' 'libxkbcommon' 'mesa' 'seatd' 'systemd' 'systemd-libs' 'wayland')
+makedepends=('cargo' 'python')
+optdepends=('beonux-terminal: the terminal of the shortcut Super + Return'
+            'gnome-keyring: keep passwords of programs'
+            'xdg-desktop-portal-gtk: choose files in sandboxed programs'
+            'xdg-desktop-portal-wlr: share the screen')
+provides=('wayland-compositor')
+# Cargo strips the program and links it as Cargo.toml says.
+options=('!debug' '!lto')
+_archive=beonux-makiniri-$pkgver
+source=("$url/releases/download/v$pkgver/$_archive.tar.gz"
+        "$url/releases/download/v$pkgver/$_archive-crates.tar.gz")
+# scripts/release.sh writes the checksums of a release into its own copy of this file.
+sha256sums=('SKIP' 'SKIP')
+
+export CARGO_NET_OFFLINE=true
+
+# No folder of the computer that builds stays in the program.
+_enter() {
+    cd "$srcdir/$_archive"
+    export RUSTFLAGS="--remap-path-prefix=$srcdir=/usr/src"
+}
+
+build() {
+    _enter
+    make linux
+}
+
+check() {
+    _enter
+    cargo test --release --frozen --manifest-path linux/Cargo.toml
+}
+
+package() {
+    _enter
+    make install-linux PREFIX=/usr DESTDIR="$pkgdir"
+    # Most crates ask that their licence goes along with the program.
+    python3 -I scripts/crate_licences.py --manifest-path linux/Cargo.toml \
+        > "$pkgdir/usr/share/licenses/$pkgname/crates.txt"
+}

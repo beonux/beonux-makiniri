@@ -29,6 +29,7 @@ Good looks like `Good "git" signature for sebastienrousseau@users.noreply.github
 ```sh
 sha256sum -c SHA256SUMS
 gh attestation verify Makiniri-0.0.1.zip --repo beonux/beonux-makiniri
+gh attestation verify beonux-makiniri-0.0.1.tar.gz --repo beonux/beonux-makiniri
 ```
 
-The first line finds a damaged file. The second asks GitHub whether our release workflow built it, and from which commit.
+The first line finds a damaged file. The others ask GitHub whether our release workflow built a file, and from which commit.

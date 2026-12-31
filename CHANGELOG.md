@@ -9,6 +9,15 @@ All notable changes are recorded here, in the form of
 
 ## [0.0.1] - Unreleased
 
+### Highlights
+
+* **A strip instead of a pile**: a new window opens beside the one in use, and the others keep their size and place.
+* **One row across two screens**: windows go on at the next screen, and the one you choose stands whole on one of them.
+* **Your screen stays yours**: the window with your passwords is missing on a screen that you share.
+* **For Linux and the Mac**: packages for Arch, Fedora, Debian and Ubuntu, and an app for macOS with the same layout.
+
+### Changes
+
 - Linux: `makiniri --version` says the version, and there is a manual page. Words that mean nothing here give the help on the
   error output and the status 2; they ended with 0 before, as if all were well.
 - Linux: `makiniri validate` names each line of the layout section that does nothing, and each section that
