@@ -37,9 +37,11 @@ extension WindowTests {
         try #require(Fixtures.request("pid", name).flatMap { pid_t($0) })
     }
 
-    /// The windows once the glide, if any, has finished.
+    /// The windows once the glide, if any, has finished and its last writes
+    /// are answered: those leave the main thread, and can come later.
     private func settled(_ controller: TilingController) throws -> [String?] {
         try pump("the glide ends", seconds: 2) { controller.session?.tiler.motion?.isRunning != true }
+        try drain(controller.session?.tiler)
         return frames([.a, .b])
     }
 
@@ -70,9 +72,11 @@ extension WindowTests {
         #expect(controller.session?.tiler.layout.focus == 0)
         let tiled = try settled(controller)
         Hotkeys.handler?(.moveRight)
-        #expect(try settled(controller) != tiled)
+        let moved = try settled(controller)
+        #expect(moved != tiled)
         menu.undoLayout()
-        #expect(try settled(controller) == tiled)
+        let undone = try settled(controller)
+        #expect(undone == tiled)
     }
 
     @Test func releasingLeavesWindowsWhereTheyAreAndShowsHiddenOnes() throws {
