@@ -36,6 +36,8 @@ lean: ## What is proved about the rules that Anneal cannot read (needs Lean)
 source: ## Source checks only: SPDX, em dash, observation-only, dependency baseline
 	cargo xtask source
 	python3 scripts/check_names.py
+	python3 -I scripts/check_links.py
+	python3 -I scripts/check_versions.py
 	python3 scripts/check_unsafe.py linux/src/card.rs linux/src/copy.rs linux/src/wm.rs
 
 swift: ## Build, test and lint the Swift package, with and without private symbols
