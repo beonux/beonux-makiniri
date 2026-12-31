@@ -3,3 +3,4 @@
 
 import TerminalProofs.Yes
 import TerminalProofs.Stack
+import TerminalProofs.Between

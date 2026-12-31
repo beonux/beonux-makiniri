@@ -82,7 +82,9 @@ a click and the keyboard never wait for a picture.
 - **Changes on the way**: each new goal adds a step of its own to those that
   still run. Each step begins and ends at rest, so place and speed go on
   without a jump. No older step is behind a newer one, so the window is
-  always between the goals it had.
+  always between the goals it had:
+  [a proof in Lean](../crates/makiniri-desk/proofs/TerminalProofs/Between.lean)
+  shows it for any number of them.
 - **The pop** (`pop.rs`): a window that comes grows from 0.8 to 1 along
   `cubic-bezier(0.2, 1.36, 0.4, 1)` in 382 milliseconds, at most 0.9 % past
   its size, and turns from clear to solid. One that slides in starts when
