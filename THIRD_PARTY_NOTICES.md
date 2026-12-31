@@ -9,7 +9,9 @@ only the Rust standard library.
 
 The window manager for Linux contains Smithay (MIT) and the crates that
 Smithay needs. `linux/Cargo.lock` names each with its version, and
-`linux/deny.toml` the licences that they may have.
+`linux/deny.toml` the licences that they may have. Each package has
+their texts in `share/licenses/makiniri/crates.txt`, which
+`scripts/crate_licences.py` writes.
 
 | Material | Licence | Where |
 | :--- | :--- | :--- |

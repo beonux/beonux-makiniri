@@ -16,7 +16,9 @@ target=${DESTDIR:-}$prefix
 
 files="bin/makiniri bin/makiniri-session lib/systemd/user/makiniri.service
 share/wayland-sessions/beonux.desktop share/xdg-desktop-portal/beonux-portals.conf
-share/licenses/makiniri/LICENSE share/man/man1/makiniri.1"
+share/licenses/makiniri/LICENSE share/man/man1/makiniri.1
+share/bash-completion/completions/makiniri share/fish/vendor_completions.d/makiniri.fish
+share/zsh/site-functions/_makiniri"
 
 put() { # MODE FILE PLACE: with the prefix where the file names our program
     sed "s|/usr/bin/makiniri|$prefix/bin/makiniri|" "$2" > "$changed"
@@ -34,6 +36,9 @@ install)
     put 644 linux/session/beonux-portals.conf share/xdg-desktop-portal/beonux-portals.conf
     put 644 LICENSE share/licenses/makiniri/LICENSE
     put 644 linux/man/makiniri.1 share/man/man1/makiniri.1
+    put 644 completions/makiniri.bash share/bash-completion/completions/makiniri
+    put 644 completions/makiniri.fish share/fish/vendor_completions.d/makiniri.fish
+    put 644 completions/_makiniri share/zsh/site-functions/_makiniri
     [ -z "${NIRI_NAME:-}" ] || put 755 linux/session/niri bin/niri
     ;;
 uninstall)

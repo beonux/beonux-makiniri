@@ -1,0 +1,17 @@
+Source: makiniri
+Section: x11
+Priority: optional
+Maintainer: Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+Build-Depends: cargo (>= 1.88) | rustup, libegl-dev, libgbm-dev, libgles-dev, libinput-dev, libseat-dev, libudev-dev, libwayland-dev, libx11-data, libxkbcommon-dev, pkgconf, python3
+Standards-Version: 4.7.2
+Homepage: https://github.com/beonux/beonux-makiniri
+Rules-Requires-Root: no
+
+Package: makiniri
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends}, libegl1, libgl1-mesa-dri, libgles2, libx11-data, systemd
+Recommends: gnome-keyring, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr
+Description: window manager that shows windows side by side in rows
+ Makiniri is the window manager of Beonux. It shows windows side by side in
+ rows, by keyboard, mouse and touch, on Wayland. The login screen offers it as
+ the session Beonux.

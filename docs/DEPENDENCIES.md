@@ -25,7 +25,9 @@ The Mac app takes nothing: it uses the frameworks of macOS and the Rust standard
 | `libfuzzer-sys` | 0.4 | Runs the fuzz targets |
 | `gcr.io/oss-fuzz-base/base-builder-rust` | by digest | Builds the fuzz targets for ClusterFuzzLite |
 | `google/clusterfuzzlite` | by commit | Runs the fuzz targets on each pull request |
-| `ubuntu` | 26.04, by digest | The development container |
+| `ubuntu` | 26.04, by digest | The development container, and a trial of the package |
+| `fedora` | 44, by digest | A trial of the package, on GitHub only |
+| `archlinux` | by digest | A trial of the package, on GitHub only |
 
 SwiftLint, on the Mac that builds the app, holds the limits for Swift code. `ruff`, in `.github/ruff.txt` with its checksum, checks our Python.
 
@@ -37,6 +39,8 @@ SwiftLint, on the Mac that builds the app, holds the limits for Swift code. `ruf
 | `dtolnay/rust-toolchain` | by commit | Installs the Rust version that a job asks for |
 | `Swatinem/rust-cache` | by commit | Keeps built crates between two runs |
 | `taiki-e/install-action` | by commit | Installs cargo-deny as a finished program |
+| `actions/upload-artifact` | by commit | Hands files from one job of a release to the next |
+| `actions/download-artifact` | by commit | Takes them there |
 | `actions/attest-build-provenance` | by commit | Signs who built the files of a release |
 | `github/codeql-action` | by commit | Looks for weaknesses, and takes the reports of the other scanners |
 | `ossf/scorecard-action` | by commit | Measures how this repository is kept |

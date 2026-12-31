@@ -1,28 +1,29 @@
 # SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The release pipeline (plan P1.12, C4): from a signed tag the maintainer
-# pushes, build the release set, sign it with the Developer ID, notarise
-# and staple it, check the download as Gatekeeper sees it, attest the
-# build provenance of every file, and attach them to a draft release the
-# maintainer reviews and publishes. Run by hand (workflow_dispatch), or
-# on a push to the `release-check` branch, it does everything but the
-# release: a dry run of the pipeline, whose attestations stay on the
-# repository. The `release` environment admits only `v*` tags and
-# `release-check`.
+# A signed tag makes a draft of a release, and the owner publishes it: the
+# Linux files, the Mac app, one list of checksums over both, and an
+# attestation for each file (plan P1.12, C4). Each Linux package is built,
+# installed, asked and taken away on its own system first.
 #
-# Credentials live in the `release` environment, which pull requests
-# never reach: DEVELOPER_ID_P12 (base64 .p12), DEVELOPER_ID_P12_PASSWORD,
-# NOTARY_KEY (base64 .p8 App Store Connect API key), NOTARY_KEY_ID and
-# NOTARY_ISSUER.
+# Started by hand, or by a change of these files on a night branch, this is a
+# trial: the same Linux files, kept for a week with the run, and nothing else.
+# Started on the branch `release-check`, it tries the Mac app too.
+#
+# The Mac app needs the `release` environment, which admits only `v*` tags and
+# `release-check`, and which pull requests never reach. It has
+# DEVELOPER_ID_P12 (base64 .p12), DEVELOPER_ID_P12_PASSWORD, NOTARY_KEY
+# (base64 .p8 App Store Connect API key), NOTARY_KEY_ID and NOTARY_ISSUER.
 
 name: Release
 
 on:
   push:
     tags: ["v*"]
-    # A dry run before `main` has this file: push a commit here.
-    branches: [release-check]
+    branches: [release-check, "night/**"]
+    paths: [".github/workflows/release.yml", "scripts/release.sh", "scripts/release_notes.py", "scripts/sbom.py", "scripts/cyclonedx.py", "scripts/crate_licences.py", "scripts/install-linux.sh", "scripts/try_package.sh", "pkg/**", "Makefile"]
+  pull_request:
+    paths: [".github/workflows/release.yml", "scripts/release.sh", "scripts/release_notes.py", "scripts/sbom.py", "scripts/cyclonedx.py", "scripts/crate_licences.py", "scripts/install-linux.sh", "scripts/try_package.sh", "pkg/**", "Makefile"]
   workflow_dispatch:
 
 permissions:
@@ -36,15 +37,36 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  release:
-    name: Build, notarise, attest
-    runs-on: macos-26
-    timeout-minutes: 60
-    environment: release
+  gate:
+    name: The tag is right
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: write # the draft release, on a tag only
-      id-token: write # provenance signing
-      attestations: write
+      contents: read
+      actions: read # to ask how the checks of this commit ended
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every file names the same version
+        run: python3 -I scripts/check_versions.py
+      - name: The tag is signed and names that version, and all checks of its commit passed
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repository="repos/$GITHUB_REPOSITORY"
+          test "$GITHUB_REF_NAME" = "v$(python3 -I scripts/check_versions.py --print)"
+          tag=$(gh api "$repository/git/ref/tags/$GITHUB_REF_NAME" --jq 'select(.object.type == "tag").object.sha')
+          test "$(gh api "$repository/git/tags/$tag" --jq .verification.verified)" = true
+          runs=$(gh api "$repository/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)
+          test "$runs" -gt 0
+
+  source:
+    name: Source and list of parts
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,15 +74,54 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
         with:
           toolchain: stable
+      - run: scripts/release.sh beonux-makiniri source
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: part-source
+          path: dist/
+          retention-days: 7
 
-      - name: The tag names the version being built
-        if: startsWith(github.ref, 'refs/tags/')
+  program:
+    name: The program (${{ matrix.system }})
+    needs: gate
+    strategy:
+      matrix:
+        system: [ubuntu-26.04, ubuntu-26.04-arm]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: stable
+      - name: What the build needs
         run: |
-          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          [[ "$GITHUB_REF_NAME" == "v$version" ]] || {
-            echo "tag $GITHUB_REF_NAME does not match Cargo.toml version $version"; exit 1; }
-          [[ "$(git cat-file -t "$GITHUB_REF_NAME")" == "tag" ]] || {
-            echo "$GITHUB_REF_NAME is not an annotated tag"; exit 1; }
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libegl-dev libgbm-dev libgles-dev libinput-dev libseat-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: scripts/release.sh beonux-makiniri program
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: part-${{ matrix.system }}
+          path: dist/
+          retention-days: 7
+
+  mac:
+    name: The Mac app
+    needs: gate
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/release-check'
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: stable
 
       - name: Import the Developer ID into a keychain for this run
         env:
@@ -98,18 +159,99 @@ jobs:
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
 
-      - name: Attest the build provenance of every file
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          subject-checksums: build/dist/SHA256SUMS
+          # The source is the one of the job "source", and the checksums are counted over all files.
+          name: part-mac
+          path: |
+            build/dist/Makiniri-*.zip
+            build/dist/makiniri-*.spdx.json
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Attach to a draft release
-        if: startsWith(github.ref, 'refs/tags/')
+  sums:
+    name: Checksums
+    needs: [source, program, mac]
+    # A trial has no Mac app, because the keys for it are for tags and for the branch release-check.
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: part-*
+          path: dist/
+          merge-multiple: true
+      - run: scripts/release.sh beonux-makiniri sums
+      - name: What the page of the release will say
+        run: scripts/release.sh beonux-makiniri notes >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist/
+          retention-days: 7
+
+  # Each package is built, installed, used and taken away on its own system.
+  packages:
+    name: Package (${{ matrix.system }})
+    needs: sums
+    if: ${{ !cancelled() && !failure() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Ubuntu
+            image: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          - system: Fedora
+            image: fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+          - system: Arch Linux
+            image: archlinux:base-devel@sha256:b24d40a3edadc14246e3a45f250e92e4f3b64a2ba56d0ba9af91e22e3f5f9dd8
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist/
+      - name: Build, install, ask and take away
         env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          version=$(python3 -I scripts/check_versions.py --print)
+          docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/scripts:/scripts:ro" "$IMAGE" \
+            /scripts/try_package.sh /dist makiniri beonux-makiniri "$version" makiniri "makiniri $version" --version
+
+  draft:
+    name: Draft of the release
+    if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
+    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the draft
+      id-token: write # who built the files
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist/
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f "tag_name=$GITHUB_REF_NAME" --jq .body > "$RUNNER_TEMP/changes.md"
+          scripts/release.sh beonux-makiniri notes "$RUNNER_TEMP/changes.md" > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "makiniri $version" \
-            --notes "Draft from the release workflow: write the Highlights, then publish." \
-            build/dist/*
+            --title "beonux-makiniri ${GITHUB_REF_NAME#v} (Prodigy)" --notes-file "$RUNNER_TEMP/notes.md" dist/*

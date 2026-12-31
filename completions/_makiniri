@@ -1,0 +1,40 @@
+#compdef makiniri
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+local -a requests=(
+    action beonux-keys event-stream focused-output focused-window output outputs overview-state version windows
+    workspaces
+)
+local -a actions=(
+    acknowledge-status close-overview close-window cluster-action focus-column-left focus-column-right
+    focus-monitor focus-window focus-workspace focus-workspace-down focus-workspace-previous focus-workspace-up
+    fullscreen-window load-config-file move-workspace-to-index open-overview power-off-monitors power-on-monitors
+    quit reduce-motion screenshot-window set-column-width set-status set-workspace-name show-app-windows
+    show-desktop switch-layout toggle-overview toggle-window-floating type-key unset-workspace-name window-action
+)
+
+_makiniri_first() {
+    local -a commands=('msg:Put a request to the one that runs' 'validate:Say whether a config file can be read')
+    _describe command commands
+}
+
+_makiniri_rest() {
+    case $words[1] in
+    msg)
+        if [[ $words[CURRENT-1] == action ]]; then
+            compadd -a actions
+        elif (( CURRENT == 2 || (CURRENT == 3 && ${+words[(r)--json]}) )); then
+            _arguments '--json[Answer for a program]' '*:request:compadd -a requests'
+        fi
+        ;;
+    validate) _arguments '(-c --config)'{-c,--config}'[Read this config file]:file:_files' ;;
+    esac
+}
+
+_arguments \
+    '(-c --config)'{-c,--config}'[Read this config file]:file:_files' \
+    '--session[Tell systemd and D-Bus]' \
+    '(-h --help)'{-h,--help}'[Show how to call it]' \
+    '(-V --version)'{-V,--version}'[Show the version]' \
+    '1:command:_makiniri_first' \
+    '*::rest:_makiniri_rest'

@@ -1,0 +1,25 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: beonux-makiniri
+Source: https://github.com/beonux/beonux-makiniri
+
+Files: *
+Copyright: 2026 Sebastien Rousseau
+License: GPL-3.0-or-later
+
+Files: vendor/*
+Copyright: the authors that each crate names
+License: Expat and Apache-2.0 and ISC and Zlib and Unicode-3.0
+Comment: /usr/share/licenses/makiniri/crates.txt has the text that each crate
+ inside the program brings, with its authors.
+
+License: GPL-3.0-or-later
+ This program is free software: you can redistribute it and/or modify it under
+ the terms of the GNU General Public License as published by the Free Software
+ Foundation, either version 3 of the License, or (at your option) any later
+ version.
+ .
+ On Debian systems, the full text of the GNU General Public License version 3
+ is in /usr/share/common-licenses/GPL-3.
+
+License: Expat and Apache-2.0 and ISC and Zlib and Unicode-3.0
+ The full texts are in /usr/share/licenses/makiniri/crates.txt.
