@@ -24,6 +24,7 @@ pub mod json;
 mod pipes;
 mod request;
 mod state;
+mod tool;
 
 pub use act::{Act, Button, Spot};
 pub use agent::{Agent, Asks, agent_changed, agent_picture, agent_state, agent_windows};
@@ -33,3 +34,4 @@ pub use state::{
     Mark, Output, Pill, State, Window, Workspace, awake, chosen, failed, handled, keys, loaded, shaped, shot,
     text_wanted, touched, used,
 };
+pub use tool::{Call, Said, Tool, tool_answered, tool_changed};

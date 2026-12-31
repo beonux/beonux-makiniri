@@ -130,6 +130,11 @@ fn the_shell_hears_how_the_work_in_a_window_stands() {
         state().answer(&asked, ""),
         failed("off: agents cannot see this desktop")
     );
+    let asked = Request::parse(r#"{"BeonuxTool":{"Answer":{"serial":1,"said":"no"}}}"#).unwrap();
+    assert_eq!(
+        state().answer(&asked, ""),
+        failed("off: this desktop asks nothing about tools")
+    );
 }
 
 #[test]

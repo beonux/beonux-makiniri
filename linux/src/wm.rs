@@ -356,6 +356,7 @@ impl Wm {
         self.check_lock();
         self.check_idle();
         self.check_agent();
+        self.check_tool();
         if self.dirty {
             self.tell_scales();
             self.place_windows();

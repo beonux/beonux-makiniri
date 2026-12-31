@@ -18,6 +18,10 @@ All notable changes are recorded here, in the form of
 
 ### Changes
 
+- Linux: a question when an agent wants to call a tool, for the guard that stands between them. A yes counts only after a
+  press on it, and there is one question at a time.
+- The third-party packages of the Linux part are listed, and the gate fails when one is added. CI also builds that part
+  with Rust 1.88, the oldest one that it promises.
 - A proof in Lean shows that a window on its way never goes past the goals it had, however often they change.
 - Linux: with `MAKINIRI_TIMES=1`, one line in the journal after each movement says how many pictures it had and how many came late.
 - The gate looks at the form of every page: one title, no heading that skips a level, and words for each picture.

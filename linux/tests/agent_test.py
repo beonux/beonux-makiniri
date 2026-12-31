@@ -55,6 +55,11 @@ class Connection:
         said = self.ask_plainly({"BeonuxAgent": request})
         return said["Ok"] if "Ok" in said else said["Err"].partition(":")[0]
 
+    def ask_for_tool(self, request):
+        """The same about the call of a tool."""
+        said = self.ask_plainly({"BeonuxTool": request})
+        return said["Ok"] if "Ok" in said else said["Err"].partition(":")[0]
+
     def ask_plainly(self, request):
         """The answer to a request that any program may make."""
         self.socket.sendall(json.dumps(request).encode() + b"\n")

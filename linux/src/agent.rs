@@ -16,6 +16,7 @@ use crate::{
     kept::kept,
     noted::Noted,
     terminals::{Kind, brings_yes},
+    tools::Tools,
     wm::Wm,
 };
 use makiniri_desk::{
@@ -41,7 +42,7 @@ use std::{
 const QUESTION: &str = "beonux:agent";
 /// Nobody reads a question faster: an earlier press was meant for what was
 /// there before.
-const READ: Duration = Duration::from_secs(1);
+pub const READ: Duration = Duration::from_secs(1);
 /// So long after a person last used the desktop, the agent may begin.
 const QUIET: Duration = Duration::from_secs(1);
 /// A question without an answer is a no after this time, and after a no
@@ -89,6 +90,8 @@ pub struct Agents {
     pub terminals: Terminals,
     /// The windows that held one, whoever asks.
     pub held: RefCell<Held>,
+    /// The question about a tool.
+    pub tools: Tools,
 }
 
 impl Default for Agents {
@@ -121,6 +124,7 @@ impl Default for Agents {
             noted: Noted::default(),
             terminals: Terminals::default(),
             held: RefCell::default(),
+            tools: Tools::default(),
         }
     }
 }
@@ -128,12 +132,12 @@ impl Default for Agents {
 impl Agents {
     /// The rule needs a look when no event comes: time goes by.
     pub fn waits(&self) -> bool {
-        self.asks_now() || self.begins
+        self.asks_now() || self.begins || self.tools.asks_now()
     }
 
     /// Whether a question waits for the person: about the desktop, or about
     /// a terminal.
-    fn asks_now(&self) -> bool {
+    pub fn asks_now(&self) -> bool {
         self.grant == Grant::Asked || self.terminals.asked().is_some()
     }
 
@@ -237,7 +241,7 @@ impl Wm {
         if self.agents.no.is_some_and(|then| then.elapsed() < WAIT) {
             return no("refused", "the person has just said no to an agent");
         }
-        if !self.agents.grant.accepts() {
+        if !self.agents.grant.accepts() || self.agents.tools.asks_now() {
             return no("busy", "an agent has asked already");
         }
         // From now on it is remembered which windows hold a terminal.
@@ -407,7 +411,7 @@ impl Wm {
         if self.agents.terminals.asked().is_none() {
             self.agents.asks.terminal = None;
         }
-        if self.agents.asks_now() && self.agents.read.is_none() && self.question_is_there() {
+        if self.agents.asks_now() && self.agents.read.is_none() && self.shows_part(QUESTION) {
             self.agents.read = Some(Instant::now());
         }
         let holds = !self.keyboard.pressed_keys().is_empty() || self.mouse.is_grabbed();
@@ -416,8 +420,9 @@ impl Wm {
         }
     }
 
-    fn question_is_there(&self) -> bool {
-        let shows = |output| layer_map_for_output(output).layers().any(|l| l.namespace() == QUESTION);
+    /// Whether a part of the shell with this name is on a screen.
+    pub fn shows_part(&self, name: &str) -> bool {
+        let shows = |output| layer_map_for_output(output).layers().any(|l| l.namespace() == name);
         self.outputs().iter().any(shows)
     }
 
@@ -467,7 +472,7 @@ impl Wm {
 
     /// Whether a person has just pressed something that this program drew.
     /// One press is good for one answer.
-    fn agent_pressed(&mut self, asker: Option<i32>, on: fn(&str) -> bool) -> bool {
+    pub fn agent_pressed(&mut self, asker: Option<i32>, on: fn(&str) -> bool) -> bool {
         let press = self
             .agents
             .press

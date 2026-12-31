@@ -14,7 +14,7 @@ use crate::{
 };
 
 /// The longest name that a person is shown.
-const NAME: usize = 40;
+pub(crate) const NAME: usize = 40;
 
 /// One request about an agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,7 +75,7 @@ impl Agent {
             _ => {}
         }
         if let Some(ask) = value.get("Ask") {
-            let name = readable(ask.get("name")?.text()?);
+            let name = readable(ask.get("name")?.text()?, NAME);
             let uses = ask.get("use").and_then(Value::truth).unwrap_or(false);
             return (!name.is_empty()).then_some(Self::Ask { name, uses });
         }
@@ -102,13 +102,15 @@ impl Agent {
 
 /// A name as a person can read it: on one line, not too long, and without
 /// the signs that turn or hide the letters beside them.
-fn readable(name: &str) -> String {
-    let hidden = |c: char| {
-        c.is_control()
-            || matches!(c, '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
-    };
-    let seen: String = name.chars().filter(|c| !hidden(*c)).take(NAME).collect();
+pub(crate) fn readable(name: &str, longest: usize) -> String {
+    let seen: String = name.chars().filter(|c| !is_hidden(*c)).take(longest).collect();
     seen.trim().to_owned()
+}
+
+/// Whether this sign cannot be seen, or turns or hides the letters beside it.
+pub(crate) fn is_hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
 }
 
 /// What the shell shows of an agent.

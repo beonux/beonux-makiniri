@@ -5,6 +5,7 @@
 
 use crate::agent::Agent;
 use crate::json::{Value, parse};
+use crate::tool::Tool;
 
 /// One request, a line.
 #[derive(Clone, Debug, PartialEq)]
@@ -29,9 +30,24 @@ pub enum Request {
     Keys,
     /// Something about an agent that sees the desktop.
     Agent(Agent),
+    /// Something about one call of a tool.
+    Tool(Tool),
     /// Do something.
     Act(Action),
 }
+
+/// The requests that are one word.
+const PLAIN: [(&str, Request); 9] = [
+    ("Version", Request::Version),
+    ("Outputs", Request::Outputs),
+    ("Workspaces", Request::Workspaces),
+    ("Windows", Request::Windows),
+    ("FocusedWindow", Request::FocusedWindow),
+    ("FocusedOutput", Request::FocusedOutput),
+    ("OverviewState", Request::OverviewState),
+    ("EventStream", Request::EventStream),
+    ("BeonuxKeys", Request::Keys),
+];
 
 /// What a keyboard that is drawn on the screen asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,29 +221,29 @@ impl Request {
         if let Some(action) = value.get("Action") {
             return Action::read(action).map(Self::Act);
         }
-        if let Some(output) = value.get("Output") {
+        if let Some(asked) = Self::of_members(&value) {
+            return asked;
+        }
+        let word = value.text().ok_or("unknown request")?;
+        let plain = PLAIN.iter().find(|(name, _)| *name == word);
+        plain
+            .map(|(_, request)| request.clone())
+            .ok_or_else(|| format!("unknown request: {word}"))
+    }
+
+    /// One that has words of its own: about an output, an agent or a tool.
+    fn of_members(value: &Value) -> Option<Result<Self, String>> {
+        let (read, wrong) = if let Some(output) = value.get("Output") {
             let shaped = Shape::read(output).map(|(name, shape)| Action::ShapeScreen(name, shape));
-            return shaped
-                .map(Self::Act)
-                .ok_or_else(|| "unknown change of an output".into());
-        }
-        if let Some(agent) = value.get("BeonuxAgent") {
+            (shaped.map(Self::Act), "unknown change of an output")
+        } else if let Some(agent) = value.get("BeonuxAgent") {
             let read = Agent::read(agent).map(Self::Agent);
-            return read.ok_or_else(|| "unknown request about an agent, or wrong words for it".into());
-        }
-        match value.text() {
-            Some("Version") => Ok(Self::Version),
-            Some("Outputs") => Ok(Self::Outputs),
-            Some("Workspaces") => Ok(Self::Workspaces),
-            Some("Windows") => Ok(Self::Windows),
-            Some("FocusedWindow") => Ok(Self::FocusedWindow),
-            Some("FocusedOutput") => Ok(Self::FocusedOutput),
-            Some("OverviewState") => Ok(Self::OverviewState),
-            Some("EventStream") => Ok(Self::EventStream),
-            Some("BeonuxKeys") => Ok(Self::Keys),
-            Some(name) => Err(format!("unknown request: {name}")),
-            None => Err("unknown request".into()),
-        }
+            (read, "unknown request about an agent, or wrong words for it")
+        } else {
+            let read = Tool::read(value.get("BeonuxTool")?).map(Self::Tool);
+            (read, "unknown request about a tool, or wrong words for it")
+        };
+        Some(read.ok_or_else(|| wrong.into()))
     }
 }
 

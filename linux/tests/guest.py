@@ -4,7 +4,7 @@
 """A program that asks for one thing, for `guest_test.py`.
 
 Its first argument says what: "frame", "front", "scale", "idle", "film",
-"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "agent", "touch", "presses", "asks",
+"still", "inside", "pinch", "shape", "bar", "dialog", "menu", "pill", "agent", "tool", "touch", "presses", "asks",
 "fixed", "late" or "choice". It prints what it is told. "front" waits for a line on its input
 between two tries.
 """
@@ -241,8 +241,8 @@ def pill(way):
     bar(way, "beonux:pill", -1)
 
 
-def agent(way):
-    """The question of an agent, at the top, from a program that listens as
+def agent(way, name="beonux:agent"):
+    """The question of an agent, or about a tool, at the top, from a program that listens as
     the shell does. With "keys" it has the keyboard."""
     shell = socket.socket(socket.AF_UNIX)
     shell.connect(os.environ["NIRI_SOCKET"])
@@ -250,8 +250,8 @@ def agent(way):
     threading.Thread(target=lambda: [None for _ in shell.makefile()], daemon=True).start()
     threading.Thread(target=pass_on, daemon=True).start()
     if sys.argv[2:] == ["keys"]:
-        cover(way, "beonux:agent")
-    bar(way, "beonux:agent", -1, front=3)
+        cover(way, name)
+    bar(way, name, -1, front=3)
 
 
 def keys(way):
@@ -299,7 +299,12 @@ def presses(way):
     words = {(fingers, 0): "down", (fingers, 1): "up", (fingers, 4): "cancel"}
     if name != "bar":
         shown()
-    bar(way, name, keeps, told=lambda what, body: words.get(what) or what == (mouse, 3) and "button {2:#x} {3}".format(*struct.unpack("<4I", body)))
+    bar(
+        way,
+        name,
+        keeps,
+        told=lambda what, body: words.get(what) or what == (mouse, 3) and "button {2:#x} {3}".format(*struct.unpack("<4I", body)),
+    )
 
 
 def touch(way):
@@ -468,6 +473,7 @@ def main():
             "menu": menu,
             "pill": pill,
             "agent": agent,
+            "tool": lambda way: agent(way, "beonux:tool"),
             "keys": keys,
             "cover": cover,
             "touch": touch,

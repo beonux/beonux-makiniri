@@ -220,6 +220,17 @@ fn ok(value: Value) -> String {
     map([("Ok", value)]).to_string()
 }
 
+/// The answer to a request that asks for nothing in a state: only a host
+/// with a keyboard, or with a person, knows more.
+fn without_value(request: &Request) -> String {
+    match request {
+        Request::Keys => failed("no keyboard"),
+        Request::Agent(_) => failed("off: agents cannot see this desktop"),
+        Request::Tool(_) => failed("off: this desktop asks nothing about tools"),
+        _ => handled(),
+    }
+}
+
 impl State {
     /// The same without the titles of these windows.
     #[must_use]
@@ -236,10 +247,6 @@ impl State {
     #[must_use]
     pub fn answer(&self, request: &Request, version: &str) -> String {
         let (name, value) = match request {
-            Request::Act(_) | Request::EventStream => return handled(),
-            // Only a host with a keyboard knows them.
-            Request::Keys => return failed("no keyboard"),
-            Request::Agent(_) => return failed("off: agents cannot see this desktop"),
             Request::Version => ("Version", version.into()),
             Request::Outputs => ("Outputs", self.outputs()),
             Request::Workspaces => ("Workspaces", self.workspaces()),
@@ -250,6 +257,7 @@ impl State {
             Request::OverviewState => ("OverviewState", self.overview()),
             Request::FocusedWindow => ("FocusedWindow", self.focused_window().map(|w| self.placed(w)).into()),
             Request::FocusedOutput => ("FocusedOutput", self.focused_output().map(output).into()),
+            other => return without_value(other),
         };
         ok(map([(name, value)]))
     }

@@ -54,6 +54,7 @@ mod sight;
 mod small;
 mod terminals;
 mod times;
+mod tools;
 mod touch;
 mod typing;
 mod watch;

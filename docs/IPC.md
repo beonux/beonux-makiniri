@@ -82,6 +82,24 @@ for people and may change.
 - Only window-manager requests are offered: no raw Accessibility calls,
   no shell commands, and no window titles or screen contents.
 
+## Tools of agents (Linux)
+
+A guard, such as `tunnelward-guard`, stands between an agent and the tools
+that the person gave it. It asks here before a call. There is one question
+at a time, about a tool or about the desktop.
+
+| Request, inside `{"BeonuxTool": …}` | From | Answer |
+| :--- | :--- | :--- |
+| `{"Ask":{"server":"…","agent":"…","tool":"…","about":"…"}}` | guard | `Handled`; the person is asked. `about` says what the tool is given, a line for each part, up to 1200 letters. `busy` while another question is open, `locked` at the lock screen |
+| `{"Answer":{"serial":1,"said":"no"}}` | shell | the person's answer: `no`, `once`, or `session` until the agent ends. A yes counts only from the program that drew the question (`beonux:tool`), within a second of a press on it, and not before it was there for a second; otherwise `not_granted` |
+
+The guard then hears `{"BeonuxToolAnswered":{"said":"once"}}` on its
+connection. `null` means that nobody answered: 110 seconds went by, or the
+screen was locked. The question ends when the guard's connection does. An
+event stream hears `BeonuxToolChanged` with the question or `null`; an agent
+does not. Signs that hide or turn a text are taken out of every part. The
+names are what the guard says, and nobody here has checked them.
+
 ## Agents (Linux)
 
 The Linux window manager speaks niri's protocol, one JSON line each way,

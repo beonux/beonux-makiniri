@@ -192,38 +192,19 @@ impl Wm {
             asker.is_agent |= asked.is_from_agent();
             return vec![self.agent_asked(asker.id, asker.pid, asked)];
         }
+        if let Request::Tool(asked) = request {
+            return vec![self.tool_asked(asker.id, asker.pid, asked)];
+        }
         let Request::Act(action) = &request else {
             let state = self.state_for(asker.is_agent);
             let mut lines = vec![state.answer(&request, env!("CARGO_PKG_VERSION"))];
             if request == Request::EventStream {
-                asker.listens = true;
-                // Those who listen already hear of this state first, so that
-                // everyone's next news starts from the same one.
-                self.tell_shell();
-                lines.extend(state.events(None));
-                lines.push(self.touch_used());
-                lines.push(self.agent_now(asker.is_agent));
-                lines.push(self.awake_now());
+                lines.extend(self.begins_to_listen(asker, &state));
             }
             return lines;
         };
-        // A locked desktop is not to be changed, only its screens.
-        if self.locked.state.hides() && !matches!(action, makiniri_ipc::Action::Screens(_)) {
-            return vec![failed("the screen is locked")];
-        }
-        if Desk::needs_a_person(action) && !self.pill_clicked(asker.pid) {
-            return vec![failed("only a person can choose this, on the pill or with its keys")];
-        }
-        if matches!(action, makiniri_ipc::Action::Keyboard(Key::Type { .. })) && !self.may_type(asker.pid) {
-            return vec![failed(
-                "only the keyboard on the screen types, while a person touches it",
-            )];
-        }
-        let named = || may_look(asker.pid, self.setup.pictures.as_deref());
-        if matches!(action, makiniri_ipc::Action::ShootWindow { .. }) && !may_shoot(asker.is_agent, named) {
-            return vec![failed(
-                "only the programs that the settings name take pictures, and an agent asks with See",
-            )];
+        if let Some(why) = self.may_not(asker, action) {
+            return vec![failed(why)];
         }
         self.dirty = true;
         vec![match self.desk.act(action) {
@@ -238,6 +219,39 @@ impl Wm {
             }
             Err(why) => failed(&why),
         }]
+    }
+
+    /// All that a program must know that hears of every change from now on.
+    fn begins_to_listen(&mut self, asker: &mut Asker, state: &State) -> Vec<String> {
+        asker.listens = true;
+        // Those who listen already hear of this state first, so that
+        // everyone's next news starts from the same one.
+        self.tell_shell();
+        let mut lines = state.events(None);
+        lines.push(self.touch_used());
+        lines.push(self.agent_now(asker.is_agent));
+        lines.push(self.tool_now(asker.is_agent));
+        lines.push(self.awake_now());
+        lines
+    }
+
+    /// Why this program may not do this now.
+    fn may_not(&mut self, asker: &Asker, action: &makiniri_ipc::Action) -> Option<&'static str> {
+        // A locked desktop is not to be changed, only its screens.
+        if self.locked.state.hides() && !matches!(action, makiniri_ipc::Action::Screens(_)) {
+            return Some("the screen is locked");
+        }
+        if Desk::needs_a_person(action) && !self.pill_clicked(asker.pid) {
+            return Some("only a person can choose this, on the pill or with its keys");
+        }
+        if matches!(action, makiniri_ipc::Action::Keyboard(Key::Type { .. })) && !self.may_type(asker.pid) {
+            return Some("only the keyboard on the screen types, while a person touches it");
+        }
+        let named = || may_look(asker.pid, self.setup.pictures.as_deref());
+        if matches!(action, makiniri_ipc::Action::ShootWindow { .. }) && !may_shoot(asker.is_agent, named) {
+            return Some("only the programs that the settings name take pictures, and an agent asks with See");
+        }
+        None
     }
 
     pub fn ask_to_close(&self, ids: &[u32]) {
