@@ -136,6 +136,14 @@ class PillTests(Trial):
             (after,) = self.ask("Windows")["Ok"]["Windows"]
             self.assertNotEqual(after["layout"]["window_size"][0], before)
 
+    @staticmethod
+    def wait_for(heard, count):
+        """The other program may be slow to say what it saw. A moment more, for what should not come."""
+        end = time.monotonic() + 5
+        while len(heard) < count and time.monotonic() < end:
+            time.sleep(0.05)
+        time.sleep(0.3)
+
     def test_a_double_click_on_the_handle_chooses_nothing(self):
         """The pill lies under the second press by then. A finger does the same, and a press that comes later counts."""
         with pointer() as click, glass() as tap:
@@ -149,9 +157,10 @@ class PillTests(Trial):
                 time.sleep(0.15)
                 press(*self.middle_of_handle())
                 self.assertIsNotNone(self.pill())
+                self.wait_for(heard, 1)
                 self.assertEqual(heard, ["ready"])
                 press(*self.middle_of_handle())
-                time.sleep(0.3)
+                self.wait_for(heard, 1 + len(words))
                 self.assertEqual(heard, ["ready", *words])
                 shown.kill()
                 shown.wait(5)
@@ -160,7 +169,8 @@ class PillTests(Trial):
 
     def test_a_press_that_meets_the_pill_chooses_nothing(self):
         """The pill came by itself, 0.144 seconds after the pointer. A press that comes later counts."""
-        with pointer() as click:
+        with pointer() as click, glass():
+            time.sleep(0.3)
             shown = self.start([sys.executable, str(HERE / "guest.py"), "presses", "pill"])
             self.assertEqual(shown.stdout.readline(), "waits\n")
             heard = []
@@ -170,9 +180,10 @@ class PillTests(Trial):
             time.sleep(0.25)
             click(*edge)
             self.assertIsNotNone(self.pill())
+            self.wait_for(heard, 1)
             self.assertEqual(heard, ["ready"])
             click(*edge)
-            time.sleep(0.3)
+            self.wait_for(heard, 3)
             self.assertEqual(heard, ["ready", "button 0x110 1", "button 0x110 0"])
 
     def test_a_finger_drags_a_window_by_its_handle(self):

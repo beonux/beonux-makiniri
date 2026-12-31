@@ -287,6 +287,7 @@ class StopTests(Agents):
             agent.until("working")
             self.assertIn("Picture", agent.see())
             go(0.4, 0.4, press=False)
+            agent.until("paused")
             self.assertEqual(agent.see(), "paused")
 
     def test_the_person_stops_it_with_a_key_or_the_button(self):
