@@ -182,6 +182,7 @@ mod tests {
         for wrong in [
             r#""Ask""#,
             r#"{"Ask":{"agent":"Codex","tool":"read_file","about":""}}"#,
+            r#"{"Ask":{"server":"files","tool":"read_file","about":""}}"#,
             r#"{"Ask":{"server":"files","agent":"Codex","tool":"read_file"}}"#,
             r#"{"Ask":{"server":"files","agent":"Codex","tool":7,"about":""}}"#,
             r#"{"Ask":{"server":"files","agent":"Codex","tool":"x","about":7}}"#,
