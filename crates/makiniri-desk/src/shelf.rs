@@ -114,8 +114,7 @@ impl Desk {
     /// Where the overview shows the windows put away on screen `at`: none
     /// but on the screen in use, where a click brings them back to.
     pub(crate) fn shelf_on(&self, at: usize) -> Vec<(u32, [i32; 4])> {
-        let used = self.layout.spaces().find(|s| s.focused).map(|s| s.key);
-        let Some(screen) = self.screens.get(at).filter(|_| self.layout.keys().nth(at) == used) else {
+        let Some(screen) = self.screens.get(at).filter(|_| self.screen_in_use() == at) else {
             return Vec::new();
         };
         let sizes = self.away().into_iter().map(|id| (id, self.last_size(id)));

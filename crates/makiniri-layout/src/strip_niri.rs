@@ -25,7 +25,8 @@ impl Strip {
             .map(|c| self.column_width(c) + self.gap)
             .sum();
         let middle = start + self.gap + self.column_width(column) / 2.0;
-        self.view_x = middle - self.viewport.w / 2.0;
+        let (from, wide) = self.lens();
+        self.view_x = middle - wide / 2.0 - from;
     }
 
     /// Focus the first column.
@@ -66,7 +67,7 @@ impl Strip {
     /// narrower already stays as it is. A dragged width steps from where it
     /// is; a full-width column leaves full width.
     pub fn grow_width(&mut self, delta: f64) {
-        let (gap, room) = (self.gap, self.viewport.w - self.gap);
+        let (gap, room) = (self.gap, self.base() - self.gap);
         let Some(column) = self.column_in_use() else {
             return;
         };
@@ -80,7 +81,7 @@ impl Strip {
     /// niri's switch-preset-column-width-back: the preset before the
     /// focused column's width, round from the first to the last.
     pub fn cycle_width_back(&mut self, presets: &Presets) {
-        let (gap, room) = (self.gap, self.viewport.w);
+        let (gap, room) = (self.gap, self.base());
         let Some(column) = self.column_in_use() else {
             return;
         };
@@ -97,19 +98,21 @@ impl Strip {
         let Some((start, end)) = self.visible().filter(|_| !self.on_loose()) else {
             return;
         };
-        let points = self.column_width(&self.columns[self.focus]) + self.viewport.w - (end - start);
-        let share = (points + self.gap) / (self.viewport.w - self.gap);
+        let (from, wide) = self.lens();
+        let points = self.column_width(&self.columns[self.focus]) + wide - (end - start);
+        let share = (points + self.gap) / (self.base() - self.gap);
         let column = &mut self.columns[self.focus];
         column.width = Width::Proportion(share.min(1.0));
         column.extent = Extent::Own;
-        self.view_x = start;
+        self.view_x = start - from;
     }
 
     /// niri's center-visible-columns: the columns wholly on screen, as a
     /// group, in the middle of the viewport.
     pub fn center_visible_columns(&mut self) {
         if let Some((start, end)) = self.visible() {
-            self.view_x = (start + end - self.viewport.w) / 2.0;
+            let (from, wide) = self.lens();
+            self.view_x = (start + end - wide) / 2.0 - from;
         }
     }
 
@@ -134,7 +137,7 @@ impl Strip {
     /// Where the columns wholly on screen start and end, gaps included,
     /// in strip coordinates. They are always side by side.
     fn visible(&self) -> Option<(f64, f64)> {
-        let (low, high) = (self.view_x - EPSILON, self.view_x + self.viewport.w + EPSILON);
+        let (low, high) = self.sight();
         let mut start = 0.0;
         let mut found = None;
         for column in &self.columns {
@@ -145,6 +148,14 @@ impl Strip {
             start = end - self.gap;
         }
         found
+    }
+
+    /// From where to where a column counts as on screen. Between two screens
+    /// it may stand at the very edge.
+    fn sight(&self) -> (f64, f64) {
+        let (from, wide) = self.lens();
+        let near = EPSILON + if self.crosses() { self.gap } else { 0.0 };
+        (self.view_x + from - near, self.view_x + from + wide + near)
     }
 
     /// niri's toggle-column-tabbed-display: the focused column shows

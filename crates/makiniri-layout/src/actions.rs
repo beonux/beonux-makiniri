@@ -59,6 +59,23 @@ pub struct Action {
     pub run: Option<Run>,
 }
 
+/// A setting of the layout: it takes words, and `undo` leaves it.
+pub(crate) const fn option(
+    name: &'static str,
+    usage: &'static str,
+    summary: &'static str,
+    run: fn(&mut Layout, &[&str]) -> Result<(), String>,
+) -> Action {
+    Action {
+        name,
+        usage,
+        summary,
+        undoable: false,
+        niri: None,
+        run: Some(Run::Words(run)),
+    }
+}
+
 impl std::fmt::Debug for Action {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.name)

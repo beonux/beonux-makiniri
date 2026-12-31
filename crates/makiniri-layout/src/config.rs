@@ -170,7 +170,7 @@ fn layout(config: &mut Config, node: &Node) {
             }
             _ => config.ignored(node, &path, "takes \"never\", \"always\" or \"on-overflow\""),
         },
-        "always-center-single-column" => flag(config, node, &path, name),
+        "always-center-single-column" | "row-across-screens" => flag(config, node, &path, name),
         "gaps" => match first_number(node) {
             Some(points) if (0.0..=200.0).contains(&points) => {
                 config.applied(node, &path, format!("gaps {points}"));

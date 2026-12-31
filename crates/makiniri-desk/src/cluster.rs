@@ -291,7 +291,7 @@ impl Desk {
             .filter(|_| !self.overview)
             .filter_map(|at| self.full_on(at))
             .collect();
-        let mut areas: Vec<_> = (0..self.screens.len()).flat_map(|at| self.gliding_on(at)).collect();
+        let mut areas = self.all_gliding();
         areas.retain(|(id, _)| !full.contains(id));
         let radius = self.small_radius();
         let rings = areas.iter().map(|(id, area)| {

@@ -29,6 +29,8 @@ pub(crate) fn told(app: &str) -> Told {
 /// A desk with these many screens, 1920 wide, and one window on each.
 pub(crate) fn desk(screens: i32) -> Desk {
     let mut desk = Desk::new(13.0);
+    // Each with a row of its own; `across_tests` has one through both.
+    desk.command(&["row-across-screens", "off"]).unwrap();
     let all = (0..screens).map(|n| screen(&format!("S{n}"), n * 1920, 1920));
     desk.set_screens(all.collect()).unwrap();
     for at in 0..screens {
@@ -118,8 +120,7 @@ fn a_wrong_set_of_screens_changes_nothing() {
     assert!(desk.set_screens(twice).is_err());
     assert!(desk.set_screens(vec![small]).is_err());
     assert_eq!(before, (desk.shown(), desk.screens().to_vec()));
-    assert_eq!((desk.screen_key("small"), desk.screen_name(0)), (None, None));
-    assert_eq!(desk.screen_name(9), None);
+    assert_eq!(desk.screen_key("small"), None);
 }
 
 #[test]

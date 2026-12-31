@@ -21,7 +21,7 @@ fn words(name: &str) -> &'static str {
         "seen" => "1 12 12 582 776",
         "displays" => "0 0 0 1200 800 12",
         "center-focused-column" => "on-overflow",
-        "always-center-single-column" | "workspace-auto-back-and-forth" => "on",
+        "always-center-single-column" | "row-across-screens" | "workspace-auto-back-and-forth" => "on",
         "preset-widths" => "0.25 0.5",
         "workspace-names" => "mail",
         "default-column-display" => "tabbed",
@@ -150,6 +150,14 @@ fn a_command_whose_words_are_wrong_says_so() {
         assert!(s.reply_to(line).starts_with("error "), "{line}");
     }
     assert!(s.reply_to("share 0.5").starts_with("error no column to size"));
+}
+
+#[test]
+fn a_setting_takes_words_and_undo_leaves_it() {
+    let made = option("a", "on|off", "Does it", |_, _| Ok(()));
+    assert_eq!((made.name, made.usage, made.summary), ("a", "on|off", "Does it"));
+    assert_eq!((made.undoable, made.niri), (false, None));
+    assert!(matches!(made.run, Some(Run::Words(_))));
 }
 
 #[test]

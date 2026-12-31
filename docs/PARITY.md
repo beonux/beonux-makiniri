@@ -23,6 +23,7 @@ guide (Option-Shift-Command-/).
 | `preset-heights` | none | niri's layout option: the heights cycle-height steps through (none: niri's) |
 | `workspace-auto-back-and-forth` | none | niri's input option: the workspace shown, asked for again, goes back to the one before |
 | `default-column-display` | none | niri's layout option: whether a new window's column starts tabbed |
+| `row-across-screens` | none | Whether one row of windows runs through screens that stand side by side (Linux) |
 | `always-center-single-column` | none | niri's layout option: a column alone on its workspace is centred |
 | `open` | none | Tile a window, right of the focus, on display D, at SHARE of the screen |
 | `close` | none | Let a window go (it stays open, where it is) |

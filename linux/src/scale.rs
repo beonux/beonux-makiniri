@@ -55,13 +55,21 @@ impl Wm {
                 with_surfaces_surface_tree(lock.wl_surface(), |s, data| tell(s, data, &output));
             }
             for (id, window) in &self.windows {
-                let on = self.desk.place_of(*id).map(|(screen, _)| &screen.name);
-                if on == Some(&output.name()) {
-                    each_of(window, |surface, data| tell(surface, data, &output));
-                } else {
-                    each_of(window, |surface, _| output.leave(surface));
-                }
+                self.tell_window(&output, *id, window);
             }
+        }
+    }
+
+    fn tell_window(&self, output: &Output, id: u32, window: &Window) {
+        let on = self.desk.place_of(id).map(|(screen, _)| &screen.name);
+        if on == Some(&output.name()) {
+            each_of(window, |surface, data| tell(surface, data, output));
+        } else if self.windows_on(output).iter().any(|(each, _)| *each == id) {
+            // The edge between two screens cuts it. It is drawn for the one
+            // with more of it, and hears that it is on both.
+            each_of(window, |surface, _| output.enter(surface));
+        } else {
+            each_of(window, |surface, _| output.leave(surface));
         }
     }
 }

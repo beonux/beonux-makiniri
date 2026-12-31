@@ -42,6 +42,16 @@ pub(super) fn points(units: i32) -> f64 {
 
 /// The same share of `is` free units as `off` is of `was`; `off` itself
 /// when nothing was free.
+/// Where something goes that is this long at `at`, when the room from `from`
+/// on that `was` so long goes on from `to` and `is` as long.
+fn carried((at, size): (i32, i32), (from, was): (i32, i32), (to, is): (i32, i32), other: bool) -> i32 {
+    if at == centred(size, from, was) {
+        return centred(size, to, is);
+    }
+    let off = at - from;
+    to + if other { share(off, was - size, is - size) } else { off }
+}
+
 fn share(off: i32, was: i32, is: i32) -> i32 {
     if was <= 0 {
         return off;
@@ -160,8 +170,10 @@ impl Strip {
     /// the area when it has none here. It takes the strip's focus.
     pub(crate) fn float_new(&mut self, window: WindowId, parent: Option<WindowId>, size: (f64, f64)) {
         let over = parent.and_then(|p| self.frames().into_iter().find(|(w, _)| *w == p));
-        let over = over.map_or(self.viewport, |(_, frame)| frame);
-        self.loose.push(Loose::new(window, parent, size, over, self.viewport));
+        let over = over.map_or_else(|| self.room(), |(_, frame)| frame);
+        let mut new = Loose::new(window, parent, size, over, self.viewport);
+        new.spot = self.held(new.spot);
+        self.loose.push(new);
         self.on_loose = true;
     }
 
@@ -264,13 +276,23 @@ impl Strip {
             .for_each(|l| l.spot = Spot::of(frame));
     }
 
+    /// The same size, moved the least so that it lies on the screens.
+    fn held(&self, spot: Spot) -> Spot {
+        let area = self.viewport;
+        let on = spot.inside(Spot::of(area));
+        if self.crosses() {
+            let (y, h) = self.band(points(on.x), points(on.w));
+            return Spot { y: spot.y, ..on }.inside(Spot::of(Rect { y, h, ..area }));
+        }
+        on
+    }
+
     fn place(&mut self, window: WindowId, to: impl FnOnce(Rect) -> Rect) {
-        let area = Spot::of(self.viewport);
         if self.is_pinned(window) {
             return;
         }
-        if let Some(l) = self.loose.iter_mut().find(|l| l.window == window) {
-            l.spot = Spot::of(to(l.spot.rect())).inside(area);
+        if let Some(at) = self.loose.iter().position(|l| l.window == window) {
+            self.loose[at].spot = self.held(Spot::of(to(self.loose[at].spot.rect())));
         }
         self.uncover();
     }
@@ -281,20 +303,22 @@ impl Strip {
     /// keeps the shares of free space around it, so at an edge stays at the
     /// edge. In the middle always stays in the middle: a window that opens
     /// before a bar has its space is where it would be after it.
+    /// Where the strip runs through several screens, each stays where it is.
     pub(super) fn reframe_loose(&mut self, old: Rect) {
+        if self.crosses() {
+            for at in 0..self.loose.len() {
+                self.loose[at].spot = self.held(self.loose[at].spot);
+            }
+        } else {
+            self.carry_loose(old);
+        }
+    }
+
+    fn carry_loose(&mut self, old: Rect) {
         let (from, to) = (Spot::of(old), Spot::of(self.viewport));
         for l in &mut self.loose {
             let other = from.w != to.w && from.h != to.h;
-            let side = |at: i32, size, (from, was), (to, is)| {
-                if at == centred(size, from, was) {
-                    return centred(size, to, is);
-                }
-                to + if other {
-                    share(at - from, was - size, is - size)
-                } else {
-                    at - from
-                }
-            };
+            let side = |at, size, was, is| carried((at, size), was, is, other);
             let moved = Spot {
                 x: side(l.spot.x, l.spot.w, (from.x, from.w), (to.x, to.w)),
                 y: side(l.spot.y, l.spot.h, (from.y, from.h), (to.y, to.h)),
@@ -317,7 +341,7 @@ impl Strip {
             return;
         }
         self.close_tile(window);
-        let spot = Spot::of(frame).inside(Spot::of(self.viewport));
+        let spot = self.held(Spot::of(frame));
         // Below its own dialogs, which stay above it.
         let at = self.loose.iter().position(|l| l.parent == Some(window));
         let (parent, at) = (None, at.unwrap_or(self.loose.len()));
@@ -387,9 +411,8 @@ impl Strip {
 
     /// The floating windows' invariants.
     pub(super) fn check_loose(&self) -> Result<(), String> {
-        let area = Spot::of(self.viewport);
         for (at, l) in self.loose.iter().enumerate() {
-            if !self.is_pinned(l.window) && l.spot != l.spot.inside(area) {
+            if !self.is_pinned(l.window) && l.spot != self.held(l.spot) {
                 return Err(format!("floating window {} is out of its area", l.window.0));
             }
             let below = |p| self.locate(p).is_some() || self.loose[..at].iter().any(|b| b.window == p);

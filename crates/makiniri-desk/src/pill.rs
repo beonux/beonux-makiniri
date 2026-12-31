@@ -15,7 +15,7 @@ use makiniri_ipc::Pill;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Asked {
     /// Super is held: the window in use.
-    held: bool,
+    pub(crate) held: bool,
     /// The pointer rests at the edge of this window.
     near: Option<u32>,
     /// The handle of this window was pressed: the pill stays.
@@ -86,7 +86,11 @@ impl Desk {
     /// and neither has one that is too narrow for it.
     #[must_use]
     pub fn handles(&self) -> Vec<(u32, Vec<Line>)> {
-        let all = (0..self.screens.len()).flat_map(|at| self.with_handle(at, self.gliding_on(at)));
+        let full: Vec<u32> = (0..self.screens.len()).filter_map(|at| self.full_on(at)).collect();
+        let all = self
+            .all_gliding()
+            .into_iter()
+            .filter(|(id, area)| self.has_handle(*id, *area, &full));
         all.map(|(id, [x, y, w, _])| {
             let [wide, high, below] = HANDLE;
             let area = [x + (w - wide) / 2, y + below, wide, high];
@@ -97,9 +101,13 @@ impl Desk {
 
     /// Those of these windows of screen `at` that have a handle.
     fn with_handle(&self, at: usize, mut windows: Vec<(u32, [i32; 4])>) -> Vec<(u32, [i32; 4])> {
-        let full = self.full_on(at);
-        windows.retain(|(id, area)| !self.is_small() && full != Some(*id) && area[2] >= ROOM[0]);
+        let full: Vec<u32> = self.full_on(at).into_iter().collect();
+        windows.retain(|(id, area)| self.has_handle(*id, *area, &full));
         windows
+    }
+
+    fn has_handle(&self, id: u32, area: [i32; 4], full: &[u32]) -> bool {
+        !self.is_small() && !full.contains(&id) && area[2] >= ROOM[0]
     }
 
     /// The window whose handle is at this point, or under this finger.
@@ -161,11 +169,7 @@ impl Desk {
             .filter(|id| self.homes().contains_key(id))
             .or(self.asked.near)
             .or_else(|| used.filter(|id| self.asked.held || waits(id)))?;
-        let find = |at| {
-            let drawn = self.drawn_on(at).into_iter().find(|(each, _)| *each == id)?;
-            Some((&self.screens[at], drawn.1))
-        };
-        let (screen, [x, y, width, _]) = (0..self.screens.len()).find_map(find)?;
+        let (screen, [x, y, width, _]) = self.place_of(id)?;
         let [left, top, _, _] = screen.area;
         Some(Pill {
             window: id.into(),

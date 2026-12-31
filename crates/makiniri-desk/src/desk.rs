@@ -186,7 +186,11 @@ impl Desk {
                 let strip = Strip::checked(rect(screen.free), self.gap)?;
                 displays.push((key(&mut names, &screen.name), strip));
             }
-            self.layout.rearrange(displays)?;
+            if self.layout.options().across && crate::across::side_by_side(&screens) {
+                self.layout.rearrange_as_row(displays)?;
+            } else {
+                self.layout.rearrange(displays)?;
+            }
             self.names = names;
         }
         self.screens = screens;
@@ -321,7 +325,11 @@ impl Desk {
     /// No such command, or wrong words for it.
     pub fn command(&mut self, words: &[&str]) -> Result<(), String> {
         self.aside.wanted = false;
-        actions::command(&mut self.layout, words)
+        actions::command(&mut self.layout, words)?;
+        if words[0] == "row-across-screens" {
+            return self.set_screens(self.screens.clone());
+        }
+        Ok(())
     }
 
     /// Every window that is on a screen, with its left, top, width and
@@ -329,6 +337,13 @@ impl Desk {
     #[must_use]
     pub fn shown(&self) -> Vec<(u32, [i32; 4])> {
         (0..self.screens.len()).flat_map(|at| self.shown_on(at)).collect()
+    }
+
+    /// Where a window is that rests at this place, or that a person holds
+    /// out of it.
+    fn held_at(&self, id: u32, [x, y, w, h]: [i32; 4]) -> [i32; 4] {
+        let (across, down) = self.lifted.and_then(|lift| lift.of(id)).unwrap_or_default();
+        [x + across, y + down, w, h]
     }
 
     /// The windows of screen `at`, as [`Desk::shown`] has them; one that
@@ -342,12 +357,9 @@ impl Desk {
         }
         let mut all = Vec::new();
         self.layout.each_placed(|screen, window, place| {
-            let place = place.filter(|_| screen == at && at < self.screens.len());
-            let (across, down) = self.lifted.and_then(|lift| lift.of(window.0)).unwrap_or_default();
-            all.extend(place.map(|r| {
-                let [x, y, w, h] = whole(r);
-                (window.0, [x + across, y + down, w, h])
-            }));
+            let place = place.map(|r| self.held_at(window.0, whole(r)));
+            let place = place.filter(|area| self.is_on(at, screen, window.0, *area));
+            all.extend(place.map(|area| (window.0, area)));
         });
         all
     }
@@ -355,16 +367,11 @@ impl Desk {
     /// The screen a window is on, and its place; none for one not shown.
     #[must_use]
     pub fn place_of(&self, id: u32) -> Option<(&Screen, [i32; 4])> {
-        self.screens.iter().enumerate().find_map(|(at, screen)| {
-            let found = self.shown_on(at).into_iter().find(|(other, _)| *other == id)?;
-            Some((screen, found.1))
-        })
-    }
-
-    /// The name of the screen with this key.
-    pub(crate) fn screen_name(&self, key: u64) -> Option<&str> {
-        let at = usize::try_from(key).ok().and_then(|k| k.checked_sub(1));
-        at.and_then(|at| self.names.get(at)).map(String::as_str)
+        let on = |at| self.shown_on(at).into_iter().find(|(other, _)| *other == id);
+        let (at, (_, area)) = (0..self.screens.len()).find_map(|at| Some((at, on(at)?)))?;
+        // One that is on two screens belongs to the one with more of it.
+        let at = if self.layout.in_row() { self.stands_on(area) } else { at };
+        Some((&self.screens[at], area))
     }
 
     /// The key of the screen with this name.

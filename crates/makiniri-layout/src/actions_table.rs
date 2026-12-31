@@ -4,7 +4,7 @@
 //! The registry's rows (see `actions`): one per command.
 
 use crate::Layout;
-use crate::actions::{Action, Run, height, share, width};
+use crate::actions::{Action, Run, height, option, share, width};
 use crate::protocol::{id, number, open, viewport};
 
 /// Every command, in the order `--help` and `docs/PARITY.md` list them.
@@ -33,14 +33,12 @@ pub const ACTIONS: &[Action] = &[
         niri: None,
         run: None,
     },
-    Action {
-        name: "center-focused-column",
-        usage: "never|always|on-overflow",
-        summary: "niri's layout option: when the focused column is centred",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(|l, a| l.centre_focused(only(a)))),
-    },
+    option(
+        "center-focused-column",
+        "never|always|on-overflow",
+        "niri's layout option: when the focused column is centred",
+        |l, a| l.centre_focused(only(a)),
+    ),
     Action {
         name: "focus-previous",
         usage: "",
@@ -73,46 +71,42 @@ pub const ACTIONS: &[Action] = &[
         niri: None,
         run: Some(Run::Words(Layout::set_names)),
     },
-    Action {
-        name: "preset-widths",
-        usage: "[SHARE...]",
-        summary: "niri's layout option: the widths cycle-width steps through (none: niri's)",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(Layout::preset_widths)),
-    },
-    Action {
-        name: "preset-heights",
-        usage: "[SHARE...]",
-        summary: "niri's layout option: the heights cycle-height steps through (none: niri's)",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(Layout::preset_heights)),
-    },
-    Action {
-        name: "workspace-auto-back-and-forth",
-        usage: "on|off",
-        summary: "niri's input option: the workspace shown, asked for again, goes back to the one before",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(|l, a| l.workspace_back_and_forth(only(a)))),
-    },
-    Action {
-        name: "default-column-display",
-        usage: "normal|tabbed",
-        summary: "niri's layout option: whether a new window's column starts tabbed",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(|l, a| l.default_column_display(only(a)))),
-    },
-    Action {
-        name: "always-center-single-column",
-        usage: "on|off",
-        summary: "niri's layout option: a column alone on its workspace is centred",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(|l, a| l.centre_single(only(a)))),
-    },
+    option(
+        "preset-widths",
+        "[SHARE...]",
+        "niri's layout option: the widths cycle-width steps through (none: niri's)",
+        Layout::preset_widths,
+    ),
+    option(
+        "preset-heights",
+        "[SHARE...]",
+        "niri's layout option: the heights cycle-height steps through (none: niri's)",
+        Layout::preset_heights,
+    ),
+    option(
+        "workspace-auto-back-and-forth",
+        "on|off",
+        "niri's input option: the workspace shown, asked for again, goes back to the one before",
+        |l, a| l.workspace_back_and_forth(only(a)),
+    ),
+    option(
+        "default-column-display",
+        "normal|tabbed",
+        "niri's layout option: whether a new window's column starts tabbed",
+        |l, a| l.default_column_display(only(a)),
+    ),
+    option(
+        "row-across-screens",
+        "on|off",
+        "Whether one row of windows runs through screens that stand side by side (Linux)",
+        |l, a| l.row_across_screens(only(a)),
+    ),
+    option(
+        "always-center-single-column",
+        "on|off",
+        "niri's layout option: a column alone on its workspace is centred",
+        |l, a| l.centre_single(only(a)),
+    ),
     Action {
         name: "open",
         usage: "ID [D [SHARE]]",

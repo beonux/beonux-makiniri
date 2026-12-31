@@ -97,6 +97,7 @@ impl Flat {
                 pin: head.pin,
                 // Undo gives new numbers: a step back is a new arrangement.
                 number: super::number::fresh(),
+                panes: Vec::new(),
                 columns: columns
                     .by_ref()
                     .take(head.columns)

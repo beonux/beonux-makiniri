@@ -44,6 +44,7 @@ impl Strip {
     pub(crate) fn empty_like(&self) -> Self {
         let mut strip = Self::new(self.viewport(), self.gap);
         strip.centre = self.centre;
+        strip.panes.clone_from(&self.panes);
         strip
     }
 
@@ -73,12 +74,21 @@ impl Strip {
             self.view_x = 0.0;
             return;
         };
-        if right - left > self.viewport.w || self.centres(left, right, previous) {
+        let centred = self.centres(left, right, previous);
+        if self.crosses() {
+            self.place_across((left, right), previous, centred);
+        } else {
+            self.scroll_to(left, right, centred);
+        }
+    }
+
+    /// The least scroll that shows a column whole, or the one that has it in
+    /// the middle.
+    fn scroll_to(&mut self, left: f64, right: f64, centred: bool) {
+        if right - left > self.viewport.w || centred {
             self.view_x = left + (right - left - self.viewport.w) / 2.0;
-        } else if left < self.view_x {
-            self.view_x = left;
-        } else if right > self.view_x + self.viewport.w {
-            self.view_x = right - self.viewport.w;
+        } else {
+            self.view_x = self.view_x.max(right - self.viewport.w).min(left);
         }
     }
 
@@ -99,7 +109,7 @@ impl Strip {
                     previous != self.focus
                         && self
                             .span(previous)
-                            .is_some_and(|(l, r)| right.max(r) - left.min(l) > self.viewport.w)
+                            .is_some_and(|(l, r)| right.max(r) - left.min(l) > self.base())
                 }
             }
     }

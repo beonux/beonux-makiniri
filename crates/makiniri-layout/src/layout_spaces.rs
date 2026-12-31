@@ -55,7 +55,7 @@ impl Layout {
     pub fn each_everywhere(&self, mut each: impl FnMut(usize, usize, WindowId, Rect)) {
         for (at, display) in self.displays.iter().enumerate() {
             for (place, strip) in display.workspaces.iter().enumerate() {
-                strip.each_frame(|window, rect| each(at, place, window, rect));
+                strip.each_frame(|window, rect| each(self.screen(at, strip, rect), place, window, rect));
             }
         }
     }
@@ -84,7 +84,7 @@ impl Layout {
     /// When there is none; nothing changes then.
     pub fn go_to_display(&mut self, key: u64) -> Result<(), String> {
         let at = self.displays.iter().position(|d| d.key == key);
-        self.focus = at.ok_or("no such display")?;
+        self.focus_at(at.ok_or("no such display")?);
         Ok(())
     }
 }

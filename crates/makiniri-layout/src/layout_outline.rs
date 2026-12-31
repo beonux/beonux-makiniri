@@ -50,6 +50,8 @@ impl Layout {
             options: Options::default(),
             names: Vec::new(),
             before: None,
+            // Only the Mac app has undo, and there every display has a row.
+            row: false,
         }
     }
 

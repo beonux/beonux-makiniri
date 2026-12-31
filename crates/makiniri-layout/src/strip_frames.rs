@@ -38,8 +38,6 @@ impl Strip {
     /// The frames, column by column, each with whether it is parked: with
     /// `park`, a column wholly more than a screen beyond either edge.
     pub(super) fn walk(&self, park: bool, mut each: impl FnMut(WindowId, Rect, bool)) {
-        let full = self.row_height(1);
-        let top = self.viewport.y + self.gap;
         let (near, far) = (
             self.viewport.x - self.viewport.w,
             self.viewport.x + 2.0 * self.viewport.w,
@@ -57,12 +55,7 @@ impl Strip {
             } else {
                 0..column.windows.len()
             };
-            // A column to the edges takes the whole height too.
-            let (top, full) = if column.extent == Extent::Edges {
-                (self.viewport.y, self.viewport.h)
-            } else {
-                (top, full)
-            };
+            let (top, full) = self.upright(column, left);
             let room = full - self.gap * count(column.windows.len() - 1);
             let total: f64 = column.weights.iter().sum();
             let mut y = top;
@@ -72,6 +65,28 @@ impl Strip {
                 y += h + self.gap;
             }
         }
+    }
+
+    /// The top and the height of a column that stands at `left`.
+    fn upright(&self, column: &Column, left: f64) -> (f64, f64) {
+        if self.crosses() {
+            let (y, h) = self.band(left, self.column_width(column));
+            (y + self.gap, h - 2.0 * self.gap)
+        } else if column.extent == Extent::Edges {
+            // One to the edges takes the whole height too.
+            (self.viewport.y, self.viewport.h)
+        } else {
+            (self.viewport.y + self.gap, self.row_height(1))
+        }
+    }
+
+    /// How high column `at` is with its rows and the gaps between them.
+    fn height_at(&self, at: usize) -> f64 {
+        let Some((left, _)) = self.span(at).filter(|_| self.crosses()) else {
+            return self.row_height(1);
+        };
+        self.upright(&self.columns[at], self.viewport.x + left + self.gap - self.view_x)
+            .1
     }
 
     /// Each window's height in a column of `rows` equal windows.
@@ -108,7 +123,7 @@ impl Strip {
         if rows < 2 {
             return;
         }
-        let room = self.row_height(1) - self.gap * count(rows - 1);
+        let room = self.height_at(at) - self.gap * count(rows - 1);
         let column = &mut self.columns[at];
         let total: f64 = column.weights.iter().sum();
         let heights: Vec<f64> = column.weights.iter().map(|w| room * w / total).collect();
@@ -134,11 +149,12 @@ impl Strip {
     }
 
     pub(super) fn column_width(&self, column: &Column) -> f64 {
-        let room = self.viewport.w - 2.0 * self.gap;
+        let base = self.base();
+        let room = base - 2.0 * self.gap;
         match (column.extent, column.width) {
-            (Extent::Edges, _) => self.viewport.w,
+            (Extent::Edges, _) => base,
             (Extent::Full, _) => room.max(1.0),
-            (Extent::Own, Width::Proportion(p)) => ((self.viewport.w - self.gap) * p - self.gap).max(1.0),
+            (Extent::Own, Width::Proportion(p)) => ((base - self.gap) * p - self.gap).max(1.0),
             (Extent::Own, Width::Fixed(points)) => points.clamp(1.0, room.max(1.0)),
         }
     }

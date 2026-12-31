@@ -80,6 +80,7 @@ impl Strip {
     /// changed size or took this workspace in; the focused column stays
     /// in view.
     pub(crate) fn reframe(&mut self, viewport: Rect, gap: f64) {
+        self.panes.clear();
         self.gap = gap;
         self.reframe_pin(viewport);
     }

@@ -43,6 +43,8 @@ pub struct Layout {
     /// The window focused before the one focused now, for niri's
     /// focus-window-previous.
     before: Option<WindowId>,
+    /// One row runs through all displays: the first one has every window.
+    row: bool,
 }
 
 impl Layout {
@@ -57,6 +59,7 @@ impl Layout {
             options: Options::default(),
             names: Vec::new(),
             before: None,
+            row: false,
         }
     }
 
@@ -116,13 +119,6 @@ impl Layout {
         self.current().focused()
     }
 
-    /// The window that has the focus on display `at`, or would have it if
-    /// the focus went there.
-    #[must_use]
-    pub fn focused_on(&self, at: usize) -> Option<WindowId> {
-        self.displays.get(at)?.shown().focused()
-    }
-
     /// Open `window` on display `display`'s shown workspace; a window the
     /// layout already holds, on any display or workspace, stays where it is.
     ///
@@ -130,19 +126,12 @@ impl Layout {
     ///
     /// When there is no such display.
     pub fn open(&mut self, window: WindowId, display: usize) -> Result<(), String> {
-        if self.strips().any(|s| s.contains(window)) {
-            return Ok(());
-        }
-        if self.is_aside(window) {
-            self.put_back(window);
-            return Ok(());
-        }
-        if self.away_ids().any(|w| w == window) {
-            self.bring_back(window);
+        if self.is_held(window) {
             return Ok(());
         }
         let tabbed = self.options.tabbed;
-        let target = self.displays.get_mut(display).ok_or("no such display")?;
+        let display = self.row_or(display)?;
+        let target = &mut self.displays[display];
         let strip = target.shown_mut();
         strip.open(window); // a column of its own, focused
         if tabbed {
@@ -150,6 +139,22 @@ impl Layout {
         }
         target.tidy();
         Ok(())
+    }
+
+    /// Whether the layout has `window`; one that was put away comes back.
+    fn is_held(&mut self, window: WindowId) -> bool {
+        if self.strips().any(|s| s.contains(window)) {
+            return true;
+        }
+        if self.is_aside(window) {
+            self.put_back(window);
+            return true;
+        }
+        let away = self.away_ids().any(|w| w == window);
+        if away {
+            self.bring_back(window);
+        }
+        away
     }
 
     /// Close `window`, wherever it is.
@@ -232,7 +237,7 @@ impl Layout {
     /// from a floating window, the column focused before. A pinned window
     /// is past the end of its side.
     pub fn focus_column(&mut self, left: bool) {
-        let beside = self.beside(left);
+        let beside = self.past_the_end(left);
         let pin = self.current().pinned().filter(|(_, side)| *side == left);
         let on_pin = pin.is_some_and(|(window, _)| self.focused() == Some(window));
         if self.current().on_loose() && !(on_pin && beside.is_some()) {
@@ -299,32 +304,6 @@ impl Layout {
         display.take_along(to);
     }
 
-    /// Which display has the focus, also when nothing is open there.
-    #[must_use]
-    pub fn display_in_use(&self) -> usize {
-        self.focus
-    }
-
-    /// Focus the display left or right of this one.
-    pub fn focus_display(&mut self, left: bool) {
-        self.focus = self.beside(left).unwrap_or(self.focus);
-    }
-
-    /// Move the focused column to the display beside, and follow; a stack
-    /// too tall for that display, every row at least a point, stays.
-    pub fn move_to_display(&mut self, left: bool) {
-        let Some(to) = self.beside(left) else { return };
-        if !self.displays[to].shown().holds_focused(self.current()) {
-            return;
-        }
-        if !self.current().is_empty() {
-            let (area, group) = (self.current().viewport(), self.current_mut().take_focus());
-            self.displays[to].shown_mut().put_group(group, area);
-            self.focus = to;
-        }
-        self.tidy();
-    }
-
     /// The shown windows' frames, and the hidden windows with their display.
     #[must_use]
     pub fn frames(&self) -> Frames {
@@ -338,14 +317,6 @@ impl Layout {
     pub fn each_shown(&self, mut each: impl FnMut(WindowId, Rect)) {
         for display in &self.displays {
             display.shown().each_frame(&mut each);
-        }
-    }
-
-    /// Call `each` with each window shown, its display's index, and its
-    /// frame, or `None` where it is parked (see [`Strip::each_placed`]).
-    pub fn each_placed(&self, mut each: impl FnMut(usize, WindowId, Option<Rect>)) {
-        for (at, display) in self.displays.iter().enumerate() {
-            display.shown().each_placed(|window, rect| each(at, window, rect));
         }
     }
 
@@ -448,14 +419,6 @@ impl Layout {
             .for_each(|s| s.keep_centre(centre));
     }
 
-    fn beside(&self, left: bool) -> Option<usize> {
-        if left {
-            self.focus.checked_sub(1)
-        } else {
-            Some(self.focus + 1).filter(|n| *n < self.displays.len())
-        }
-    }
-
     fn step(at: usize, up: bool, len: usize) -> usize {
         if up {
             at.saturating_sub(1)
@@ -476,6 +439,9 @@ mod display;
 
 #[path = "layout_displays.rs"]
 mod displays;
+
+#[path = "layout_row.rs"]
+mod row;
 
 #[path = "layout_outline.rs"]
 mod outline;

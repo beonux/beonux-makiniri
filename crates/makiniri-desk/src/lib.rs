@@ -19,6 +19,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod across;
 mod cluster;
 mod corners;
 pub mod cursor;

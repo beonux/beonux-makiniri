@@ -99,10 +99,10 @@ impl Desk {
     fn in_use(&self) -> (Option<u64>, Vec<WindowId>) {
         let used = self.layout.spaces().find(|s| s.focused).map(|s| (s.key, s.place));
         let at = used.and_then(|(key, _)| self.layout.keys().position(|k| k == key));
-        let windows = at
-            .zip(used)
-            .and_then(|(at, (_, place))| self.windows_on(at).remove(&place));
-        let ids = windows.unwrap_or_default().into_iter().map(|(window, _)| window);
+        let place = used.map_or(0, |(_, place)| place);
+        let all = at.map(|at| self.along(at)).into_iter().flatten();
+        let windows = all.filter_map(|at| self.windows_on(at).remove(&place));
+        let ids = windows.flatten().map(|(window, _)| window);
         (used.map(|(key, _)| key), ids.collect())
     }
 

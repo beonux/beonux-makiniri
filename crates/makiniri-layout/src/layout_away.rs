@@ -70,28 +70,38 @@ impl Layout {
         size: (f64, f64),
         display: usize,
     ) -> Result<(), String> {
-        if self
-            .ids()
-            .chain(self.aside_ids())
-            .chain(self.away_ids())
-            .any(|w| w == window)
-        {
+        if self.knows(window) {
             return Ok(());
         }
-        let hidden = |a: &&mut Away| a.group.ids().any(|w| Some(w) == parent);
-        if let Some(a) = self.away.iter_mut().find(hidden) {
-            a.group.loose.push(Loose::new(window, parent, size, a.area, a.area));
+        if self.floats_away(window, parent, size) {
             return Ok(());
         }
-        let parent = parent.filter(|p| self.ids().any(|w| w == *p));
-        if let Some(strip) = parent.and_then(|p| self.strip_of(p)) {
-            strip.float_new(window, parent, size);
-        } else {
-            let target = self.displays.get_mut(display).ok_or("no such display")?;
-            target.shown_mut().float_new(window, None, size);
+        if !self.floats_with(window, parent, size) {
+            let display = self.row_or(display)?;
+            self.displays[display].shown_mut().float_new(window, None, size);
         }
         self.tidy();
         Ok(())
+    }
+
+    /// Put a dialog with its `parent` that is on a workspace, if that is so.
+    fn floats_with(&mut self, window: WindowId, parent: Option<WindowId>, size: (f64, f64)) -> bool {
+        let strip = parent.and_then(|p| self.strip_of(p));
+        strip.map(|s| s.float_new(window, parent, size)).is_some()
+    }
+
+    /// Put a dialog with its `parent` that is away, if that is so.
+    fn floats_away(&mut self, window: WindowId, parent: Option<WindowId>, size: (f64, f64)) -> bool {
+        let hidden = |a: &&mut Away| a.group.ids().any(|w| Some(w) == parent);
+        let found = self.away.iter_mut().find(hidden);
+        found
+            .map(|a| a.group.loose.push(Loose::new(window, parent, size, a.area, a.area)))
+            .is_some()
+    }
+
+    fn knows(&self, window: WindowId) -> bool {
+        let all = self.ids().chain(self.aside_ids()).chain(self.away_ids());
+        all.into_iter().any(|w| w == window)
     }
 
     /// Every window that is away, the dialogs too.

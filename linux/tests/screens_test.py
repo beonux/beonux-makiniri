@@ -130,7 +130,7 @@ class ScreensTests(Screens):
         config = pathlib.Path(self.folder.name) / "config.kdl"
         ways = ("Left", "Right")
         keys = "".join(f"Mod+Ctrl+{way} {{ move-column-to-monitor-{way.lower()}; }}\n" for way in ways)
-        config.write_text(f"binds {{\n{keys}}}\n", encoding="utf-8")
+        config.write_text(f"layout {{ row-across-screens false; }}\nbinds {{\n{keys}}}\n", encoding="utf-8")
         return [trial.PROGRAM, "-c", str(config)]
 
     def test_a_window_hears_on_which_screen_it_is(self):

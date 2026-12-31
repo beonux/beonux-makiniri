@@ -34,6 +34,7 @@ linux/                     the window manager for Linux, its own workspace (ADR 
   tests/night_test.py      the night light, run the same way
   tests/blur_test.py       what is soft behind a panel, run the same way
   tests/screens_test.py    two screens, on a virtual card that it makes itself
+  tests/across_test.py     one row of windows through both of them, run the same way
 .clusterfuzzlite/          ClusterFuzzLite's build
 app/Package.swift          the macOS host and fixtures (no dependencies)
   Sources/MakiniriPlatform     capability model, observer, private inventory

@@ -159,6 +159,7 @@ and changes nothing. Window rules match by bundle ID: niri's
 | Section | Settings |
 | :--- | :--- |
 | `layout` | `gaps`, `center-focused-column`, `always-center-single-column`, `preset-column-widths` (proportions), `preset-window-heights` (proportions), `default-column-width` (a proportion), `default-column-display` (`"normal"` or `"tabbed"`) |
+| `layout` (Linux) | `row-across-screens`: one row of windows runs through screens that stand side by side, so that a window which the edge cuts goes on at the next screen. It is on without this line; `row-across-screens false` gives each screen a row of its own |
 | `input` | `focus-follows-mouse`, `warp-mouse-to-focus`, `workspace-auto-back-and-forth` |
 | `window-rule` | `match app-id=…`, `default-column-width`, `open-floating`, `open-maximized`, `open-on-workspace` |
 | `window-rule`, `layer-rule` (Linux) | `match app-id=…` or `match namespace=…` with one plain name each, `match app-id=… title=…` for one window of an app, and `block-out-from "screencast"`: left out of a shared screen, or `"screen-capture"`: left out of pictures too. With `open-floating true` the window floats from the start, at the size it chooses, and follows another one that it chooses later |

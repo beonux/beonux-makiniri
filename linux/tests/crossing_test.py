@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The keys that go along a row and on to the next screen.
+"""The keys that go along a row and on to the next screen, each with its own row.
 
 Run it as `screens_test.py` is run, with the keys of the image. It takes
 about a minute.
@@ -21,6 +21,7 @@ from keyboard import keyboard
 from trial import HERE
 
 KEYS = """
+layout { row-across-screens false; }
 binds {
     Mod+Alt+Left { focus-column-or-monitor-left; }
     Mod+Alt+Right { focus-column-or-monitor-right; }
@@ -33,27 +34,17 @@ binds {
 GO, TAKE = "super+alt+", "super+ctrl+alt+"
 
 
-class CrossingTests(screens_test.Screens):
-    """Two windows on the first screen and two on the second."""
+class Rows(screens_test.Screens):
+    """Two screens, a keyboard, and what a test asks of the windows."""
 
     def setUp(self):
-        """Open the windows; `row` has them from the left to the right."""
+        """Plug the keyboard in."""
         super().setUp()
         press = keyboard()
         self.press = press.__enter__()
         self.addCleanup(press.__exit__, None, None, None)
         time.sleep(0.5)
         self.names = [name for _, name in self.places()]
-        self.row = [w["id"] for w in self.windows()]
-        for name, count in zip(self.names, (1, 2)):
-            self.act("FocusMonitor", output=name)
-            self.row += [self.opened(0x1E6B52) for _ in range(count)]
-
-    def call(self):
-        """With the keys of the image."""
-        config = pathlib.Path(self.folder.name) / "config.kdl"
-        config.write_text(KEYS, encoding="utf-8")
-        return [trial.PROGRAM, "-c", str(config)]
 
     def windows(self):
         """All windows, the oldest first."""
@@ -79,16 +70,6 @@ class CrossingTests(screens_test.Screens):
             seen.append(self.focus())
         return seen
 
-    def there_and_back(self):
-        """From one end of both rows to the other: every window in its turn, and none beyond the ends."""
-        self.act("FocusWindow", id=self.row[0])
-        self.assertEqual(self.walk(GO + "right", 5), self.row[1:] + self.row[-1:] * 2)
-        self.assertEqual(self.walk(GO + "left", 5), self.row[-2::-1] + self.row[:1] * 2)
-
-    def sizes(self):
-        """The width and height of every window."""
-        return {w["id"]: w["layout"]["window_size"] for w in self.windows()}
-
     def picture(self, which):
         """What a screen shows, when nothing moves on it any more."""
         before = None
@@ -99,6 +80,34 @@ class CrossingTests(screens_test.Screens):
             before = now
             time.sleep(0.1)
         return self.fail("the screen does not hold still")
+
+
+class CrossingTests(Rows):
+    """Two windows on the first screen and two on the second."""
+
+    def setUp(self):
+        """Open the windows; `row` has them from the left to the right."""
+        super().setUp()
+        self.row = [w["id"] for w in self.windows()]
+        for name, count in zip(self.names, (1, 2)):
+            self.act("FocusMonitor", output=name)
+            self.row += [self.opened(0x1E6B52) for _ in range(count)]
+
+    def call(self):
+        """With the keys of the image."""
+        config = pathlib.Path(self.folder.name) / "config.kdl"
+        config.write_text(KEYS, encoding="utf-8")
+        return [trial.PROGRAM, "-c", str(config)]
+
+    def there_and_back(self):
+        """From one end of both rows to the other: every window in its turn, and none beyond the ends."""
+        self.act("FocusWindow", id=self.row[0])
+        self.assertEqual(self.walk(GO + "right", 5), self.row[1:] + self.row[-1:] * 2)
+        self.assertEqual(self.walk(GO + "left", 5), self.row[-2::-1] + self.row[:1] * 2)
+
+    def sizes(self):
+        """The width and height of every window."""
+        return {w["id"]: w["layout"]["window_size"] for w in self.windows()}
 
     def test_the_focus_goes_on_to_the_nearest_window_of_the_next_screen(self):
         """And not to the one that was in use there last."""

@@ -72,8 +72,6 @@ impl Desk {
         // The way between the desk and the overview is the overview's own.
         let zooms = self.glide_views(now, at_once || still);
         let jump = at_once || still || self.lifted.is_some() || old.small != self.overview || zooms.0;
-        let on = |(at, home): (usize, u64)| self.drawn_on(at).into_iter().map(move |(id, area)| (id, area, home));
-        let all = self.layout.keys().enumerate().flat_map(on);
         let way = |(id, [x, y, _, _], home): (u32, [i32; 4], u64)| {
             let rests = Way {
                 to: (x, y),
@@ -96,7 +94,7 @@ impl Desk {
             };
             (id, way)
         };
-        let ways: BTreeMap<_, _> = all.map(way).collect();
+        let ways: BTreeMap<_, _> = self.all_drawn().into_iter().map(way).collect();
         self.gliding = Glide {
             ways,
             now,
@@ -105,6 +103,14 @@ impl Desk {
         };
         let ways = self.gliding.ways.values();
         ways.into_iter().any(|way| way.off(now) != (0, 0)) || zooms.0 || zooms.1
+    }
+
+    /// Every window where it is to be drawn, and the display that is its
+    /// home. In one row no window leaves its display.
+    fn all_drawn(&self) -> Vec<(u32, [i32; 4], u64)> {
+        let homes = (0..self.screens.len()).filter_map(|at| Some((at, self.home_key(at)?)));
+        let on = |(at, home): (usize, u64)| self.drawn_on(at).into_iter().map(move |(id, area)| (id, area, home));
+        homes.flat_map(on).collect()
     }
 
     /// The same for the overview, and for the windows that go aside.
@@ -122,18 +128,28 @@ impl Desk {
     /// of them those that are leaving it for another screen.
     #[must_use]
     pub fn seen_on(&self, at: usize) -> Vec<(u32, [i32; 4])> {
+        if self.layout.in_row() && !self.is_small() {
+            self.row_on(at)
+        } else {
+            self.own_on(at)
+        }
+    }
+
+    fn own_on(&self, at: usize) -> Vec<(u32, [i32; 4])> {
         let mut all = self.gliding_on(at);
         let (Some(screen), key) = (self.screens.get(at), self.layout.keys().nth(at)) else {
             return all;
         };
-        let leaves = |id: &u32| {
-            let way = self.gliding.ways.get(id);
-            way.is_some_and(|way| way.left == key && way.off(self.gliding.now) != (0, 0))
-        };
         let others = (0..self.screens.len()).filter(|other| *other != at);
         let others = others.flat_map(|other| self.gliding_on(other));
-        all.extend(others.filter(|(id, area)| leaves(id) && touch(*area, screen.area)));
+        all.extend(others.filter(|(id, area)| self.leaves(*id, key) && touch(*area, screen.area)));
         all
+    }
+
+    /// Whether a window is on its way out of the screen with this key.
+    fn leaves(&self, id: u32, key: Option<u64>) -> bool {
+        let way = self.gliding.ways.get(&id);
+        way.is_some_and(|way| way.left == key && way.off(self.gliding.now) != (0, 0))
     }
 
     /// The windows of screen `at` where they are drawn now: on their way to

@@ -24,6 +24,7 @@ impl Layout {
     pub fn rearrange(&mut self, displays: Vec<(u64, Strip)>) -> Result<(), String> {
         check(&displays)?;
         let focused = self.focused();
+        self.leave_row();
         let old: Vec<u64> = self.displays.iter().map(|d| d.key).collect();
         let focus_key = old[self.focus];
         let mut gone = std::mem::take(&mut self.displays);
@@ -36,6 +37,19 @@ impl Layout {
             self.displays.push(display);
         }
         let keys: Vec<u64> = self.displays.iter().map(|d| d.key).collect();
+        self.rehome(gone, &keys);
+        self.remap_aside(&old);
+        self.focus = keys.iter().position(|k| *k == focus_key).unwrap_or(0);
+        self.tidy();
+        if let Some(window) = focused {
+            self.focus(window);
+        }
+        Ok(())
+    }
+
+    /// The workspaces of the displays that are `gone` go to the first one,
+    /// and those whose own display is back return to it.
+    fn rehome(&mut self, gone: Vec<Display>, keys: &[u64]) {
         let mut moving: Vec<Strip> = gone.into_iter().flat_map(Display::leave).collect();
         for display in &mut self.displays {
             let own = display.key;
@@ -45,13 +59,6 @@ impl Layout {
             let to = strip.home().and_then(|h| keys.iter().position(|k| *k == h));
             self.displays[to.unwrap_or(0)].receive(strip);
         }
-        self.remap_aside(&old);
-        self.focus = keys.iter().position(|k| *k == focus_key).unwrap_or(0);
-        self.tidy();
-        if let Some(window) = focused {
-            self.focus(window);
-        }
-        Ok(())
     }
 
     /// The free space of the display `key` changed, as when a bar comes,
@@ -64,6 +71,9 @@ impl Layout {
     /// is then unchanged.
     pub fn set_area(&mut self, key: u64, area: Rect, gap: f64) -> Result<(), String> {
         Strip::checked(area, gap)?;
+        if self.row {
+            return Err("the displays of one row change together".into());
+        }
         let display = self
             .displays
             .iter_mut()
@@ -133,7 +143,7 @@ impl Display {
 }
 
 /// At least one display, at most [`MAX_DISPLAYS`], each key once.
-fn check(displays: &[(u64, Strip)]) -> Result<(), String> {
+pub(super) fn check(displays: &[(u64, Strip)]) -> Result<(), String> {
     if displays.is_empty() {
         return Err("displays needs KEY X Y W H GAP for each display".into());
     }

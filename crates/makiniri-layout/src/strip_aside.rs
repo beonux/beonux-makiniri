@@ -72,12 +72,21 @@ impl Strip {
         }
         if let Some(stood) = stood {
             self.focus = at;
-            let (left, right) = self.span(at).unwrap_or_default(); // `at` was just filled
-            if right - left <= self.viewport.w {
-                self.view_x = (left - stood).clamp(right - self.viewport.w, left);
+            if self.stands_again(stood) {
                 return;
             }
         }
         self.reveal_focus();
+    }
+
+    /// Scroll so that the focused column is where it `stood`, if there is
+    /// room. A row through several screens finds its own place.
+    fn stands_again(&mut self, stood: f64) -> bool {
+        let span = self.span(self.focus).filter(|_| !self.crosses());
+        let Some((left, right)) = span.filter(|(left, right)| right - left <= self.viewport.w) else {
+            return false;
+        };
+        self.view_x = (left - stood).clamp(right - self.viewport.w, left);
+        true
     }
 }

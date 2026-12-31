@@ -263,6 +263,11 @@ impl Wm {
         self.pointers.choose(theme, size);
         self.desk.set_calm(self.setup.calm);
         self.desk.set_agent(self.setup.agent.is_some());
+        // One row through screens side by side, unless the file says no.
+        let across = "row-across-screens";
+        if !self.setup.layout.iter().any(|line| line[0] == across) {
+            kept(self.desk.command(&[across, "on"]), across);
+        }
         for line in &self.setup.layout {
             let words: Vec<&str> = line.iter().map(String::as_str).collect();
             kept(self.desk.command(&words), words[0]);

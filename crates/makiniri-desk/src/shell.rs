@@ -246,9 +246,10 @@ impl Desk {
     }
 
     fn told_workspaces(&self) -> Vec<Workspace> {
+        let keys: Vec<u64> = self.layout.keys().collect();
         let here = |key| {
-            self.screen_name(key)
-                .filter(|n| self.screens.iter().any(|s| s.name == *n))
+            let at = keys.iter().position(|k| *k == key)?;
+            self.screens.get(self.shown_as(at)).map(|s| &s.name)
         };
         let spaces = self.layout.spaces();
         spaces
@@ -257,7 +258,7 @@ impl Desk {
                     id: s.number,
                     index: s.place as u64 + 1,
                     name: s.name.map(str::to_owned),
-                    output: here(s.key)?.to_owned(),
+                    output: here(s.key)?.clone(),
                     active: s.shown,
                     focused: s.focused,
                     window: s.window.map(|w| u64::from(w.0)),
@@ -270,9 +271,11 @@ impl Desk {
     /// overview, nor while the desktop is shown.
     fn corners(&self) -> BTreeMap<u64, (i32, i32)> {
         let away = self.overview || self.aside.wanted;
-        let screens = self.screens.iter().enumerate().filter(|_| !away);
-        let seen = screens.flat_map(|(at, screen)| {
-            let [left, top, ..] = screen.area;
+        let screens = (0..self.screens.len()).filter(|_| !away);
+        let seen = screens.flat_map(|at| {
+            // One row is told from the screen in use, as its workspace is.
+            let from = if self.layout.in_row() { self.screen_in_use() } else { at };
+            let [left, top, ..] = self.screens[from].area;
             let shown = self.shown_on(at).into_iter();
             shown.map(move |(id, [x, y, ..])| (u64::from(id), (x - left, y - top)))
         });

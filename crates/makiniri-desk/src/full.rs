@@ -45,8 +45,8 @@ impl Desk {
     /// The window that fills screen `at` now.
     #[must_use]
     pub fn full_on(&self, at: usize) -> Option<u32> {
-        let used = self.layout.focused_on(at)?.0;
-        self.kept.get(&used).filter(|k| k.full).map(|_| used)
+        let used = self.layout.focused_on(at).map(|w| w.0).filter(|id| self.is_full(*id));
+        used.or_else(|| self.full_beside(at))
     }
 }
 

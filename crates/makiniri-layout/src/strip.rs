@@ -114,6 +114,8 @@ pub struct Strip {
     /// The window that stays at a side while the columns scroll.
     pin: Option<pin::Pin>,
     number: u64,
+    /// The screens it runs through; none for a strip on one.
+    panes: Vec<Rect>,
 }
 
 impl Strip {
@@ -133,6 +135,7 @@ impl Strip {
             on_loose: false,
             pin: None,
             number: number::fresh(),
+            panes: Vec::new(),
         }
     }
 
@@ -209,6 +212,9 @@ impl Strip {
     }
 
     fn check_focus_visible(&self, f: Rect) -> Result<(), String> {
+        if self.crosses() {
+            return self.check_across(f);
+        }
         let fits = f.w + 2.0 * self.gap <= self.viewport.w;
         let left = self.viewport.x + self.gap;
         let right = self.viewport.x + self.viewport.w - self.gap;
@@ -352,6 +358,7 @@ impl Strip {
     pub fn focus_left(&mut self) {
         self.focus = self.focus.saturating_sub(1);
         self.reveal_focus();
+        self.close_up();
     }
 
     /// Focus the column to the right, if there is one.
@@ -377,7 +384,7 @@ impl Strip {
     /// Set the focused column to the next of `presets`, round from the
     /// last to the first.
     pub fn cycle_width(&mut self, presets: &Presets) {
-        let (gap, room) = (self.gap, self.viewport.w);
+        let (gap, room) = (self.gap, self.base());
         let Some(column) = self.column_in_use() else {
             return;
         };
@@ -458,6 +465,9 @@ pub(crate) use loose::{Group, Loose};
 
 #[path = "strip_moves.rs"]
 mod moves;
+#[path = "strip_panes.rs"]
+mod panes;
+pub(crate) use panes::hull;
 #[path = "strip_pin.rs"]
 mod pin;
 #[path = "strip_stack.rs"]

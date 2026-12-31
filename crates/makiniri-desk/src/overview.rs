@@ -155,7 +155,7 @@ impl Desk {
         let Some(screen) = self.screens.get(at) else {
             return Vec::new();
         };
-        let key = self.layout.keys().nth(at);
+        let key = self.home_key(at);
         let [x, y, w, h] = screen.area.map(f64::from);
         let spaces = self.layout.spaces().filter(|s| Some(s.key) == key);
         let card = |place| small(screen, steps(place, self.middle(at)), Rect { x, y, w, h }, size_at(far));
@@ -215,7 +215,7 @@ impl Desk {
 
     /// The place of the workspace that screen `at` shows.
     fn middle(&self, at: usize) -> usize {
-        let key = self.layout.keys().nth(at);
+        let key = self.home_key(at);
         let mut spaces = self.layout.spaces();
         spaces.find(|s| s.shown && Some(s.key) == key).map_or(0, |s| s.place)
     }

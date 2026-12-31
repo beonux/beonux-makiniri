@@ -24,6 +24,9 @@ pub struct Options {
     /// `workspace-auto-back-and-forth`: asking for the workspace shown
     /// goes back to the one before.
     pub back_and_forth: bool,
+    /// `row-across-screens`: one row runs through displays that stand side
+    /// by side.
+    pub across: bool,
 }
 
 impl Default for Options {
@@ -35,6 +38,7 @@ impl Default for Options {
             heights: Presets::heights(),
             tabbed: false,
             back_and_forth: false,
+            across: true,
         }
     }
 }

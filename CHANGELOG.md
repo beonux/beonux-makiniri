@@ -9,6 +9,9 @@ All notable changes are recorded here, in the form of
 
 ## [0.0.1] - Unreleased
 
+- Linux: one row of windows runs through screens that stand side by side. A window that the edge cuts goes on at the next
+  screen, and the row moves until the window you choose stands whole on one of them. `row-across-screens false` gives each
+  screen its own row again.
 - Linux: `make linux` and `sudo make install-linux` put Makiniri on a computer without Beonux, and `sudo make uninstall-linux`
   takes it away again. The login screen then offers the session.
 - Linux: a double click or a double tap on the handle of a window chooses nothing. The pill opened with "Keep in view"
