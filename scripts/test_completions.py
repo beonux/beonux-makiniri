@@ -25,7 +25,7 @@ def typed(name):
 def taken():
     """The requests and the actions that the program reads."""
     source = (ROOT / "crates/makiniri-ipc/src/request.rs").read_text(encoding="utf-8")
-    requests = {typed(name) for name in re.findall(r'Some\("([A-Z]\w+)"\) => Ok\(Self::', source)}
+    requests = {typed(name) for name in re.findall(r'^    \("([A-Z]\w+)", Request::\w+\),$', source, re.M)}
     arms = re.findall(r'^ +((?:"[A-Z]\w+"(?: \| )?)+) =>', source.partition("fn plain(")[2], re.M)
     return requests | {"action", "output"}, {typed(name) for arm in arms for name in re.findall(r"\w+", arm)}
 
