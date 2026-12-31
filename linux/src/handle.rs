@@ -16,12 +16,17 @@ use std::{
     fs::{DirBuilder, File},
     os::unix::fs::DirBuilderExt,
     path::Path,
+    time::{Duration, Instant},
 };
 
 /// The left button, as the kernel numbers it.
 const LEFT: u32 = 0x110;
 /// How far a pointer goes before it drags: a hand is never quite still.
 const STILL: f64 = 5.0;
+/// Until when a second press at the same place is one half of a double click.
+const DOUBLE: Duration = Duration::from_millis(400);
+/// How far apart the two presses of a double click, or of a double tap, are.
+const APART: f64 = 21.0;
 
 /// The mouse button that is down on a handle, or on the pill.
 pub struct Press {
@@ -64,6 +69,16 @@ impl Wm {
             Some(_) => None,
             None => Some((self.desk.handle_at(at.x as i32, at.y as i32, finger)?, true)),
         }
+    }
+
+    /// Whether this is the second press of a double click on a handle. The
+    /// pill lies there by now, and nobody chose the word that happens to be
+    /// under the pointer.
+    pub fn is_second_press(&mut self, at: Point<f64, Logical>) -> bool {
+        self.hands
+            .opened
+            .take()
+            .is_some_and(|(when, from)| when.elapsed() < DOUBLE && (at.x - from.x).hypot(at.y - from.y) < APART)
     }
 
     /// A mouse button goes down. The pill stays only when it is on the pill
@@ -113,6 +128,7 @@ impl Wm {
         let press = self.hands.press.take().filter(|press| press.keeps);
         if let Some(press) = &press {
             self.desk.keep_pill(Some(press.window));
+            self.hands.opened = Some((Instant::now(), press.from));
             self.dirty = true;
         }
         press.is_some()
@@ -136,6 +152,7 @@ impl Wm {
         let window = self.hands.touched.take().filter(|_| self.hands.rim.is_some());
         if window.is_some() {
             self.desk.keep_pill(window);
+            self.hands.opened = Some((Instant::now(), self.clocks.finger.into()));
             self.dirty = true;
         }
     }

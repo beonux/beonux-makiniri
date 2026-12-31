@@ -136,6 +136,28 @@ class PillTests(Trial):
             (after,) = self.ask("Windows")["Ok"]["Windows"]
             self.assertNotEqual(after["layout"]["window_size"][0], before)
 
+    def test_a_double_click_on_the_handle_chooses_nothing(self):
+        """The pill lies under the second press by then. A finger does the same, and a press that comes later counts."""
+        with pointer() as click, glass() as tap:
+            for press, words in ((click, ["button 0x110 1", "button 0x110 0"]), (tap, ["down", "up"])):
+                time.sleep(0.3)
+                shown = self.start([sys.executable, str(HERE / "guest.py"), "presses", "pill"])
+                self.assertEqual(shown.stdout.readline(), "waits\n")
+                heard = []
+                threading.Thread(target=heard.extend, args=(map(str.strip, shown.stdout),), daemon=True).start()
+                press(*self.middle_of_handle())
+                time.sleep(0.15)
+                press(*self.middle_of_handle())
+                self.assertIsNotNone(self.pill())
+                self.assertEqual(heard, ["ready"])
+                press(*self.middle_of_handle())
+                time.sleep(0.3)
+                self.assertEqual(heard, ["ready", *words])
+                shown.kill()
+                shown.wait(5)
+                press(0.2, 0.6)
+                self.assertIsNone(self.pill())
+
     def test_a_finger_drags_a_window_by_its_handle(self):
         """Out of its column: it floats where it is let go."""
         with glass() as tap:

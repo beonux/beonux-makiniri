@@ -71,7 +71,8 @@ impl Wm {
             .then(|| Rest::new(event.slot(), location, event.time()));
         self.hands.rim = self.rim_under(event.slot(), location, event.time());
         self.clocks.finger = location.into();
-        let on_handle = self.touches_handle(event.slot(), location, event.time());
+        let again = self.is_second_press(location);
+        let on_handle = self.touches_handle(event.slot(), location, event.time()) || again;
         let mut under = self.under(location);
         let root = under.as_ref().map(|(surface, _)| root(surface));
         let in_menu = root.is_some_and(|root| self.popups.find_popup(&root).is_some());

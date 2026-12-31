@@ -278,13 +278,28 @@ def cover(way, name="dms:spotlight"):
     way.until(0, 0)
 
 
+def shown():
+    """Say when it listens, and come back when the window manager says that a pill is there."""
+    shell = socket.socket(socket.AF_UNIX)
+    shell.connect(os.environ["NIRI_SOCKET"])
+    shell.sendall(b'"EventStream"\n')
+    lines = shell.makefile()
+    lines.readline()
+    print("waits", flush=True)
+    next(line for line in lines if '"BeonuxPillChanged":{"pill":{' in line.replace(" ", ""))
+
+
 def presses(way):
-    """A bar that says when a finger comes and goes, and which button of a mouse is pressed."""
+    """A bar that says when a finger comes and goes, and which button of a mouse is pressed. With "pill" it is the
+    pill, and comes when the shell would draw that."""
+    name, keeps = ("beonux:pill", -1) if sys.argv[2:] == ["pill"] else ("bar", 39)
     mouse, fingers = way.new(), way.new()
     way.send(way.seat, 0, mouse)
     way.send(way.seat, 2, fingers)
     words = {(fingers, 0): "down", (fingers, 1): "up", (fingers, 4): "cancel"}
-    bar(way, told=lambda what, body: words.get(what) or what == (mouse, 3) and "button {2:#x} {3}".format(*struct.unpack("<4I", body)))
+    if name != "bar":
+        shown()
+    bar(way, name, keeps, told=lambda what, body: words.get(what) or what == (mouse, 3) and "button {2:#x} {3}".format(*struct.unpack("<4I", body)))
 
 
 def touch(way):

@@ -252,7 +252,15 @@ impl Wm {
 
     fn button<B: InputBackend>(&mut self, event: &B::PointerButtonEvent) {
         let pointer = self.mouse.clone();
-        if event.state() == ButtonState::Pressed && !pointer.is_grabbed() {
+        let is_down = event.state() == ButtonState::Pressed;
+        if is_down && self.is_second_press(pointer.current_location()) {
+            self.hands.second = true;
+            return;
+        }
+        if !is_down && std::mem::take(&mut self.hands.second) {
+            return;
+        }
+        if is_down && !pointer.is_grabbed() {
             self.clicked(pointer.current_location());
             self.presses_handle(event.button_code(), pointer.current_location(), event.time());
             self.grip(event.button_code(), pointer.current_location(), event.time());

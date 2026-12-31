@@ -9,6 +9,8 @@ All notable changes are recorded here, in the form of
 
 ## [0.0.1] - Unreleased
 
+- Linux: a double click or a double tap on the handle of a window chooses nothing. The pill opened with "Keep in view"
+  under the pointer, and the second press took it.
 - Linux: a line under `cursor` in the settings that does nothing here, such as `hide-when-typing`, is named when they are
   read. It was taken without a word before.
 - `makiniri msg windows` gives the size of a window that is out of sight too, on another workspace or behind one that
