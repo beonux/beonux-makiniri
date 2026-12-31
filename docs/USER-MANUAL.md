@@ -7,7 +7,7 @@ Makiniri arranges your windows in a row, side by side. A new window opens beside
 
 In Beonux, Makiniri starts when you sign in, and there is nothing to set up. Beonux has a bar, a dock and more keys around it: read [Using the shell](https://github.com/beonux/beonux-shell/blob/main/docs/USER-MANUAL.md) instead. On a Mac, read [Makiniri on the Mac](MAC.md).
 
-This page is for another Linux system, where Makiniri comes with these few keys and nothing else on the screen. It was not tried on a computer with another system so far, only its tests ran there.
+This page is for another Linux system. There, Makiniri comes with these few keys and nothing else on the screen. It was not tried on a computer with another system so far, only its tests ran there.
 
 ## Start it
 
@@ -31,13 +31,13 @@ Nothing you had is changed. To go back, leave with **Control + Alt + Delete** an
 | Go to the workspace above or below | Super + Alt + Page Up or Page Down |
 | Leave | Control + Alt + Delete |
 
-On a touchpad or a touch screen, four fingers up show all windows and four fingers down show the desktop.
+On a touchpad or a touch screen, four fingers up show all windows. Four fingers down show the desktop.
 
 With two screens side by side, the row goes on from one to the other. `layout { row-across-screens false; }` gives each screen a row of its own.
 
 ## Choose your own keys and programs
 
-Write `~/.config/makiniri/config.kdl`. It takes the place of the keys above, so begin with a copy of [the list that holds without a file](../linux/src/default.kdl). A small file looks like this:
+Write `~/.config/makiniri/config.kdl`. It takes the place of the keys above. So begin with a copy of [the list that holds without a file](../linux/src/default.kdl). A small file looks like this:
 
 ```kdl
 spawn-at-startup "waybar"
