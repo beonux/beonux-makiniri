@@ -265,10 +265,8 @@ impl Wm {
             self.presses_handle(event.button_code(), pointer.current_location(), event.time());
             self.grip(event.button_code(), pointer.current_location(), event.time());
         }
-        self.note_pill(pointer.current_location());
-        if event.state() == ButtonState::Pressed {
-            self.note_typing(pointer.current_location());
-        } else {
+        self.note_press(pointer.current_location(), is_down);
+        if !is_down {
             self.end_typing();
         }
         let (serial, time) = (SERIAL_COUNTER.next_serial(), event.time());

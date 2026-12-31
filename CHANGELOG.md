@@ -21,6 +21,9 @@ All notable changes are recorded here, in the form of
 - Linux: the ring around the window in use has the accent of the look: dark with a white line beside it by day, pale with
   a black one at night. Before, it was pale in both, and hard to see on a light window.
 - Linux: a window that is left out of a shared picture, such as the one for a password, leaves no shadow there either.
+- Linux: a yes to an agent counts only for a press that began a second after the picture of the question came, on a screen that
+  is on. No other program can lie over a question, and signs that nobody can see are written as their number.
+- Linux: after three noes to a tool within a minute, no other one is asked for a minute.
 - Linux: a question when an agent wants to call a tool, for the guard that stands between them. A yes counts only after a
   press on it, and there is one question at a time.
 - The third-party packages of the Linux part are listed, and the gate fails when one is added. CI also builds that part

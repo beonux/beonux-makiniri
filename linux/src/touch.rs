@@ -87,8 +87,7 @@ impl Wm {
         }
         self.near_edge(location, under.as_ref().map(|(surface, _)| surface), true);
         under = under.filter(|_| !on_handle);
-        self.note_pill(location);
-        self.note_typing(location);
+        self.note_press(location, true);
         let down = DownEvent {
             slot: event.slot(),
             location,
@@ -187,7 +186,7 @@ impl Wm {
         self.lifted();
         self.end_typing();
         self.tapped();
-        self.note_pill(self.clocks.finger.into());
+        self.note_press(self.clocks.finger.into(), false);
         let up = UpEvent {
             slot: event.slot(),
             serial: SERIAL_COUNTER.next_serial(),

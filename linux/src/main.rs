@@ -42,6 +42,7 @@ mod places;
 mod plain;
 mod png;
 mod pointers;
+mod presses;
 mod rest;
 mod rings;
 mod round;

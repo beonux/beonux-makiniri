@@ -35,7 +35,7 @@ class ToolTests(Agents):
         time.sleep(1.2)
         return shown
 
-    def question(self):
+    def open_question(self):
         """What a shell that begins to listen hears of the question."""
         with socket.socket(socket.AF_UNIX) as shell:
             shell.connect(self.env["NIRI_SOCKET"])
@@ -60,7 +60,7 @@ class ToolTests(Agents):
     def test_no_program_allows_a_tool(self):
         """Neither the guard, nor the program with the question without a press on it."""
         guard = self.asks()
-        self.assertEqual({**CALL, "serial": 1}, self.question())
+        self.assertEqual({**CALL, "serial": 1}, self.open_question())
         yes = {"Answer": {"serial": 1, "said": "once"}}
         with pointer() as go:
             shown = self.start([sys.executable, str(HERE / "guest.py"), "tool"])
@@ -79,7 +79,7 @@ class ToolTests(Agents):
             self.assertEqual(self.says(shown, "once", 9), "not_granted", "another question")
             self.assertEqual(self.says(shown, "once", 1), "Ok")
         self.assertEqual(self.hears(guard), "once")
-        self.assertIsNone(self.question())
+        self.assertIsNone(self.open_question())
 
     def test_a_finger_and_the_return_key_allow_a_tool_too(self):
         """Each on the question."""
@@ -112,7 +112,7 @@ class ToolTests(Agents):
         guard.lines.close()
         guard.socket.close()
         time.sleep(0.3)
-        self.assertIsNone(self.question(), "the guard is gone")
+        self.assertIsNone(self.open_question(), "the guard is gone")
         self.assertEqual(Connection(self).begin(), "Handled")
         self.assertEqual(Connection(self).ask_for_tool({"Ask": CALL}), "busy")
 
@@ -124,7 +124,7 @@ class ToolTests(Agents):
             go(0.5, 0.03)
             time.sleep(0.2)
             self.assertEqual(self.says(shown, "once", 1), "not_granted")
-        self.assertEqual({**CALL, "serial": 1}, self.question())
+        self.assertEqual({**CALL, "serial": 1}, self.open_question())
         self.assertIsNotNone(guard)
 
     def test_a_locked_screen_asks_nothing_about_tools(self):

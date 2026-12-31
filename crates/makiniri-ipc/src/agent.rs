@@ -102,15 +102,36 @@ impl Agent {
 
 /// A name as a person can read it: on one line, not too long, and without
 /// the signs that turn or hide the letters beside them.
-pub(crate) fn readable(name: &str, longest: usize) -> String {
+fn readable(name: &str, longest: usize) -> String {
     let seen: String = name.chars().filter(|c| !is_hidden(*c)).take(longest).collect();
     seen.trim().to_owned()
 }
 
+/// The same text with a code in the place of each sign that nobody can see:
+/// two that differ in one of them do not look the same.
+pub(crate) fn spelled(text: &str, stays: char) -> String {
+    let mut seen = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c != stays && is_hidden(c) {
+            seen.extend(["‹U+", &format!("{:04X}", u32::from(c)), "›"]);
+        } else {
+            seen.push(c);
+        }
+    }
+    seen
+}
+
 /// Whether this sign cannot be seen, or turns or hides the letters beside it.
-pub(crate) fn is_hidden(c: char) -> bool {
+/// The list is that of Unicode for signs that a program may leave out when it
+/// draws, with those that end a line or stand for nothing.
+fn is_hidden(c: char) -> bool {
     c.is_control()
-        || matches!(c, '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
+        || matches!(c,
+            '\u{AD}' | '\u{34F}' | '\u{61C}' | '\u{115F}'..='\u{1160}' | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}'
+            | '\u{FFA0}' | '\u{FFF0}'..='\u{FFFB}' | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}' | '\u{E0000}'..='\u{E0FFF}')
 }
 
 /// What the shell shows of an agent.

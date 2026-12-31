@@ -54,7 +54,7 @@ pub struct Card {
     /// False while another session has the screens.
     pub active: bool,
     /// Every screen sleeps, also one that connects now.
-    asleep: bool,
+    pub asleep: bool,
 }
 
 impl Card {

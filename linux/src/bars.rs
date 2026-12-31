@@ -7,7 +7,12 @@
 use std::cell::Cell;
 
 use crate::{draw::Eyes, kept::kept};
-use crate::{named, typing, wm::Wm};
+use crate::{
+    named,
+    presses::{AGENT, TOOL},
+    typing,
+    wm::Wm,
+};
 use smithay::{
     backend::renderer::utils::with_renderer_surface_state,
     desktop::{LayerMap, LayerSurface, PopupKind, WindowSurfaceType, layer_map_for_output},
@@ -179,11 +184,17 @@ impl Wm {
 
 /// The bars of one layer, the front first. The keyboard on the screen and its
 /// button come before all others: a person who has only a finger could not
-/// type into a launcher that covers them.
+/// type into a launcher that covers them. Next come the questions of the
+/// desktop: nobody may lay a picture of their own over one that lets a press
+/// go through to it.
 pub fn in_front(map: &LayerMap, layer: Layer) -> Vec<LayerSurface> {
-    let typed = |bar: &LayerSurface| bar.namespace().starts_with(typing::NAME);
-    let (mut bars, others): (Vec<_>, Vec<_>) = map.layers_on(layer).rev().cloned().partition(typed);
-    bars.extend(others);
+    let place = |bar: &LayerSurface| match bar.namespace() {
+        name if name.starts_with(typing::NAME) => 0,
+        AGENT | TOOL => 1,
+        _ => 2,
+    };
+    let mut bars: Vec<_> = map.layers_on(layer).rev().cloned().collect();
+    bars.sort_by_key(place);
     bars
 }
 

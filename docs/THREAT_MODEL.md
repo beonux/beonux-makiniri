@@ -47,7 +47,7 @@ Figure 1. Who asks the window manager. A program in a sandbox gets the least, an
 | T4 | A program in a sandbox draws over others, locks the screen or reads the clipboard | These ways are not offered to it | `trusted` in [named.rs](../linux/src/named.rs); `test_a_sandbox_sees_less` in [programs_test.py](../linux/tests/programs_test.py) |
 | T5 | A program takes pictures of the screen without a question | With `pictures-by` in the settings, only the named programs may, and only when all that started them are named. The picture of one window over the socket has the same rule, and an agent takes none there | [named.rs](../linux/src/named.rs), [shell.rs](../linux/src/shell.rs) and their tests |
 | T6 | A program draws a false question of the desktop | Names that begin with `beonux:` are for the named programs | `may_draw` in [named.rs](../linux/src/named.rs) |
-| T7 | A program answers a question for the person | Only a press of a person on the question counts | `test_no_program_answers_for_the_person` in [agent_test.py](../linux/tests/agent_test.py), `test_no_program_approves` in [pill_test.py](../linux/tests/pill_test.py), `test_no_program_allows_a_tool` in [tool_test.py](../linux/tests/tool_test.py) |
+| T7 | A program answers a question for the person | Only a press of a person on the question counts, and only one that began a second after its picture came. No other program can lie over it | `test_no_program_answers_for_the_person` in [agent_test.py](../linux/tests/agent_test.py), `test_no_program_approves` in [pill_test.py](../linux/tests/pill_test.py), `test_no_program_allows_a_tool` in [tool_test.py](../linux/tests/tool_test.py), [question_attack_test.py](../linux/tests/question_attack_test.py) |
 | T8 | An agent sees or does more than it was allowed | It works only after a yes, waits when the person touches anything, and ends at the lock. Terminals and System Settings are closed to it | [agent_test.py](../linux/tests/agent_test.py), [acts_test.py](../linux/tests/acts_test.py); the rule is proved in [agent](../crates/makiniri-rules/proofs/anneal/agent) |
 | T9 | A program types through the keyboard on the screen | Its keys count only while a finger is on it | `test_nobody_types_without_a_finger` in [typing_test.py](../linux/tests/typing_test.py) |
 | T10 | A program sends endless lines to the socket | A line ends at 64 KiB, and at most 4 MiB wait for a program that does not read | [pipes.rs](../crates/makiniri-ipc/src/pipes.rs) |
@@ -59,7 +59,9 @@ Figure 1. Who asks the window manager. A program in a sandbox gets the least, an
 
 - **A program of the same person, outside of a sandbox.** It can lock the
   screen and read the clipboard. It can also get around `pictures-by`, by
-  letting systemd start a named program. Only a sandbox is a wall
+  letting systemd start a named program. The same way gives it the names
+  that begin with `beonux:`, so it could also draw a question that nobody
+  sees and take a click as a yes. Only a sandbox is a wall
   ([named.rs](../linux/src/named.rs)).
 - **Settings without `pictures-by`.** Then each program outside of a
   sandbox may take pictures, and draw the names that begin with `beonux:`.

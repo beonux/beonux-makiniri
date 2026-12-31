@@ -111,9 +111,18 @@ impl Wm {
         }
     }
 
+    /// A button or a finger goes down or up here, and whoever counts presses
+    /// has to know.
+    pub fn note_press(&mut self, at: Point<f64, Logical>, down: bool) {
+        self.note_agent(at, down);
+        self.note_pill(at);
+        if down {
+            self.note_typing(at);
+        }
+    }
+
     /// A button of the mouse goes down or up over the pill.
-    pub fn note_pill(&mut self, at: Point<f64, Logical>) {
-        self.note_agent(at);
+    fn note_pill(&mut self, at: Point<f64, Logical>) {
         let under = self.under(at).map(|(surface, _)| surface);
         let pill = under.filter(|s| self.bar_name(s).as_deref() == Some(NAME));
         let owner = pill.and_then(|s| s.client()?.get_credentials(&self.display).ok());

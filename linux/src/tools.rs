@@ -8,21 +8,26 @@
 //! presses on one and means the other. The answer goes to the connection
 //! that asked. A yes counts only after a press of a person on the question.
 
-use crate::{agent::READ, wm::Wm};
+use crate::{presses::TOOL, wm::Wm};
 use makiniri_ipc::{Call, Said, Tool, failed, handled, tool_answered, tool_changed};
+use makiniri_rules::agent::{Event, Grant};
 use std::time::{Duration, Instant};
 
-/// The shell's own name for the surface with this question.
-const QUESTION: &str = "beonux:tool";
 /// The guard waits two minutes. Before that, a question without an answer
 /// goes away.
 const WAIT: Duration = Duration::from_secs(110);
+/// A person who says no this often is asked nothing for a minute: a question
+/// takes the keyboard, and an agent that goes on would keep them from working.
+const NOES: usize = 3;
+const REST: Duration = Duration::from_secs(60);
 
 /// The question there is, and how many there were.
 #[derive(Default)]
 pub struct Tools {
     serial: u64,
     open: Option<Open>,
+    /// When the person last said no, the newest at the end.
+    noes: Vec<Instant>,
 }
 
 /// A question that waits for the person.
@@ -32,12 +37,25 @@ struct Open {
     since: Instant,
     /// Since when it is on the screen.
     read: Option<Instant>,
+    /// An agent was at work on the desktop when it came.
+    works: bool,
 }
 
 impl Tools {
     /// Whether a question waits for the person.
     pub fn asks_now(&self) -> bool {
         self.open.is_some()
+    }
+
+    /// Since when a person can read the question.
+    pub fn read(&self) -> Option<Instant> {
+        self.open.as_ref()?.read
+    }
+
+    /// Whether the person has said no so often that they want to be left alone.
+    fn rests(&mut self) -> bool {
+        self.noes.retain(|then| then.elapsed() < REST);
+        self.noes.len() >= NOES
     }
 }
 
@@ -62,12 +80,17 @@ impl Wm {
         if self.agents.tools.asks_now() || self.agents.asks_now() {
             return failed("busy: another question waits for the person");
         }
+        if self.agents.tools.rests() {
+            return failed("refused: the person has just said no several times");
+        }
+        let works = self.agents.is(Grant::Working);
         self.agents.tools.serial += 1;
         self.agents.tools.open = Some(Open {
             asker: id,
             call,
             since: Instant::now(),
             read: None,
+            works,
         });
         self.tell_of_tool();
         handled()
@@ -83,9 +106,14 @@ impl Wm {
         else {
             return nobody("there is no such question");
         };
-        let read = open.read.is_some_and(|since| since.elapsed() >= READ);
-        if said != Said::No && !(self.agent_pressed(pid, |name| name == QUESTION) && read) {
+        let works = open.works;
+        if said == Said::No {
+            self.agents.tools.noes.push(Instant::now());
+        } else if !self.agent_pressed(pid, Some(TOOL)) {
             return nobody("only a person can allow this, on the question");
+        } else if works && self.agents.is(Grant::Paused) {
+            // The hand that said yes to a tool did not take the desktop back.
+            self.agent_begins(Event::Resume);
         }
         self.end_tool(Some(said));
         handled()
@@ -101,14 +129,12 @@ impl Wm {
 
     /// See what time and others did to the question.
     pub fn check_tool(&mut self) {
-        let shows = self.agents.tools.asks_now() && self.shows_part(QUESTION);
+        let since = self.read_since(TOOL, self.agents.tools.read());
         let is_locked = self.locked.state.hides();
         let Some(open) = &mut self.agents.tools.open else {
             return;
         };
-        if shows {
-            open.read.get_or_insert_with(Instant::now);
-        }
+        open.read = since;
         if is_locked || !self.shell.is_here(open.asker) || open.since.elapsed() >= WAIT {
             self.end_tool(None);
         }

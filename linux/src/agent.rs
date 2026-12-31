@@ -15,6 +15,7 @@ use crate::{
     acts::{No, Shown},
     kept::kept,
     noted::Noted,
+    presses::{AGENT, Press},
     terminals::{Kind, brings_yes},
     tools::Tools,
     wm::Wm,
@@ -25,12 +26,6 @@ use makiniri_desk::{
 };
 use makiniri_ipc::{Agent, Asks, agent_changed, agent_state, agent_windows, failed, handled};
 use makiniri_rules::agent::{Event, Grant};
-use smithay::{
-    backend::input::{KeyState, Keycode},
-    desktop::layer_map_for_output,
-    reexports::wayland_server::{Resource, protocol::wl_surface::WlSurface},
-    utils::{Logical, Point},
-};
 use std::{
     cell::RefCell,
     collections::BTreeMap,
@@ -38,20 +33,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The shell's own name for the surface with the question.
-const QUESTION: &str = "beonux:agent";
-/// Nobody reads a question faster: an earlier press was meant for what was
-/// there before.
-pub const READ: Duration = Duration::from_secs(1);
 /// So long after a person last used the desktop, the agent may begin.
 const QUIET: Duration = Duration::from_secs(1);
 /// A question without an answer is a no after this time, and after a no
 /// there is no other question for as long.
 const WAIT: Duration = Duration::from_secs(60);
-/// How long a press counts: the shell answers it at once.
-const PRESS: Duration = Duration::from_secs(1);
-/// Return, space and Enter on the number pad, as xkb counts keys.
-const CHOOSES: [u32; 3] = [36, 65, 104];
 
 /// The one that asked last, and how it stands.
 pub struct Agents {
@@ -68,8 +54,8 @@ pub struct Agents {
     used: Instant,
     /// The person has just answered, and still moves the pointer.
     begins: bool,
-    /// The last press on a part of the shell: when, whose, and on what.
-    press: Option<(Instant, i32, String)>,
+    /// The last press on a part of the shell.
+    pub press: Option<Press>,
     /// Connections that were refused, and with which word.
     refused: BTreeMap<u64, &'static str>,
     /// When the person last said no.
@@ -144,6 +130,11 @@ impl Agents {
     /// Whether the person allowed more than looking.
     pub fn may_use(&self) -> bool {
         self.asks.uses
+    }
+
+    /// Whether the permission stands so.
+    pub fn is(&self, grant: Grant) -> bool {
+        self.grant == grant
     }
 
     /// The program with the Stop button.
@@ -273,9 +264,8 @@ impl Wm {
             }
             return handled();
         };
-        let read = self.agents.read.is_some_and(|since| since.elapsed() >= READ);
         let is_stranger = terminal && !brings_yes(pid, self.agents.shell);
-        if is_stranger || !self.agent_pressed(pid, |name| name == QUESTION) || !read {
+        if is_stranger || !self.agent_pressed(pid, Some(AGENT)) {
             return no("not_granted", "only a person can allow this, on the question");
         }
         if terminal {
@@ -291,8 +281,7 @@ impl Wm {
 
     fn agent_goes_on(&mut self, pid: Option<i32>) -> String {
         let shell = pid.is_some() && pid == self.agents.shell;
-        if self.agents.grant != Grant::Paused || self.agents.asks_now() || !shell || !self.agent_pressed(pid, |_| true)
-        {
+        if self.agents.grant != Grant::Paused || self.agents.asks_now() || !shell || !self.agent_pressed(pid, None) {
             return no("not_granted", "only a person can let an agent go on");
         }
         self.agent_begins(Event::Resume);
@@ -411,19 +400,13 @@ impl Wm {
         if self.agents.terminals.asked().is_none() {
             self.agents.asks.terminal = None;
         }
-        if self.agents.asks_now() && self.agents.read.is_none() && self.shows_part(QUESTION) {
-            self.agents.read = Some(Instant::now());
+        if self.agents.asks_now() {
+            self.agents.read = self.read_since(AGENT, self.agents.read);
         }
         let holds = !self.keyboard.pressed_keys().is_empty() || self.mouse.is_grabbed();
         if self.agents.begins && !holds && self.agents.used.elapsed() >= QUIET {
             self.agents.begins = false;
         }
-    }
-
-    /// Whether a part of the shell with this name is on a screen.
-    pub fn shows_part(&self, name: &str) -> bool {
-        let shows = |output| layer_map_for_output(output).layers().any(|l| l.namespace() == name);
-        self.outputs().iter().any(shows)
     }
 
     fn tell_of_agent(&mut self) {
@@ -445,39 +428,6 @@ impl Wm {
         let told = self.agents.told.0.as_ref();
         let silent = told.filter(|_| is_agent).map(Asks::without_title);
         agent_changed(silent.as_ref().or(told))
-    }
-
-    /// A button or a finger went down or up here.
-    pub fn note_agent(&mut self, at: Point<f64, Logical>) {
-        if let Some((surface, _)) = self.under(at) {
-            self.press_on(&surface);
-        }
-    }
-
-    /// Return and space press the button that has the keyboard.
-    pub fn note_agent_key(&mut self, code: Keycode, state: KeyState) {
-        let chooses = state == KeyState::Pressed && CHOOSES.contains(&code.raw());
-        if let Some(surface) = self.keyboard.current_focus().filter(|_| chooses) {
-            self.press_on(&surface);
-        }
-    }
-
-    fn press_on(&mut self, surface: &WlSurface) {
-        let owner = surface.client().and_then(|c| c.get_credentials(&self.display).ok());
-        let layer = self.layer_of(surface);
-        self.agents.press = owner
-            .zip(layer)
-            .map(|(owner, layer)| (Instant::now(), owner.pid, layer.namespace().to_owned()));
-    }
-
-    /// Whether a person has just pressed something that this program drew.
-    /// One press is good for one answer.
-    pub fn agent_pressed(&mut self, asker: Option<i32>, on: fn(&str) -> bool) -> bool {
-        let press = self
-            .agents
-            .press
-            .take_if(|(_, owner, name)| asker == Some(*owner) && on(name));
-        press.is_some_and(|(when, ..)| when.elapsed() < PRESS)
     }
 }
 

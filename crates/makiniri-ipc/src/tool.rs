@@ -6,7 +6,7 @@
 //! call. The question belongs to the connection on which the guard asked.
 
 use crate::{
-    agent::{NAME, is_hidden, readable},
+    agent::{NAME, spelled},
     json::{Value, map},
 };
 
@@ -85,24 +85,31 @@ impl Tool {
 
 impl Call {
     fn read(ask: &Value) -> Option<Self> {
-        let name = |part, longest| {
-            let name = readable(ask.get(part)?.text()?, longest);
-            (!name.is_empty()).then_some(name)
-        };
+        let text = |part| ask.get(part)?.text();
+        // What an agent calls itself is no more than its word, so a long one may be cut.
+        let agent: String = text("agent")?.trim().chars().take(NAME).collect();
         Some(Self {
-            server: name("server", TOOL)?,
-            agent: name("agent", NAME)?,
-            tool: name("tool", TOOL)?,
-            about: lines(ask.get("about")?.text()?),
+            server: name(text("server")?)?,
+            agent: name(&agent)?,
+            tool: name(text("tool")?)?,
+            about: lines(text("about")?),
         })
     }
 }
 
-/// A text of several lines, each without the signs that hide something. One
-/// that is too long says so.
+/// A name as a person can tell it from others. A longer one than there can be
+/// is refused and not cut: another one could have the same beginning.
+fn name(text: &str) -> Option<String> {
+    let name = text.trim();
+    let fits = !name.is_empty() && name.chars().count() <= TOOL;
+    fits.then(|| spelled(name, ' '))
+}
+
+/// A text of several lines, each with a code for a sign that hides something.
+/// One that is too long says so.
 fn lines(text: &str) -> String {
-    let hidden = |c: &char| *c != '\n' && is_hidden(*c);
-    let mut seen = text.chars().filter(|c| !hidden(c));
+    let text = spelled(text, '\n');
+    let mut seen = text.chars();
     let mut shown: String = seen.by_ref().take(ABOUT).collect();
     if seen.next().is_some() {
         shown.push('…');
@@ -135,7 +142,7 @@ pub fn tool_answered(said: Option<Said>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Call, Said, Tool, tool_answered, tool_changed};
+    use super::{Call, NAME, Said, TOOL, Tool, tool_answered, tool_changed};
     use crate::Request;
 
     fn read(line: &str) -> Option<Tool> {
@@ -178,7 +185,7 @@ mod tests {
             r#"{"Ask":{"server":"files","agent":"Codex","tool":"read_file"}}"#,
             r#"{"Ask":{"server":"files","agent":"Codex","tool":7,"about":""}}"#,
             r#"{"Ask":{"server":"files","agent":"Codex","tool":"x","about":7}}"#,
-            r#"{"Ask":{"server":"files","agent":"\u202E","tool":"x","about":""}}"#,
+            r#"{"Ask":{"server":"files","agent":" ","tool":"x","about":""}}"#,
             r#"{"Ask":{"server":" ","agent":"Codex","tool":"x","about":""}}"#,
             r#"{"Answer":{"serial":3,"said":"always"}}"#,
             r#"{"Answer":{"serial":3,"said":true}}"#,
@@ -192,8 +199,22 @@ mod tests {
 
     #[test]
     fn a_call_cannot_hide_what_it_does() {
-        assert_eq!(asked(r"a\u202Eb\u200Bc\u0007d"), Some(Tool::Ask(call("abcd"))));
+        let spelled = "a‹U+202E›b‹U+200B›c‹U+0007›d";
+        assert_eq!(asked(r"a\u202Eb\u200Bc\u0007d"), Some(Tool::Ask(call(spelled))));
         let long = "x".repeat(1200);
+        let named = |tool: usize| {
+            let tool = "x".repeat(tool);
+            read(&format!(
+                r#"{{"Ask":{{"server":"files","agent":"{long}","tool":"{tool}","about":""}}}}"#
+            ))
+        };
+        assert_eq!(named(TOOL + 1), None);
+        let longest = Call {
+            agent: "x".repeat(NAME),
+            tool: "x".repeat(TOOL),
+            ..call("")
+        };
+        assert_eq!(named(TOOL), Some(Tool::Ask(longest)));
         assert_eq!(asked(&long), Some(Tool::Ask(call(&long))));
         assert_eq!(asked(&format!("{long}y")), Some(Tool::Ask(call(&format!("{long}…")))));
     }
