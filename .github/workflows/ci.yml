@@ -146,6 +146,11 @@ jobs:
           sudo modprobe uinput
           # The share may only rise.
           python3 tests/every.py 98.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # pinned
+        with:
+          toolchain: "1.88"
+      - name: The oldest Rust that Cargo.toml promises
+        run: cargo +1.88 check --locked
 
   anneal:
     # It brings a compiler and Lean of its own, both of a fixed version.

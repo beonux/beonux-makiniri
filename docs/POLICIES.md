@@ -21,16 +21,22 @@ that is not supported.
 ## Minimum toolchains
 
 - **Rust 1.85** (edition 2024), declared as `rust-version` and built by
-  CI. It rises only for a language or standard-library feature the code
+  CI. The window manager for Linux needs **Rust 1.88**, the minimum of
+  Smithay ([ADR 0003](adr/0003-smithay.md)); CI builds it with that one
+  too. Either rises only for a language or standard-library feature the code
   uses, in a release whose CHANGELOG says so.
 - **Swift 6.0** language mode, built with the Xcode that supports the
   newest qualified macOS.
 
 ## Dependencies
 
-None at runtime (plan D13). `.dependency-baseline` lists every
-third-party package `Cargo.lock` may hold, and is empty; the Swift
-package declares no dependencies. Development tools (SwiftLint, reuse,
+The Mac app, the layout, the rules and the messages have none at runtime
+(plan D13). `.dependency-baseline` lists every third-party package
+`Cargo.lock` may hold, and is empty; the Swift package declares no
+dependencies. The window manager for Linux stands on Smithay, which talks
+to the graphics chip, the devices and the programs. With what Smithay needs
+itself, that is 115 packages. `linux/.dependency-baseline` lists them, and
+`cargo xtask source` fails when one is added or a line is left over. Development tools (SwiftLint, reuse,
 typos) are installed, never linked.
 
 The fuzz targets are the one exception, and never reach a build anyone
@@ -51,11 +57,15 @@ pinned by GitHub; no advisory was published for either on that date.
 
 `cargo xtask ci` holds, on every change:
 
-- **Coverage:** every Rust source file at 100% of regions, functions
+- **Coverage:** every Rust source file outside `linux/` at 100% of regions, functions
   and lines, measured with rustc's instrumentation and the toolchain's
   `llvm-tools` (`cargo xtask coverage`). The one exemption is the gate's
   own driver, `crates/xtask/src/main.rs`, which runs the coverage run
   itself; its decisions live in tested modules.
+- **Coverage on Linux:** 98.1 % of the lines of the window manager, on
+  virtual screens with a virtual pointer, finger and keyboard
+  (`linux/tests/every.py`). The rest is open work (plan P1.25). The
+  number may only rise.
 - **Swift coverage:** every Swift source file at 100% of regions,
   functions and lines, executables included (`cargo xtask swift`). Each
   executable's `main.swift` is one call into a library target; window

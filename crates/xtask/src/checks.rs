@@ -62,22 +62,35 @@ fn write_calls(path: &str, text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Third-party packages in `Cargo.lock` that the baseline does not list.
+/// The packages in a lockfile that come from elsewhere.
+fn third_party(lock: &str) -> Vec<&str> {
+    lock.split("[[package]]")
+        .filter(|block| block.contains("\nsource = "))
+        .filter_map(|block| block.lines().find_map(|l| l.strip_prefix("name = ")))
+        .map(|name| name.trim_matches('"'))
+        .collect()
+}
+
+/// Third-party packages in the `Cargo.lock` of `folder` that its baseline
+/// does not list, and those listed there that are gone from the lock.
 /// Workspace members carry no `source`, so any package with one is
 /// third-party; the baseline may only shrink (`~/Code/AGENTS.md` 11.4).
-pub fn dependency_baseline(lock: &str, baseline: &str) -> Vec<String> {
+pub fn dependency_baseline(folder: &str, lock: &str, baseline: &str) -> Vec<String> {
     let allowed: Vec<&str> = baseline
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .collect();
-    lock.split("[[package]]")
-        .filter(|block| block.contains("\nsource = "))
-        .filter_map(|block| block.lines().find_map(|l| l.strip_prefix("name = ")))
-        .map(|name| name.trim_matches('"'))
+    let there = third_party(lock);
+    let new = there
+        .iter()
         .filter(|name| !allowed.contains(name))
-        .map(|name| format!("Cargo.lock: third-party package `{name}` is not in .dependency-baseline (D13)"))
-        .collect()
+        .map(|name| format!("{folder}Cargo.lock: third-party package `{name}` is not in .dependency-baseline (D13)"));
+    let gone = allowed
+        .iter()
+        .filter(|name| !there.contains(name))
+        .map(|name| format!("{folder}.dependency-baseline: `{name}` is not used any more, take the line out"));
+    new.chain(gone).collect()
 }
 
 /// Every model command the key guide binds (`command: "..."` and the
@@ -203,8 +216,12 @@ mod tests {
     #[test]
     fn third_party_package_outside_baseline_is_refused() {
         let lock = "[[package]]\nname = \"xtask\"\nversion = \"0.0.1\"\n\n[[package]]\nname = \"regex\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
-        assert_eq!(dependency_baseline(lock, "").len(), 1);
-        assert_eq!(dependency_baseline(lock, "# reason\nregex\n"), Vec::<String>::new());
+        assert_eq!(dependency_baseline("linux/", lock, "").len(), 1);
+        assert_eq!(dependency_baseline("", lock, "# reason\nregex\n"), Vec::<String>::new());
+        assert_eq!(
+            dependency_baseline("linux/", lock, "regex\nserde\n"),
+            ["linux/.dependency-baseline: `serde` is not used any more, take the line out"]
+        );
     }
 
     #[test]

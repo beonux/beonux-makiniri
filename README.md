@@ -198,7 +198,7 @@ The window with your passwords and the panels you choose are missing on a screen
 
 ## Configuration
 
-Makiniri reads `~/.config/makiniri/config.kdl`, in the format of niri's file: gaps, widths, rules for apps, keys and corners. A mistake keeps the last good file in use. Beonux starts with [these settings](https://github.com/beonux/beonux-core/blob/main/mkosi.extra/usr/share/beonux/niri/config.kdl), and System Settings changes them for you.
+Makiniri reads `~/.config/makiniri/config.kdl`, and where that is missing `~/.config/niri/config.kdl`, which Beonux writes at the first sign-in. Both have the format of niri's file: gaps, widths, rules for apps, keys and corners. A mistake keeps the last good file in use. Beonux starts with [these settings](https://github.com/beonux/beonux-core/blob/main/mkosi.extra/usr/share/beonux/niri/config.kdl), and System Settings changes them for you, in `~/.config/niri/beonux/`.
 
 [What is read](docs/CONFIG.md) lists every setting, for Linux and for the Mac.
 

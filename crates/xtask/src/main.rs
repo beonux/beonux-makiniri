@@ -142,6 +142,14 @@ fn git_files(root: &Path, pathspec: &str) -> Result<Vec<String>, String> {
     Ok(walk::existing_files(root, &String::from_utf8_lossy(&out.stdout)))
 }
 
+/// What the packages in the lockfile of `folder` get wrong.
+fn packages(root: &Path, folder: &str) -> Result<Vec<String>, String> {
+    let name = format!("{folder}Cargo.lock");
+    let lock = std::fs::read_to_string(root.join(&name)).map_err(|e| format!("{name}: {e}"))?;
+    let baseline = std::fs::read_to_string(root.join(format!("{folder}.dependency-baseline"))).unwrap_or_default();
+    Ok(checks::dependency_baseline(folder, &lock, &baseline))
+}
+
 fn source(root: &Path) -> Result<(), String> {
     let files = git_files(root, ".")?;
     let mut failures = Vec::new();
@@ -156,9 +164,8 @@ fn source(root: &Path) -> Result<(), String> {
             failures.extend(markdown::check(rel, &text));
         }
     }
-    let lock = std::fs::read_to_string(root.join("Cargo.lock")).map_err(|e| format!("Cargo.lock: {e}"))?;
-    let baseline = std::fs::read_to_string(root.join(".dependency-baseline")).unwrap_or_default();
-    failures.extend(checks::dependency_baseline(&lock, &baseline));
+    failures.extend(packages(root, "")?);
+    failures.extend(packages(root, "linux/")?);
     let readme = std::fs::read_to_string(root.join("README.md")).map_err(|e| format!("README.md: {e}"))?;
     failures.extend(readme::check(&readme));
     let parity = std::fs::read_to_string(root.join("docs/PARITY.md")).ok();

@@ -56,6 +56,16 @@ C ABI).
   chords, so it cannot drift from them. `--list` only reads; `--rescue` moves back windows
   more than half off screen.
 - **makiniri-strip-preview**: the same strip over the fixture apps only.
+- **makiniri** (`linux/`): the window manager for Linux, one process with
+  one thread. It holds the screens, the devices and the Wayland socket,
+  starts the programs that the settings name, and speaks with the shell
+  over a socket of its own (`linux/src/shell.rs`, [IPC.md](IPC.md)). Its
+  loop waits for an event, answers it, and draws once if something changed
+  (`Wm::settle`). `makiniri msg` and `makiniri validate` are the same
+  program, run once from a terminal.
+- **The shell** is not part of this repository. It draws the bar, the
+  questions and the lock screen as an ordinary Wayland program. The window
+  manager counts its answers only after a press of the person.
 
 ## Data
 
