@@ -62,11 +62,17 @@ soak: ## Long run on fixture windows (SOAK=3600 seconds by default); takes the k
 perf: bundle ## Real apps against .perf-budgets, on this Mac only (moves your windows and puts them back)
 	cargo xtask perf
 
-install: bundle ## Install Makiniri.app into ~/Applications (PREFIX=... for another folder)
+# The same word on both systems: the window manager on Linux, the app on a Mac.
+ifeq ($(shell uname -s),Linux)
+install: install-linux
+uninstall: uninstall-linux
+else
+install: bundle ## Install Makiniri.app into ~/Applications (PREFIX=... for another folder); on Linux install-linux
 	scripts/install.sh install
 
-uninstall: ## Remove Makiniri.app, its state, settings and Accessibility grant
+uninstall: ## Remove Makiniri.app, its state, settings and Accessibility grant; on Linux uninstall-linux
 	scripts/install.sh uninstall
+endif
 
 linux: ## Build the window manager for Linux
 	cargo build --release --locked --manifest-path linux/Cargo.toml

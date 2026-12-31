@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // What holds without a settings file, so that a person can always open a terminal and leave.
-// Your own file is ~/.config/niri/config.kdl; docs/CONFIG.md says what it can hold.
+// Your own file is ~/.config/makiniri/config.kdl; docs/CONFIG.md says what it can hold.
 input {
     keyboard {
         numlock

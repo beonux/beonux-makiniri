@@ -9,7 +9,9 @@ corner. The file is optional, for those who keep a niri config:
 
 Makiniri reads `~/.config/makiniri/config.kdl` (or `config.kdl` in the
 folder `MAKINIRI_CONFIG` names), written in niri's own format, and reads
-it again within a second of a save. A file with an error changes
+it again within a second of a save. On Linux it reads
+`~/.config/niri/config.kdl` when there is no file of its own, and the
+settings of Beonux when there is neither. A file with an error changes
 nothing: the last good one stands, and the menu shows the error and its
 line. A setting the file does not name keeps the choice made in
 Settings.
@@ -148,7 +150,7 @@ Makiniri --check-config                          # your config
 Makiniri --check-config ~/.config/niri/config.kdl
 ```
 
-prints each node with its line, `applied` or `ignored` and why (for
+(on Linux `makiniri validate -c FILE`) prints each node with its line, `applied` or `ignored` and why (for
 example, `ignored output: macOS sets each display's mode and scale`),
 and changes nothing. Window rules match by bundle ID: niri's
 `app-id` regular expression is taken when it names one app exactly

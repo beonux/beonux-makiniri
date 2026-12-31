@@ -39,8 +39,9 @@ pub const HELP: &str = "usage: makiniri [-c FILE] [--session]
               and more, or an action such as close-window
   validate    say whether a config file can be read";
 
-/// Where the config file is, under a folder of the person, and ours.
-const OWN: &str = "niri/config.kdl";
+/// Where the config file is, under a folder of the person, and ours. A file
+/// for niri is used as well, and one for makiniri goes before it.
+const OWN: [&str; 2] = ["makiniri/config.kdl", "niri/config.kdl"];
 const OURS: &str = "/usr/share/beonux/niri/config.kdl";
 /// Where the system keeps the keyboard layout that a person chose.
 const SYSTEM: &str = "/etc/vconsole.conf";
@@ -130,14 +131,19 @@ pub fn config_file(asked: Option<&Path>) -> PathBuf {
         // From the root, so that the folders above it can be watched.
         return std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
     }
-    own_file().filter(|p| p.exists()).unwrap_or_else(|| OURS.into())
+    chosen(own_files())
 }
 
-/// Where a person's own config file is, or would be.
-fn own_file() -> Option<PathBuf> {
+/// The first of these files that is there, or else ours.
+fn chosen(own: Vec<PathBuf>) -> PathBuf {
+    own.into_iter().find(|p| p.exists()).unwrap_or_else(|| OURS.into())
+}
+
+/// Where a person's own config file is, or would be, the first choice first.
+fn own_files() -> Vec<PathBuf> {
     let folder = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
     let folder = folder.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")));
-    folder.map(|f| f.join(OWN))
+    folder.map_or_else(Vec::new, |f| OWN.map(|own| f.join(own)).into())
 }
 
 /// Read the config file while the session runs. A person's own one may come
@@ -145,8 +151,10 @@ fn own_file() -> Option<PathBuf> {
 pub fn read_now(asked: Option<&Path>) -> (Result<Setup, String>, Files) {
     let path = config_file(asked);
     let (setup, mut files) = read(&path);
-    let own = own_file().filter(|own| asked.is_none() && *own != path);
-    files.extend(own.map(|own| (own, None)));
+    if asked.is_none() {
+        let others = own_files().into_iter().filter(|own| *own != path);
+        files.extend(others.map(|own| (own, None)));
+    }
     (setup, files)
 }
 
@@ -295,6 +303,27 @@ mod tests {
     }
 
     #[test]
+    fn a_file_for_makiniri_goes_before_one_for_niri_and_ours_comes_last() {
+        let folder = std::env::temp_dir().join(format!("makiniri-own-{}", std::process::id()));
+        let [first, second] = super::OWN.map(|own| folder.join(own));
+        let chosen = || super::chosen(vec![first.clone(), second.clone()]);
+        assert_eq!(chosen(), std::path::Path::new(super::OURS));
+        for file in [&second, &first] {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "").unwrap();
+            assert_eq!(chosen(), *file);
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    // The first name chooses the portals, and those of niri are for GNOME's window manager.
+    #[test]
+    fn the_session_is_beonux_first_and_speaks_as_niri_does() {
+        let session = include_str!("../session/beonux.desktop");
+        assert!(session.lines().any(|line| line == "DesktopNames=Beonux;niri"));
+    }
+
+    #[test]
     fn the_keyboard_of_the_system_is_among_the_files() {
         let path = std::env::temp_dir().join(format!("makiniri-{}.kdl", std::process::id()));
         std::fs::write(&path, "input { keyboard { xkb { layout \"gb\"; }; }; }").unwrap();
@@ -320,6 +349,16 @@ mod tests {
         };
         assert!(setup.does(held(false, false, true), "Return", false).is_some());
         assert!(setup.does(held(true, true, false), "Delete", false).is_some());
+    }
+
+    #[test]
+    fn the_file_that_the_manual_shows_can_be_used_as_it_is() {
+        let manual = include_str!("../../docs/USER-MANUAL.md");
+        let (_, rest) = manual.split_once("```kdl\n").unwrap();
+        let (file, _) = rest.split_once("```").unwrap();
+        let setup = makiniri_desk::setup::Setup::read(file, &|_| None).unwrap();
+        assert_eq!(setup.left, Vec::<String>::new());
+        assert_eq!(setup.keyboard.layout, "fr");
     }
 
     #[test]

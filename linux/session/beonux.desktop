@@ -5,5 +5,6 @@ Name=Beonux
 Comment=The Beonux desktop
 Exec=makiniri-session
 Type=Application
-# The shell and other programs know niri's messages, which ours answers.
-DesktopNames=niri;Beonux
+# Beonux first, so that its own portals are used also where niri is installed.
+# niri as well, because programs know its messages, which ours answers.
+DesktopNames=Beonux;niri

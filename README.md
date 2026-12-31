@@ -93,7 +93,7 @@ make linux
 sudo make install-linux
 ```
 
-It reads `~/.config/niri/config.kdl`, as niri does. Outside Beonux you need such a file: without one there are no shortcuts yet, not even to leave. This was not tried on another distribution so far.
+Super + Enter opens a terminal, and Ctrl + Alt + Delete leaves. [Using Makiniri on Linux](docs/USER-MANUAL.md) has every key and the way over from niri. This was not tried on another distribution so far.
 
 On a Mac, build the app and open it. Then turn on **Tiling** in its menu:
 
@@ -166,7 +166,7 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | Makiniri | Windows that never cover each other | One layout on Beonux and on the Mac | The Beonux image, or a Mac |
 | niri | A scrolling window manager for Linux | The project whose layout and settings Makiniri follows | Linux |
 
-No speed or feature ranking is claimed. [The list of commands](docs/PARITY.md) says what Makiniri has of niri's, one by one.
+No speed or feature ranking is claimed. [The list of commands](docs/PARITY.md) says what Makiniri has of niri's, one by one, and [what differs from niri](docs/COMPARISON.md) helps you choose.
 
 ---
 
@@ -198,7 +198,7 @@ The window with your passwords and the panels you choose are missing on a screen
 
 ## Configuration
 
-Makiniri reads the format of niri's `config.kdl`: gaps, widths, rules for apps, keys and corners. A mistake keeps the last good file in use. Beonux starts with [these settings](https://github.com/beonux/beonux-core/blob/main/mkosi.extra/usr/share/beonux/niri/config.kdl), and System Settings changes them for you.
+Makiniri reads `~/.config/makiniri/config.kdl`, in the format of niri's file: gaps, widths, rules for apps, keys and corners. A mistake keeps the last good file in use. Beonux starts with [these settings](https://github.com/beonux/beonux-core/blob/main/mkosi.extra/usr/share/beonux/niri/config.kdl), and System Settings changes them for you.
 
 [What is read](docs/CONFIG.md) lists every setting, for Linux and for the Mac.
 
@@ -244,7 +244,8 @@ Use the [security policy](SECURITY.md) for vulnerability reports. Keep sensitive
 
 ## Documentation
 
-- [Mac guide](docs/MAC.md)
+- [Using it on Linux](docs/USER-MANUAL.md) and [on the Mac](docs/MAC.md)
+- [What differs from niri](docs/COMPARISON.md)
 - [Settings that are read](docs/CONFIG.md) and [commands](docs/IPC.md)
 - [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/adr/)
 - [Supported systems](docs/POLICIES.md)
