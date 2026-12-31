@@ -93,6 +93,8 @@ make linux
 sudo make install-linux
 ```
 
+It reads `~/.config/niri/config.kdl`, as niri does. Outside Beonux you need such a file: without one there are no shortcuts yet, not even to leave. This was not tried on another distribution so far.
+
 On a Mac, build the app and open it. Then turn on **Tiling** in its menu:
 
 ```sh

@@ -784,6 +784,7 @@ F1 to F14 are from plan 1. F15 onwards come from the design review of
 | F62 | Medium | Security and Supply Chain | Smithay is a commit, not a release. crates.io refuses a package that needs one, and the released 0.7.1 gives 32 errors. It also sets the oldest Rust to 1.88, against 1.85 for the rest | `linux/Cargo.toml`; the build with 0.7.1 by beonux-core, 2026-12-30 | Claimed | P1.23 |
 | F63 | High | Verification and Reliability | Every test and every number for Linux comes from a virtual screen. No real graphics driver, screen, touchpad or lid has been tried | CI run 52764981711; `docs/HARDWARE.md` of beonux-core has no result, 2026-12-30 | Verified | P1.24 |
 | F64 | Medium | Verification and Reliability | 1.96% of the lines on Linux never run in a test, against none on the Mac. `ask.rs`, which asks the person for a yes, is the least covered with 78.12% | CI run 52764981711, 2026-12-30 | Verified | P1.25 |
+| F65 | Low | Product, DX and Observability | `makiniri validate` says nothing about a setting that it does not know, such as `layout { gapz 13; }`: the file counts as good, and the setting does nothing | tried by the session on the test PC, 2026-12-31 | Verified | P1.37 |
 
 ## 7. The Plan
 
@@ -835,6 +836,7 @@ Every item is marked against plan 1. Versions follow `~/Code/AGENTS.md` §3
 | P1.23 A released Smithay | Added | Blocked | Move from the pinned commit to a release, as soon as one has what we use | `cargo publish --dry-run` passes in `linux/` |
 | P1.24 Real computers | Added | Blocked | The table in `docs/HARDWARE.md` of beonux-core, on a PC and on a MacBook Air of 2020 | Each row of the table has a result and the version of the image |
 | P1.25 Every line on Linux | Added | Open | Tests for the lines that never run, `ask.rs` first | `tests/every.py 100` passes in CI |
+| P1.37 Name a setting that nobody knows | Added | Open | Each section says which settings it has, and `validate` names the line of any other | `validate` prints one line for `layout { gapz 13; }` and none for the file that Beonux ships |
 
 ### P2: Differentiators Backed by Research (0.0.21 to 0.0.60)
 
@@ -1593,6 +1595,17 @@ pub fn step(state: &mut State, input: Input, tick_ns: u64) -> StepResult; // eff
 - **Rollback:** revert the commit.
 - **Effort:** M · **Depends on:** none · **Owner:** Sebastien Rousseau
 
+#### P1.37. Name a Setting That Nobody Knows
+
+- **Problem:** a spelling mistake in the settings file is silent (F65).
+- **Test first:** `validate` on `layout { gapz 13; }` prints a line with the
+  number of the line and the name.
+- **Done when:** that test passes, and the file of Beonux and the example of
+  niri print only what Makiniri truly leaves out.
+- **Gate:** the tests of `makiniri-desk` in `make shared`.
+- **Breaking:** no. The file still counts as good.
+- **Rollback:** revert the commit.
+
 Open P2 items are dispositions. Each gets a full block (test first,
 files, interface, effort) when it moves to Next. Order: gestures (after
 P0.8); floats, full screen and tabs; drag; ring and MRU; wishlist;
@@ -1726,7 +1739,7 @@ overview previews; capture motion, if qualified; the shell under D14
 | 0.0.1 (internal) | P0 | P0.1, P0.5, P0.7, P0.9 (documents), P0.11, read-only P0.4, capability slice of P1.10. Done when: licence and governance in place; Rust and Swift build; signed app with permanent bundle id; Start Tiling, Stop Tiling and Capability Report; two fixture apps; zero AX writes before Start Tiling; per-app capability with unknown; private-symbols-off build; OmniWM study; 27.2.1 baseline; clean and upgraded 27.3 verified; `make check` passes. With D17 and D18, also tiling in Makiniri.app, with its first-run slices: first slices of P1.4, P1.5, P1.8 and P1.14 on the main display. No animation, parking, config parser or shell | No | Security and Supply Chain | 2026-12 to 2027-01 |
 | 0.0.1 (first public release, D23; numbered 0.0.1 by D31) | P0 and P1 | Section 10 in full. Code: P1.4 AX notifications in place of the poll, P1.14 recovery journal (restore after a crash, not only on quit), P1.11 observation, P1.10 onboarding and capabilities, P1.13 gate homes, P1.12 signed and notarised installer with Corresponding Source, P1.17 presentation mode, P0.7 remaining controls. Evidence: P0.2 latency study, P0.11 27.3 comparison, P0.10 competitor runs, P1.18 workflows and pilot, the display matrix (D15) | No | All | when section 10 passes; not dated |
 | 0.0.1 (the Linux part, in the first Beonux image) | P1 | P1.20, P1.21, P1.22, P1.24. P1.24 is the owner's; without it the release says that no real computer was tried | No | Performance and Resources; Verification and Reliability | with the image |
-| 0.0.2 (the Linux part) | P1 | P1.23, P1.25 | No | Security and Supply Chain; Verification and Reliability | after 0.0.1 |
+| 0.0.2 (the Linux part) | P1 | P1.23, P1.25, P1.37 | No | Security and Supply Chain; Verification and Reliability | after 0.0.1 |
 | 0.0.3 (internal) | P0 | P0.3 and P0.6, two decision records | No | Performance and Resources | 2027-02 |
 | 0.0.4 (internal) | P1 | P1.1, D27, essential P1.5: one strip, fixed presets, explicit focus, float, one-step undo, Release all | No | Architecture and Features | 2027-02 |
 | 0.0.5 (internal) | P1 | Workspaces, P1.16 reconnect, P1.14 recovery, app policy, first P1.9 inspection commands | No | Verification and Reliability | 2027-03 |
