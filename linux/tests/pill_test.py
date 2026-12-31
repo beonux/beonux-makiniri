@@ -158,6 +158,23 @@ class PillTests(Trial):
                 press(0.2, 0.6)
                 self.assertIsNone(self.pill())
 
+    def test_a_press_that_meets_the_pill_chooses_nothing(self):
+        """The pill came by itself, 0.144 seconds after the pointer. A press that comes later counts."""
+        with pointer() as click:
+            shown = self.start([sys.executable, str(HERE / "guest.py"), "presses", "pill"])
+            self.assertEqual(shown.stdout.readline(), "waits\n")
+            heard = []
+            threading.Thread(target=heard.extend, args=(map(str.strip, shown.stdout),), daemon=True).start()
+            edge = (self.middle_of_handle()[0], 11 / self.high)
+            click(*edge, press=False)
+            time.sleep(0.25)
+            click(*edge)
+            self.assertIsNotNone(self.pill())
+            self.assertEqual(heard, ["ready"])
+            click(*edge)
+            time.sleep(0.3)
+            self.assertEqual(heard, ["ready", "button 0x110 1", "button 0x110 0"])
+
     def test_a_finger_drags_a_window_by_its_handle(self):
         """Out of its column: it floats where it is let go."""
         with glass() as tap:

@@ -23,7 +23,8 @@ use std::{
 const LEFT: u32 = 0x110;
 /// How far a pointer goes before it drags: a hand is never quite still.
 const STILL: f64 = 5.0;
-/// Until when a second press at the same place is one half of a double click.
+/// Until when a press where the pill has just come was not meant for it: as one half of a double click, or on its way
+/// to the window below.
 const DOUBLE: Duration = Duration::from_millis(400);
 /// How far apart the two presses of a double click, or of a double tap, are.
 const APART: f64 = 21.0;
@@ -71,9 +72,9 @@ impl Wm {
         }
     }
 
-    /// Whether this is the second press of a double click on a handle. The
-    /// pill lies there by now, and nobody chose the word that happens to be
-    /// under the pointer.
+    /// Whether this is the second press of a double click on a handle, or one
+    /// that came just after the pill. The pill lies there by now, and nobody
+    /// chose the word that happens to be under the pointer.
     pub fn is_second_press(&mut self, at: Point<f64, Logical>) -> bool {
         self.hands
             .opened

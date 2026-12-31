@@ -35,7 +35,8 @@ pub struct Hands {
     pub press: Option<crate::handle::Press>,
     /// The window whose handle a finger is on.
     pub touched: Option<u32>,
-    /// When and where a handle was last pressed: a second press belongs to it.
+    /// When and where the pill last came under a hand: by a press on a handle, or because the pointer rested. A press
+    /// at once was not meant for it.
     pub opened: Option<(std::time::Instant, smithay::utils::Point<f64, smithay::utils::Logical>)>,
     /// The mouse button is down for that second press, which nobody hears.
     pub second: bool,

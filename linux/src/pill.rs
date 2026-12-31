@@ -101,8 +101,12 @@ impl Wm {
         self.clocks.rest.take().into_iter().for_each(|t| self.events.remove(t));
         if edge.is_some() {
             self.clocks.rest = self.after(if finger { PRESS } else { REST }, |wm| {
+                let was_there = wm.desk.pill().is_some();
                 wm.clocks.rest = None;
                 wm.desk.near_pill(wm.clocks.edge);
+                // A press that was on its way to the window meets the pill now, and chose nothing on it.
+                let here = wm.mouse.current_location();
+                wm.hands.opened = (!was_there).then(|| (Instant::now(), here)).or(wm.hands.opened);
             });
         }
     }

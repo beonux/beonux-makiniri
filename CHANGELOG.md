@@ -21,6 +21,8 @@ All notable changes are recorded here, in the form of
   `makiniri windows` gives. The pictures in the dock were empty before.
 - Linux: the memory for a picture may have longer rows than the picture is wide, as graphics cards like it. Only widths in
   steps of 64 were served before, so most small pictures in the dock stayed empty.
+- Linux: a press just after the pill has come under a resting pointer chooses nothing. A quick click a little above the
+  handle hid the window.
 - Linux and macOS: a window made narrower step by step stops at 377 points, the width of a phone, so that its text can still
   be read. It went down to a twentieth of the screen, where an editor showed two letters in a line.
 - Linux: an accent and a letter write one sign in every app, as ^ and e write ê. GTK left that to the window manager, and the
