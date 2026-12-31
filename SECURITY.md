@@ -11,9 +11,8 @@ script in this repository.
 
 ## Supported versions
 
-0.0.1 to 0.0.6 are internal builds and are not supported. The first
-public candidate and every later release are supported until the next
-release ships.
+There is no release yet. Each release is supported until the next one
+ships.
 
 ## Reporting a vulnerability
 
@@ -38,7 +37,9 @@ given a revised date.
 
 ## Posture
 
-- No third-party runtime code; the Swift package uses only the macOS SDK.
+- The Mac app has no third-party runtime code; its Swift package uses
+  only the macOS SDK. The window manager for Linux stands on Smithay and
+  the packages in `linux/Cargo.lock`, each at a pinned version.
 - No private symbol is called; every build has a public-API baseline.
 - No network access.
 - Signed with a Developer ID and the hardened runtime.

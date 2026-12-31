@@ -3,12 +3,14 @@
 
 # Support
 
-Makiniri has no public release yet. Builds 0.0.1 to 0.0.6 are internal.
+Makiniri has no release yet.
 
-- **Questions and ideas**: GitHub Discussions on the repository.
+- **Questions and ideas**: a GitHub issue.
 - **Bugs**: a GitHub issue, using the bug template, with the output of
   the Capability Report (it names apps and counts windows, never titles).
 - **Security**: never a public issue; see `SECURITY.md`.
 
-Supported: Apple silicon Macs on the macOS builds listed in
+Supported on Linux: the window manager as part of Beonux.
+
+Supported on a Mac: Apple silicon Macs on the macOS builds listed in
 `docs/POLICIES.md`. Intel Macs are not supported.
