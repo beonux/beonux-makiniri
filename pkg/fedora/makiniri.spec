@@ -42,7 +42,9 @@ rows, by keyboard, mouse and touch, on Wayland. The login screen offers it as
 the session Beonux.
 
 %prep
-%setup -q -b 1 -n %{archive}
+%setup -q -n %{archive}
+# The crates come after the source, because both bring a .cargo/config.toml.
+tar -C .. -xf %{SOURCE1}
 
 %build
 export CARGO_NET_OFFLINE=true RUSTFLAGS="--remap-path-prefix=$PWD=/usr/src/%{name}"
