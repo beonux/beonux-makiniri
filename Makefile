@@ -4,7 +4,7 @@
 # Developer tasks. `make check` is the single gate: it runs
 # `cargo xtask ci`, which is every check CI runs.
 
-.PHONY: help check shared coverage bench anneal lean source swift standards bundle baseline install uninstall sbom soak perf demo clean
+.PHONY: help check shared coverage bench anneal lean source swift standards bundle baseline install uninstall sbom soak perf demo clean complexity
 
 # The built window manager, and the picture behind its windows.
 DEMO_PROGRAM ?= linux/target/debug/makiniri
@@ -73,3 +73,7 @@ demo: ## Film the demo of the README (a Linux test machine only)
 clean: ## Remove build output
 	cargo clean
 	rm -rf app/.build build
+
+# It needs rust-code-analysis-cli 0.0.25.
+complexity: ## No function gets harder to read
+	@python3 -I scripts/complexity_check.py

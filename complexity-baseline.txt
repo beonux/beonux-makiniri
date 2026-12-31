@@ -1,0 +1,185 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Functions and files over a limit of the standard. This list may only shrink.
+crates/makiniri-desk/src/cluster.rs::fitting cyclomatic=13 halstead=34.5
+crates/makiniri-desk/src/cluster.rs::open_from cyclomatic=12 halstead=30.5
+crates/makiniri-desk/src/cluster.rs::rings cyclomatic=12 halstead=37.7143
+crates/makiniri-desk/src/cluster.rs::take cyclomatic=17 halstead=33.2571
+crates/makiniri-desk/src/cursor.rs::turn halstead=30.3529
+crates/makiniri-desk/src/float.rs::a_window_dragged_by_its_title_bar_floats_where_it_is_let_go halstead=38.5472
+crates/makiniri-desk/src/float.rs::drag halstead=36.1538
+crates/makiniri-desk/src/float.rs::hold halstead=33
+crates/makiniri-desk/src/glide.rs::<anonymous> halstead=40.3333
+crates/makiniri-desk/src/glide.rs::a_window_that_goes_to_another_screen_is_seen_on_both halstead=33.4074
+crates/makiniri-desk/src/glide.rs::glide cyclomatic=21 halstead=58
+crates/makiniri-desk/src/glide.rs::seen_on halstead=33.6875
+crates/makiniri-desk/src/hand.rs::accent cyclomatic=16
+crates/makiniri-desk/src/hand.rs::for_app cyclomatic=14
+crates/makiniri-desk/src/overview.rs::zoomed_on halstead=35.5
+crates/makiniri-desk/src/part.rs::<anonymous> cognitive=16
+crates/makiniri-desk/src/part.rs::glide halstead=31.5
+crates/makiniri-desk/src/part.rs::parts cognitive=16
+crates/makiniri-desk/src/pill.rs::handle_at halstead=31.8462
+crates/makiniri-desk/src/pill.rs::pill cyclomatic=13
+crates/makiniri-desk/src/rim.rs::held cyclomatic=13 halstead=35.9667
+crates/makiniri-desk/src/rim.rs::rim_at cyclomatic=13 halstead=44.6429
+crates/makiniri-desk/src/ring.rs::corners halstead=32.2241
+crates/makiniri-desk/src/ring.rs::frame halstead=35.9348
+crates/makiniri-desk/src/ring.rs::ring halstead=34.125
+crates/makiniri-desk/src/row.rs::is_clear cyclomatic=11 halstead=37.6923
+crates/makiniri-desk/src/row.rs::step halstead=31.8
+crates/makiniri-desk/src/setup.rs::bind cyclomatic=12
+crates/makiniri-desk/src/setup.rs::does cyclomatic=16
+crates/makiniri-desk/src/setup.rs::key_setting cyclomatic=15
+crates/makiniri-desk/src/setup.rs::screen cyclomatic=13
+crates/makiniri-desk/src/setup.rs::section cyclomatic=29
+crates/makiniri-desk/src/shelf.rs::shelf_on halstead=33.0811
+crates/makiniri-desk/src/shelf.rs::steer cyclomatic=12
+crates/makiniri-desk/src/shelf.rs::the_keys_reach_a_window_put_away_and_bring_it_back halstead=30.3295
+crates/makiniri-desk/src/shell.rs::act cyclomatic=34 halstead=40
+crates/makiniri-desk/src/shell.rs::look cyclomatic=15
+crates/makiniri-desk/src/shell.rs::name_workspace cyclomatic=16 halstead=37.3333
+crates/makiniri-desk/src/shell.rs::workspace cyclomatic=14
+crates/makiniri-desk/src/squeeze.rs::squeeze halstead=30.1765
+crates/makiniri-desk/src/swipe.rs::moved cyclomatic=13 halstead=43.875
+crates/makiniri-desk/src/terminals.rs::a_window_is_open_only_after_a_yes_to_this_very_window cognitive=16 cyclomatic=12 halstead=36.8
+crates/makiniri-desk/src/veil.rs::read cyclomatic=14
+crates/makiniri-desk/src/veil.rs::take cyclomatic=18
+crates/makiniri-ipc/src/act.rs::read cyclomatic=29
+crates/makiniri-ipc/src/agent.rs::read cyclomatic=24
+crates/makiniri-ipc/src/client.rs::line cyclomatic=15
+crates/makiniri-ipc/src/json.rs::word cyclomatic=11
+crates/makiniri-ipc/src/json.rs::write cognitive=16 cyclomatic=13
+crates/makiniri-ipc/src/request.rs::for_work cyclomatic=11
+crates/makiniri-ipc/src/request.rs::parse cyclomatic=20
+crates/makiniri-ipc/src/request.rs::plain cyclomatic=15
+crates/makiniri-ipc/src/request.rs::read cyclomatic=34
+crates/makiniri-ipc/src/request.rs::with_words cyclomatic=34 halstead=32.3333
+crates/makiniri-ipc/src/request_tests.rs::every_action_of_the_shell_is_understood sloc=62
+crates/makiniri-ipc/src/state.rs::answer cyclomatic=13
+crates/makiniri-layout/src/actions_table.rs lines=545
+crates/makiniri-layout/src/actions_tests.rs::words cyclomatic=18
+crates/makiniri-layout/src/bin/makiniri-strip.rs::main cyclomatic=12
+crates/makiniri-layout/src/config.rs::gestures cyclomatic=12
+crates/makiniri-layout/src/config.rs::layout cyclomatic=18
+crates/makiniri-layout/src/config.rs::read cyclomatic=12
+crates/makiniri-layout/src/config_binds.rs::chord cyclomatic=15
+crates/makiniri-layout/src/config_binds.rs::command cyclomatic=12
+crates/makiniri-layout/src/config_rules.rs::judge cyclomatic=14
+crates/makiniri-layout/src/config_rules.rs::rule cyclomatic=11
+crates/makiniri-layout/src/input.rs::parse cyclomatic=11
+crates/makiniri-layout/src/input.rs::seen cyclomatic=11
+crates/makiniri-layout/src/kdl.rs::node cyclomatic=11
+crates/makiniri-layout/src/kdl.rs::nodes cyclomatic=14
+crates/makiniri-layout/src/kdl.rs::skip_between_nodes cyclomatic=11
+crates/makiniri-layout/src/kdl.rs::skip_inline cyclomatic=11
+crates/makiniri-layout/src/kdl.rs::value cyclomatic=17
+crates/makiniri-layout/src/layout.rs::check cyclomatic=14 halstead=38.2258
+crates/makiniri-layout/src/layout.rs::focus_column cyclomatic=15 halstead=44.8636
+crates/makiniri-layout/src/layout.rs::open halstead=30.2273
+crates/makiniri-layout/src/layout_away.rs::float cyclomatic=11 halstead=33.3333
+crates/makiniri-layout/src/layout_display.rs::tidy cyclomatic=13 halstead=33.2727
+crates/makiniri-layout/src/layout_displays.rs::rearrange cyclomatic=17 halstead=32.3438
+crates/makiniri-layout/src/layout_displays.rs::release cyclomatic=11 halstead=46
+crates/makiniri-layout/src/layout_names.rs::focus_workspace_word halstead=34.5
+crates/makiniri-layout/src/layout_names.rs::set_names halstead=31.2143
+crates/makiniri-layout/src/layout_outline.rs::restore halstead=31.7333
+crates/makiniri-layout/src/layout_tests.rs::the_workspace_shown_before_is_one_step_back halstead=32.1176
+crates/makiniri-layout/src/observe.rs::seen cognitive=16 cyclomatic=16 halstead=41.3148
+crates/makiniri-layout/src/observe.rs::stand halstead=35.3333
+crates/makiniri-layout/src/observe.rs::sync halstead=33
+crates/makiniri-layout/src/observe_tests.rs::reorder cyclomatic=17 halstead=44.9048
+crates/makiniri-layout/src/observe_tests.rs::the_watch_holds_what_a_map_of_every_window_would cyclomatic=13
+crates/makiniri-layout/src/protocol.rs::render cyclomatic=12 halstead=32.4848
+crates/makiniri-layout/src/protocol.rs::seen cyclomatic=12
+crates/makiniri-layout/src/protocol.rs::step cyclomatic=14
+crates/makiniri-layout/src/protocol_tests.rs lines=906
+crates/makiniri-layout/src/strip.rs::check cyclomatic=11
+crates/makiniri-layout/src/strip.rs::close_tile halstead=45
+crates/makiniri-layout/src/strip.rs::consume_or_expel halstead=35
+crates/makiniri-layout/src/strip_aside.rs::put_back halstead=41.0455
+crates/makiniri-layout/src/strip_centre.rs::place_view halstead=31.0909
+crates/makiniri-layout/src/strip_flat.rs::push halstead=30.8
+crates/makiniri-layout/src/strip_frames.rs::set_height halstead=33.6923
+crates/makiniri-layout/src/strip_frames.rs::walk halstead=40.8654
+crates/makiniri-layout/src/strip_loose.rs::reframe_loose halstead=39.5294
+crates/makiniri-layout/src/strip_moves.rs::fit_rows halstead=47.925
+crates/makiniri-layout/src/strip_moves.rs::move_right halstead=30.3333
+crates/makiniri-layout/src/strip_pin.rs::pin halstead=36.9231
+crates/makiniri-layout/src/strip_stack.rs::each_in_order halstead=41.4545
+crates/makiniri-layout/src/text.rs::long halstead=31.5333
+crates/makiniri-layout/tests/desktop_properties.rs::switch halstead=33.6
+crates/makiniri-layout/tests/floating_properties.rs::arrange cyclomatic=11
+crates/xtask/src/main.rs::main cyclomatic=16
+crates/xtask/src/main.rs::rust_coverage cyclomatic=16
+crates/xtask/src/main.rs::source cyclomatic=11
+crates/xtask/src/main.rs::swift_coverage cyclomatic=11
+crates/xtask/src/main.rs::write_sbom cyclomatic=13
+crates/xtask/src/markdown.rs::check cognitive=31 cyclomatic=20 halstead=30.42
+crates/xtask/src/perf_run.rs::app_run cyclomatic=13
+crates/xtask/src/perf_run.rs::gate cyclomatic=11
+linux/src/accents.rs::composes cyclomatic=11
+linux/src/acts.rs::agent_does cyclomatic=13
+linux/src/agent.rs::agent_answered cyclomatic=11
+linux/src/agent.rs::agent_asked cyclomatic=16
+linux/src/agent.rs::agent_waited cyclomatic=12
+linux/src/card.rs::find_screens cyclomatic=17
+linux/src/card.rs::open_card cyclomatic=16
+linux/src/dock.rs::tell_change halstead=42.75
+linux/src/draw.rs::draw halstead=43.4444
+linux/src/draw.rs::draw_head cyclomatic=11
+linux/src/draw.rs::pieces cyclomatic=11 halstead=33.5116
+linux/src/draw.rs::window_pieces halstead=35.4583
+linux/src/frost.rs::behind cyclomatic=11
+linux/src/gestures.rs::pinched halstead=33.8333
+linux/src/hand.rs::carry cyclomatic=13
+linux/src/hand.rs::meant cognitive=19 cyclomatic=31 halstead=48.75 sloc=64
+linux/src/handle.rs::held_at cyclomatic=11
+linux/src/input.rs::button cyclomatic=11 halstead=35.5938
+linux/src/input.rs::give_focus cyclomatic=12
+linux/src/input.rs::in_overview cyclomatic=14
+linux/src/input.rs::input cyclomatic=14 halstead=33.0435
+linux/src/input.rs::key cyclomatic=16
+linux/src/input.rs::scrolled halstead=31.3636
+linux/src/input.rs::start cyclomatic=15
+linux/src/input.rs::under cyclomatic=23 halstead=31.7625
+linux/src/main.rs::main cyclomatic=16
+linux/src/pill.rs::near_edge cyclomatic=15
+linux/src/places.rs::corners cyclomatic=13 halstead=48.36
+linux/src/places.rs::crossed halstead=31.9
+linux/src/places.rs::together cyclomatic=12 halstead=42.3409
+linux/src/plain.rs::rows cyclomatic=16
+linux/src/pointers.rs::find cognitive=17 cyclomatic=13
+linux/src/screens.rs::shape halstead=31
+linux/src/session.rs::read cyclomatic=13
+linux/src/share.rs::shared_pieces cyclomatic=13
+linux/src/share.rs::tell halstead=32
+linux/src/shell.rs::answer cyclomatic=16
+linux/src/shell.rs::carry_out cyclomatic=14
+linux/src/shell.rs::read cyclomatic=13
+linux/src/small.rs::shrink halstead=31.25
+linux/src/terminals.rs::agent_asks_terminal cyclomatic=16 halstead=31.125
+linux/src/terminals.rs::judge cyclomatic=11
+linux/src/touch.rs::finger_down cyclomatic=14 halstead=38.16
+linux/src/touch.rs::finger_moves halstead=33.25
+linux/src/typing.rs::hears_field cyclomatic=22
+linux/src/typing.rs::sign cyclomatic=13
+linux/src/typing.rs::tapped cyclomatic=13
+linux/src/windows.rs::<anonymous> cognitive=16
+linux/src/windows.rs::arrive cyclomatic=11
+linux/src/windows.rs::place_windows cognitive=20
+linux/src/windows.rs::sized cyclomatic=11 halstead=33.2308
+linux/src/wm.rs::new sloc=64
+linux/tests/camera.py::main cyclomatic=13
+linux/tests/every.py::main cyclomatic=17
+linux/tests/gone_test.py::test_a_listener_that_reads_late_misses_nothing cyclomatic=11
+linux/tests/guest.py::asks cognitive=28 cyclomatic=17
+linux/tests/guest.py::menu cognitive=17
+linux/tests/keyboard.py::glass cognitive=39 cyclomatic=22 halstead=34.5246
+linux/tests/keyboard.py::hand cognitive=22
+linux/tests/keyboard.py::plugged cyclomatic=14
+linux/tests/keyboard.py::touchpad cyclomatic=17
+linux/tests/programs_test.py lines=532
+linux/tests/typing_test.py::test_an_accent_and_a_letter_write_one_sign cyclomatic=16
+linux/tests/window.py::main cognitive=19 cyclomatic=12
+scripts/check_unsafe.py::main cyclomatic=13
