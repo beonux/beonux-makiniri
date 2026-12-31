@@ -87,19 +87,20 @@ theorem a_window_never_goes_past_its_goals (whole low high at_ : Int) (steps : L
   simp only [Int.zero_mul] at one two
   omega
 
+/-- The last goal there was, from the goal `at` on. -/
+def last (at_ : Int) : List Step → Int
+  | [] => at_
+  | step :: rest => last step.goal rest
+
 /-- When nothing is left of any step, the window is at the last goal. -/
 theorem it_comes_to_rest_at_the_last_goal (whole : Int) (steps : List Step) :
-    ∀ at_ : Int, (∀ step ∈ steps, step.left = 0) →
-      place whole at_ steps = whole * ((steps.getLast?.map Step.goal).getD at_) := by
+    ∀ at_ : Int, (∀ step ∈ steps, step.left = 0) → place whole at_ steps = whole * last at_ steps := by
   induction steps with
-  | nil => intro at_ _; simp [place]
+  | nil => intro at_ _; rfl
   | cons step rest ih =>
     intro at_ none
-    have done := ih step.goal (fun other isIn => none other (List.mem_cons_of_mem _ isIn))
+    have rests := ih step.goal (fun other isIn => none other (List.mem_cons_of_mem _ isIn))
     have nothing := none step (List.mem_cons_self ..)
-    simp only [place, done, nothing, Int.zero_mul, Int.add_zero, Int.sub_zero]
-    cases rest with
-    | nil => simp
-    | cons other more => simp [List.getLast?_cons_cons]
+    simp only [place, last, rests, nothing, Int.zero_mul, Int.add_zero, Int.sub_zero]
 
 end Between
