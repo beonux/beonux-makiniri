@@ -4,6 +4,25 @@
 //! What is decided from plain numbers, so that it is tested without a
 //! screen.
 
+use std::ops::Range;
+
+/// The bytes of each row of a picture of `size` pixels, four bytes each, and
+/// where the row begins in memory that starts at `offset` and whose rows are
+/// `stride` bytes apart. None when a row does not fit in its place, or when
+/// the picture or the memory, of these `lengths`, is too short.
+pub fn rows(
+    [w, h]: [i32; 2],
+    [offset, stride]: [i32; 2],
+    [picture, memory]: [usize; 2],
+) -> Option<impl Iterator<Item = (Range<usize>, usize)>> {
+    let to = |n| usize::try_from(n).ok();
+    let (row, count, start, step) = (to(w)?.checked_mul(4)?, to(h)?, to(offset)?, to(stride)?);
+    let last = step.checked_mul(count.checked_sub(1)?)?;
+    let end = start.checked_add(last)?.checked_add(row)?;
+    let fits = row <= step && row.checked_mul(count)? <= picture && end <= memory;
+    fits.then(|| (0..count).map(move |at| (at * row..(at + 1) * row, start + at * step)))
+}
+
 /// The mode a screen starts with: the one it prefers, else the one with
 /// the most pixels, the fastest of those. Each is width, height, rate in
 /// thousandths of a hertz, and whether the screen prefers it.
@@ -251,6 +270,32 @@ mod tests {
             assert_eq!(has(x, y), !corner, "{x} {y}");
         }
         assert_eq!(cross([0, 0, 10, 10], 99)[1], [0, 5, 10, 0], "no more than there is");
+    }
+
+    #[test]
+    fn a_picture_goes_into_memory_with_longer_rows() {
+        let all = |size, place, lengths| rows(size, place, lengths).map(Vec::from_iter);
+        assert_eq!(all([2, 2], [0, 8], [16, 16]), Some(vec![(0..8, 0), (8..16, 8)]));
+        assert_eq!(all([2, 2], [3, 10], [16, 21]), Some(vec![(0..8, 3), (8..16, 13)]));
+        // The dock's memory for a window of 770 by 680.
+        let last = all([770, 680], [0, 3328], [2_094_400, 2_265_088]).unwrap()[679].clone();
+        assert_eq!(last, (2_091_320..2_094_400, 2_259_712));
+    }
+
+    #[test]
+    fn a_picture_never_leaves_the_memory() {
+        let fits = |size, place, lengths| rows(size, place, lengths).is_some();
+        assert!(!fits([2, 2], [3, 10], [16, 20]), "the memory ends one byte early");
+        assert!(!fits([2, 2], [0, 8], [15, 16]), "the picture is too short");
+        assert!(!fits([2, 2], [0, 7], [16, 99]), "a row does not fit in its place");
+        for size in [[2, 0], [2, -1], [-2, 2]] {
+            assert!(!fits(size, [0, 8], [99, 99]), "{size:?}");
+        }
+        for place in [[-1, 8], [0, -8]] {
+            assert!(!fits([2, 2], place, [99, 99]), "{place:?}");
+        }
+        let most = i32::MAX;
+        assert!(!fits([most, most], [most, most], [99, 99]));
     }
 
     #[test]

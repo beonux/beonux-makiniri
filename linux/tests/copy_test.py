@@ -82,6 +82,11 @@ class CopyTests(Trial):
         self.act("FullscreenWindow", id=None)
         self.assertIn(bytes(WINDOW).hex(), camera.communicate(timeout=5)[0])
 
+    def test_a_picture_fits_into_memory_with_longer_rows(self):
+        """A program may round its rows up. The camera looks that nothing is written beside the picture."""
+        self.assertEqual(self.shot("all", "wide"), self.shot("all", "now"))
+        self.assertEqual(self.shot("100", "100", "50", "20", "wide"), ["50", "20", *names(WINDOW)])
+
     def test_a_wrong_wish_gets_nothing(self):
         """No picture beyond the screen or the memory, and no harm."""
         self.assertEqual(self.shot("99999", "0", "10", "10", "now"), ["failed"])

@@ -4,7 +4,8 @@
 """A program that takes one picture of the first screen, for tests.
 
 Its arguments are "all", or left, top, width and height; then "now", "next"
-(when the screen changes), "pointer" (it is in the picture), "small" (too little memory) or "twice". It prints
+(when the screen changes), "pointer" (it is in the picture), "small" (too little memory), "wide" (its rows are
+longer, as graphics cards like them) or "twice". It prints
 the size of the picture and its colours in hexadecimal, or "failed".
 """
 
@@ -34,6 +35,22 @@ def memory(way, shm, size, form):
     return file, buffer
 
 
+def longer(width):
+    """The bytes of a row in steps of 256, and never as few as the pixels need."""
+    return (width * 4 // 256 + 1) * 256
+
+
+def colours(file, width, height, stride):
+    """What is in the picture, and that nothing was written beside it."""
+    seen = set()
+    for row in range(height):
+        file.seek(row * stride)
+        line = file.read(stride)
+        seen |= {line[at : at + 3][::-1].hex() for at in range(0, width * 4, 4)}
+        assert not any(line[width * 4 :]), "a row ends where the picture ends"
+    return seen
+
+
 def main():
     """Ask, give the memory, wait, and say what is on it."""
     way = Wayland()
@@ -53,6 +70,8 @@ def main():
     assert until(way, frame)[0] == 6, "that is all of it"
     if how == "small":
         height -= 1
+    if how == "wide":
+        stride = longer(width)
     file, buffer = memory(way, shm, (width, height, stride), form)
     way.send(frame, 2 if how == "next" else 0, buffer)
     if how == "next":
@@ -67,9 +86,7 @@ def main():
         # The first picture may be there before the second wish arrives, which ends the connection.
         if code == 2 and how != "twice":
             break
-    file.seek(0)
-    pixels = file.read()
-    seen = {pixels[at : at + 3][::-1].hex() for at in range(0, len(pixels), 4)}
+    seen = colours(file, width, height, stride)
     print(width, height, *sorted(seen), flush=True)
 
 

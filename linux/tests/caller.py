@@ -5,14 +5,15 @@
 
 Its argument is "screen", "pointer" (a screen, with the pointer) or the place
 of a window in the list; "list" prints what the windows are called there. For each line of its input it asks for one picture and prints the
-size and the colours of it, or "failed". When what it shares is gone, it
+size and the colours of it, or "failed". With "wide" on the line, the rows
+of the memory are longer than the picture is wide. When what it shares is gone, it
 prints "stopped".
 """
 
 import struct
 import sys
 
-from camera import memory
+from camera import colours, longer, memory
 from locker import Wayland
 
 
@@ -71,12 +72,13 @@ class Call:
                 sys.exit()
         return thing, code
 
-    def picture(self):
+    def picture(self, is_wide):
         """Ask for one, and say what is on it."""
         width, height = self.size
+        stride = longer(width) if is_wide else width * 4
         frame = self.way.new()
         self.way.send(self.session, 0, frame)
-        file, buffer = memory(self.way, self.shm, (width, height, width * 4), self.form)
+        file, buffer = memory(self.way, self.shm, (width, height, stride), self.form)
         self.way.send(frame, 1, buffer)
         self.way.send(frame, 2, 0, 0, width, height)
         self.way.send(frame, 3)
@@ -86,10 +88,7 @@ class Call:
         if event[1] == 4:
             print("failed", flush=True)
             return
-        file.seek(0)
-        pixels = file.read()
-        seen = {pixels[at : at + 3][::-1].hex() for at in range(0, len(pixels), 4)}
-        print(width, height, *sorted(seen), flush=True)
+        print(width, height, *sorted(colours(file, width, height, stride)), flush=True)
 
 
 def identifiers():
@@ -113,5 +112,5 @@ if __name__ == "__main__":
         sys.exit()
     CALL = Call(sys.argv[1])
     print("shares", flush=True)
-    for _ in sys.stdin:
-        CALL.picture()
+    for LINE in sys.stdin:
+        CALL.picture(LINE.strip() == "wide")

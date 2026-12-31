@@ -37,9 +37,9 @@ class ShareTests(Trial):
         ready, _, _ = select.select([caller.stdout], [], [], seconds)
         return caller.stdout.readline().split() if ready else None
 
-    def next(self, caller, seconds=2.0):
+    def next(self, caller, seconds=2.0, rows=""):
         """Ask for a picture and get what is on it."""
-        caller.stdin.write("\n")
+        caller.stdin.write(f"{rows}\n")
         caller.stdin.flush()
         return self.answer(caller, seconds)
 
@@ -87,6 +87,10 @@ class ShareTests(Trial):
         self.assertEqual(self.next(other), [*self.window_size(1), *names(OTHER)])
         self.act("FullscreenWindow", id=None)
         self.assertEqual(self.next(self.caller("0"))[2:], names(WINDOW), "it is out of sight now")
+
+    def test_a_shared_window_fits_into_memory_with_longer_rows(self):
+        """As the dock gives it, which showed no small pictures."""
+        self.assertEqual(self.next(self.caller("0"), rows="wide"), [*self.window_size(), *names(WINDOW)])
 
     def test_each_window_has_its_number_in_the_list(self):
         """Two windows may have one title, and the question must know which is which."""

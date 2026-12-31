@@ -196,23 +196,22 @@ fn within(output: &Output, wish: Option<[i32; 4]>) -> Option<[i32; 4]> {
     Some([turned.loc.x, turned.loc.y, turned.size.w, turned.size.h])
 }
 
-/// Copy a picture into the memory of a program, which must be as large as
-/// it was told.
+/// Copy a picture into the memory of a program. It has as many pixels as it
+/// was told; its rows may be longer, as graphics cards like them to be.
 #[allow(unsafe_code)]
 pub fn store(buffer: &WlBuffer, (w, h): (i32, i32), picture: &[u8]) -> Result<(), Box<dyn Error>> {
     with_buffer_contents_mut(buffer, |memory, length, about| {
-        let fits = (about.width, about.height, about.stride, about.format) == (w, h, w * 4, Format::Xrgb8888);
-        let from = usize::try_from(about.offset)?;
-        if !fits || from.checked_add(picture.len()).is_none_or(|end| end > length) {
-            return Err("the memory is not what was asked for".into());
+        let fits = (about.width, about.height, about.format) == (w, h, Format::Xrgb8888);
+        let rows = plain::rows([w, h], [about.offset, about.stride], [picture.len(), length]);
+        for (from, to) in rows.filter(|_| fits).ok_or("the memory is not what was asked for")? {
+            // SAFETY: `rows` gives ranges within the picture, and as many
+            // bytes that end within the memory. It is no memory of ours.
+            unsafe {
+                memory
+                    .add(to)
+                    .copy_from_nonoverlapping(picture[from.clone()].as_ptr(), from.len());
+            };
         }
-        // SAFETY: the memory is `length` bytes long, and the picture ends
-        // within it, as was just checked. It is no memory of ours.
-        unsafe {
-            memory
-                .add(from)
-                .copy_from_nonoverlapping(picture.as_ptr(), picture.len());
-        };
         Ok(())
     })?
 }
