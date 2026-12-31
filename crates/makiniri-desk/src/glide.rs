@@ -108,7 +108,7 @@ impl Desk {
     /// Every window where it is to be drawn, and the display that is its
     /// home. In one row no window leaves its display.
     fn all_drawn(&self) -> Vec<(u32, [i32; 4], u64)> {
-        let homes = (0..self.screens.len()).filter_map(|at| Some((at, self.home_key(at)?)));
+        let homes = (0..self.screens.len()).filter_map(|at| self.home_key(at).map(|home| (at, home)));
         let on = |(at, home): (usize, u64)| self.drawn_on(at).into_iter().map(move |(id, area)| (id, area, home));
         homes.flat_map(on).collect()
     }

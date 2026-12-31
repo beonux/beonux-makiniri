@@ -368,3 +368,13 @@ fn a_word_that_changes_nothing_is_told() {
     assert_eq!(setup.left.len(), 1);
     assert!(setup.left[0].starts_with("line 1: window-rule: tiled-state changes nothing"));
 }
+
+#[test]
+fn a_line_of_the_layout_that_does_nothing_is_named() {
+    let text = "layout {\n row-across-screens \"maybe\"\n gaps \"x\"\n fly 3\n gaps 8\n shadow { on; }\n}";
+    let setup = alone(text);
+    let named: Vec<&str> = setup.left.iter().filter_map(|l| l.split(": ").nth(1)).collect();
+    assert_eq!(named, ["layout.row-across-screens", "layout.gaps", "layout.fly"]);
+    assert!(setup.left[0].starts_with("line 2: "));
+    assert_eq!(setup.gap, Some(8.0));
+}

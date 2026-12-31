@@ -166,7 +166,7 @@ fn every_way_through_a_row_leaves_the_focus_whole() {
         if step % 13 == 0 {
             strip.focused().into_iter().for_each(|w| strip.close(w));
         }
-        strip.check().unwrap_or_else(|why| panic!("step {step}: {why}"));
+        assert_eq!(strip.check(), Ok(()), "step {step}");
     }
 }
 

@@ -67,6 +67,17 @@ impl Config {
             .collect()
     }
 
+    /// Each line of the layout section that does nothing, with the reason.
+    /// The shadow is not among them: the desk draws it.
+    pub fn left_in_layout(&self) -> impl Iterator<Item = String> + '_ {
+        self.report.iter().filter_map(|entry| match entry.outcome {
+            Outcome::Ignored(why) if entry.path.starts_with("layout.") && entry.path != "layout.shadow" => {
+                Some(format!("line {}: {}: {why}", entry.line, entry.path))
+            }
+            _ => None,
+        })
+    }
+
     fn applied(&mut self, node: &Node, path: &str, setting: String) {
         self.settings.push(setting);
         self.note(node, path, Outcome::Applied);

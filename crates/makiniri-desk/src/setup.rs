@@ -209,13 +209,15 @@ impl Setup {
     /// What the layout reads too, at the place of this node: a file that is
     /// included later has the last word.
     fn settings(&mut self, node: &Node) {
-        for line in config::read(std::slice::from_ref(node)).settings {
+        let read = config::read(std::slice::from_ref(node));
+        self.left.extend(read.left_in_layout());
+        for line in read.settings {
             let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
             if words[0] == "gaps" {
                 self.gap = words[1].parse().ok();
             } else if words[0] == "default-width" {
                 self.share = words[1].parse().ok();
-            } else if known(&words) {
+            } else if actions::is_command(&words[0]) {
                 self.layout.push(words);
             }
         }
@@ -448,15 +450,10 @@ fn does(node: &Node) -> Result<Does, &'static str> {
         "quit" => Ok(Does::Quit),
         _ => {
             let words: Vec<String> = config::command(action)?.split(' ').map(str::to_owned).collect();
-            let ours = known(&words);
+            let ours = actions::is_command(&words[0]);
             ours.then_some(Does::Command(words)).ok_or("not on Linux yet")
         }
     }
-}
-
-/// Whether the layout itself has this command.
-fn known(words: &[String]) -> bool {
-    actions::find(&words[0]).is_some_and(|a| a.run.is_some())
 }
 
 /// `1920x1080@60`: the size, and the rate when it is given.

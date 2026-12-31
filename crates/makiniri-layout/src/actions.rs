@@ -96,6 +96,12 @@ pub fn find(name: &str) -> Option<&'static Action> {
     sorted.binary_search_by(|a| a.name.cmp(name)).ok().map(|at| sorted[at])
 }
 
+/// Whether the layout itself has the command called `name`.
+#[must_use]
+pub fn is_command(name: &str) -> bool {
+    find(name).is_some_and(|a| a.run.is_some())
+}
+
 /// Run a command by its name, with the words after it: what a key binding
 /// does.
 ///

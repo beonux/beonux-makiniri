@@ -186,11 +186,13 @@ impl Desk {
                 let strip = Strip::checked(rect(screen.free), self.gap)?;
                 displays.push((key(&mut names, &screen.name), strip));
             }
-            if self.layout.options().across && crate::across::side_by_side(&screens) {
-                self.layout.rearrange_as_row(displays)?;
+            let one_row = self.layout.options().across && crate::across::side_by_side(&screens);
+            let arranged = if one_row {
+                self.layout.rearrange_as_row(displays)
             } else {
-                self.layout.rearrange(displays)?;
-            }
+                self.layout.rearrange(displays)
+            };
+            arranged?;
             self.names = names;
         }
         self.screens = screens;

@@ -248,8 +248,8 @@ impl Desk {
     fn told_workspaces(&self) -> Vec<Workspace> {
         let keys: Vec<u64> = self.layout.keys().collect();
         let here = |key| {
-            let at = keys.iter().position(|k| *k == key)?;
-            self.screens.get(self.shown_as(at)).map(|s| &s.name)
+            let at = keys.iter().position(|k| *k == key);
+            at.and_then(|at| self.screens.get(self.shown_as(at))).map(|s| &s.name)
         };
         let spaces = self.layout.spaces();
         spaces

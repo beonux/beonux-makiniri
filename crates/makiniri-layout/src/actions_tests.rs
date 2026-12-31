@@ -154,10 +154,18 @@ fn a_command_whose_words_are_wrong_says_so() {
 
 #[test]
 fn a_setting_takes_words_and_undo_leaves_it() {
-    let made = option("a", "on|off", "Does it", |_, _| Ok(()));
+    let made = option("a", "on|off", "Does it", |_, words| Err(words.join("+")));
     assert_eq!((made.name, made.usage, made.summary), ("a", "on|off", "Does it"));
     assert_eq!((made.undoable, made.niri), (false, None));
-    assert!(matches!(made.run, Some(Run::Words(_))));
+    let area = crate::Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 1000.0,
+        h: 800.0,
+    };
+    let mut layout = Layout::new(crate::Strip::new(area, 8.0));
+    let said = made.run.map(|run| run.call(&mut layout, &["on", "off"]));
+    assert_eq!(said, Some(Err("on+off".to_owned())));
 }
 
 #[test]
