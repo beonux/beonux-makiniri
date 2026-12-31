@@ -166,8 +166,8 @@ pub struct Wm {
     pub shots: Vec<Shot>,
     /// Whether something changed since the last picture.
     pub dirty: bool,
-    /// Windows are on their way to a new place.
-    pub gliding: bool,
+    /// What moves, and the beat it moves to.
+    pub moves: crate::rings::Moves,
     /// Those that show the open windows.
     pub docks: Docks,
     /// Windows without a picture yet.
@@ -244,7 +244,7 @@ impl Wm {
             programs,
             held: None,
             dirty: true,
-            gliding: false,
+            moves: crate::rings::Moves::default(),
             docks: Docks::default(),
             coming: Coming::default(),
             shell_used: None,

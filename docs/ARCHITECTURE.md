@@ -70,6 +70,29 @@ C ABI).
   written to each, while tiling. Nothing is written to
   disk; `--rescue` needs no record.
 
+## Movement on Linux
+
+`crates/makiniri-desk` decides where each window is drawn at a given
+millisecond, and `linux/` draws it there. The place itself changes at once:
+a click and the keyboard never wait for a picture.
+
+- **One curve** (`motion.rs`): the speed grows for 0.236 of the time, stays
+  the same for 0.382 and falls for 0.382, along `3a² - 2a³`. A window takes
+  236 milliseconds, a whole view 382; the ratio is 1.618.
+- **Changes on the way**: each new goal adds a step of its own to those that
+  still run. Each step begins and ends at rest, so place and speed go on
+  without a jump. No older step is behind a newer one, so the window is
+  always between the goals it had.
+- **The pop** (`pop.rs`): a window that comes grows from 0.8 to 1 along
+  `cubic-bezier(0.2, 1.36, 0.4, 1)` in 382 milliseconds, at most 0.9 % past
+  its size, and turns from clear to solid. One that slides in starts when
+  22 % of it has room. Its ring, its shadow and its handle go with it.
+- **The beat** (`Wm::picture_time`): what moves takes its time from the
+  screen's own report of its last picture, not from the moment at which we
+  come to draw.
+- **Cost**: a pair of numbers for each change of a window's goal, for as
+  long as it lasts. A desk at rest draws nothing.
+
 ## Boundaries
 
 - `MakiniriPlatform`, `MakiniriHost` and `Makiniri` contain no call that

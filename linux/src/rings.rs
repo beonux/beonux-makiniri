@@ -77,10 +77,31 @@ impl Rings {
     }
 }
 
+/// What moves, and the beat it moves to.
+#[derive(Default)]
+pub struct Moves {
+    /// Windows are on their way to a new place, or come.
+    pub any: bool,
+    /// When a screen could last have its next picture, in milliseconds since
+    /// the start.
+    pub beat: u64,
+}
+
 impl Wm {
     /// Milliseconds since the session began.
     pub fn since_start(&self) -> u64 {
         u64::try_from(self.start.elapsed().as_millis()).unwrap_or(0)
+    }
+
+    /// The time for what moves in the next picture: the beat of the screen,
+    /// not the moment at which we come to draw. So each picture of a movement
+    /// is as far from the last one as the screen has them. What begins to
+    /// move, and a screen that says nothing, have the clock.
+    pub fn picture_time(&self) -> u64 {
+        const SILENT: u64 = 100;
+        let now = self.since_start();
+        let steady = self.moves.any && now.saturating_sub(self.moves.beat) < SILENT;
+        if steady { self.moves.beat } else { now }
     }
 
     /// Bring the rings up to date, and come back when the next one moves.

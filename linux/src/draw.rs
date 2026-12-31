@@ -85,9 +85,9 @@ pub struct Seen {
 impl Wm {
     /// Draw every screen that changed and is ready for a new picture.
     pub fn draw(&mut self) {
-        let changed = self.dirty || self.gliding;
+        let changed = self.dirty || self.moves.any;
         if changed {
-            self.gliding = self.desk.glide(self.since_start(), self.drag.is_some());
+            self.moves.any = self.desk.glide(self.picture_time(), self.drag.is_some());
             self.look_below();
             self.turn_rings();
             self.read_pointer();
@@ -156,7 +156,7 @@ impl Wm {
         );
         let time = Duration::from_secs_f64(1000.0 / f64::from(rate));
         let added = self.events.insert_source(Timer::from_duration(time), move |_, (), wm| {
-            wm.ready(crtc);
+            wm.ready(crtc, Duration::ZERO);
             TimeoutAction::Drop
         });
         head.now = if added.is_ok() { Now::Waits } else { Now::Ready };
@@ -237,15 +237,28 @@ impl Wm {
             let Some(window) = self.windows.get(&id) else { continue };
             let area = Rectangle::new(Point::from((x, y)) - corner, (w, h).into());
             pieces.extend(self.rings.pieces(shaders, HANDLES | id, corner, scale));
-            pieces.extend(if small {
-                small_pieces(renderer, shaders, window, (area, radius), scale)
-            } else {
-                body_pieces(renderer, shaders, window, (area, radius), scale)
-            });
+            pieces.extend(self.window_piece(renderer, shaders, (id, window), (area, radius), scale));
             pieces.extend(self.rings.pieces(shaders, id, corner, scale));
         }
         pieces.extend(self.behind_windows(shaders, output, corner, scale));
         pieces
+    }
+
+    /// A window as it is, or in the size it has in the overview and while it
+    /// comes.
+    fn window_piece(
+        &self,
+        renderer: &mut GlesRenderer,
+        shaders: &Shaders,
+        (id, window): (u32, &Window),
+        area: (Rectangle<i32, Logical>, i32),
+        scale: Scale<f64>,
+    ) -> Vec<Piece> {
+        let small = self.desk.is_small().then_some(1.0);
+        match self.desk.comes(id).or(small) {
+            Some(solid) => sized_pieces(renderer, shaders, window, area, (scale, solid)),
+            None => body_pieces(renderer, shaders, window, area, scale),
+        }
     }
 
     /// The shadows on this screen, or the cards of the overview.
@@ -432,14 +445,15 @@ fn body_pieces(
         .collect()
 }
 
-/// A window in the overview: as large as it was, drawn small into `area`.
-/// Its menus stay away.
-fn small_pieces(
+/// A window in the overview, or one that comes: as large as it is for its
+/// program, drawn into `area`, and so `solid`. It has no glass meanwhile.
+#[allow(clippy::cast_possible_truncation)] // from 0 to 1
+fn sized_pieces(
     renderer: &mut GlesRenderer,
     shaders: &Shaders,
     window: &Window,
     (area, radius): (Rectangle<i32, Logical>, i32),
-    scale: Scale<f64>,
+    (scale, solid): (Scale<f64>, f64),
 ) -> Vec<Piece> {
     let own = window.geometry();
     let top = window.toplevel().filter(|_| own.size.w > 0);
@@ -451,7 +465,7 @@ fn small_pieces(
     let at = whole.loc - own.loc.to_physical_precise_round(scale);
     let size = f64::from(area.size.w) / f64::from(own.size.w);
     let drawn: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-        render_elements_from_surface_tree(renderer, top.wl_surface(), at, scale, 1.0, Kind::Unspecified);
+        render_elements_from_surface_tree(renderer, top.wl_surface(), at, scale, solid as f32, Kind::Unspecified);
     drawn
         .into_iter()
         .map(|d| Piece::from(Rounded::new(d, shaders, whole, radius).drawn_at(size)))

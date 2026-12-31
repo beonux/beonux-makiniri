@@ -6,59 +6,73 @@
 //!
 //! The desk is at its new place at once: a click, the keyboard and every
 //! program see that. Only the drawing comes after, by a distance that gets
-//! smaller and is gone after [`TIME`] milliseconds. For each window it is
-//! one pair of numbers; nothing is kept once a window rests.
+//! smaller and is gone after [`WINDOW`] milliseconds. For each window it is
+//! a pair of numbers for each change of its goal within that time.
 //!
 //! A window that goes to another screen is drawn on both while it glides: it
 //! leaves the one at the edge where it arrives on the other.
-//!
-//! It is all in whole numbers: the same milliseconds give the same picture.
 
-use crate::{Desk, overview::touch};
-use std::collections::BTreeMap;
-
-/// How long a window glides, in milliseconds.
-const TIME: u64 = 233;
+use crate::{
+    Desk,
+    motion::{Steps, WINDOW},
+    overview::touch,
+    pop::{Seen, room},
+};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One window's way.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Way {
     /// Where it goes.
-    to: (i32, i32),
-    /// How far from there it began.
-    from: (i32, i32),
-    /// When.
-    since: u64,
+    to: [i32; 2],
+    /// How far it still is from there.
+    steps: Steps,
     /// The key of the screen it is on.
     home: u64,
     /// The screen it came from, while it glides.
     left: Option<u64>,
+    seen: Seen,
 }
 
 /// The ways of all windows on a screen.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Glide {
     ways: BTreeMap<u32, Way>,
-    now: u64,
+    pub(crate) now: u64,
     /// All windows were shown small.
     small: bool,
     /// The config file wants no movement.
     pub(crate) calm: bool,
+    /// Windows that have no picture yet.
+    pub(crate) waits: BTreeSet<u32>,
+    /// Windows that are to come with a pop, wherever they were.
+    pub(crate) fresh: BTreeSet<u32>,
 }
 
-/// How much of `far` is left after so many milliseconds: fast at first,
-/// then slower, never past the end.
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)] // at most `far`
-fn left(far: i32, gone: u64) -> i32 {
-    let rest = TIME.saturating_sub(gone) as i64;
-    let whole = TIME as i64;
-    (i64::from(far) * rest * rest * rest / (whole * whole * whole)) as i32
+impl Glide {
+    /// Whether a window is seen; none for one that nobody asked for.
+    pub(crate) fn seen(&self, id: u32) -> Option<Seen> {
+        self.ways.get(&id).map(|way| way.seen)
+    }
 }
 
 impl Way {
-    fn off(&self, now: u64) -> (i32, i32) {
-        let gone = now.saturating_sub(self.since);
-        (left(self.from.0, gone), left(self.from.1, gone))
+    fn off(&self, now: u64) -> [i32; 2] {
+        self.steps.off(now, WINDOW)
+    }
+
+    fn moves(&self, now: u64) -> bool {
+        self.steps.moves(now, WINDOW)
+    }
+
+    /// The same window with a new goal, from where it is and as fast.
+    fn turned(mut self, to: [i32; 2], home: u64, now: u64) -> Self {
+        // One that turns within its new screen is still seen on the old one.
+        let still = self.left.filter(|old| *old != home && self.moves(now));
+        self.left = Some(self.home).filter(|old| *old != home).or(still);
+        let far = [self.to[0] - to[0], self.to[1] - to[1]];
+        self.steps.add(far, now, WINDOW);
+        Self { to, home, ..self }
     }
 }
 
@@ -72,37 +86,57 @@ impl Desk {
         // The way between the desk and the overview is the overview's own.
         let zooms = self.glide_views(now, at_once || still);
         let jump = at_once || still || self.lifted.is_some() || old.small != self.overview || zooms.0;
-        let way = |(id, [x, y, _, _], home): (u32, [i32; 4], u64)| {
-            let rests = Way {
-                to: (x, y),
-                from: (0, 0),
-                since: now,
-                home,
-                left: None,
+        let mut ways = BTreeMap::new();
+        for (id, area, home) in self.all_drawn() {
+            let to = [area[0], area[1]];
+            let before = old.ways.get(&id).filter(|_| !jump).cloned();
+            let mut way = match before {
+                Some(way) if way.to == to && way.home == home => way,
+                Some(way) => way.turned(to, home, now),
+                None => self.rests(area, home),
             };
-            let way = match old.ways.get(&id).filter(|_| !jump) {
-                Some(way) if way.to == (x, y) && way.home == home => *way,
-                Some(way) => {
-                    let off = way.off(now);
-                    let from = (way.to.0 + off.0 - x, way.to.1 + off.1 - y);
-                    // One that turns within its new screen is still seen on the old one.
-                    let left = Some(way.home).filter(|old| *old != home);
-                    let left = left.or(way.left.filter(|old| off != (0, 0) && *old != home));
-                    Way { from, left, ..rests }
-                }
-                None => rests,
-            };
-            (id, way)
-        };
-        let ways: BTreeMap<_, _> = self.all_drawn().into_iter().map(way).collect();
+            if old.fresh.contains(&id) && !jump {
+                way.seen = Seen::Out;
+            }
+            let off = way.off(now);
+            let here = [to[0] + off[0], to[1] + off[1], area[2], area[3]];
+            way.seen = way.seen.next(now, self.room_of(&way, here), self.room_of(&way, area));
+            ways.insert(id, way);
+        }
+        let moves = |way: &Way| way.moves(now) || matches!(way.seen, Seen::Comes(_));
+        let any = ways.values().any(moves);
         self.gliding = Glide {
             ways,
             now,
             small: self.overview,
-            calm: old.calm,
+            fresh: BTreeSet::new(),
+            ..old
         };
-        let ways = self.gliding.ways.values();
-        ways.into_iter().any(|way| way.off(now) != (0, 0)) || zooms.0 || zooms.1
+        any || zooms.0 || zooms.1
+    }
+
+    /// The way of a window that is where it stays.
+    fn rests(&self, area: [i32; 4], home: u64) -> Way {
+        let mut way = Way {
+            to: [area[0], area[1]],
+            steps: Steps::default(),
+            home,
+            left: None,
+            seen: Seen::Out,
+        };
+        way.seen = Seen::at_once(self.room_of(&way, area));
+        way
+    }
+
+    /// How much of a window at `area` is seen on the screens it may be on.
+    fn room_of(&self, way: &Way, area: [i32; 4]) -> f64 {
+        let any = self.layout.in_row();
+        let is_home = |key| any || key == Some(way.home) || way.left.is_some() && key == way.left;
+        let screens = self.screens.iter().zip(self.layout.keys());
+        room(
+            area,
+            screens.filter(|(_, key)| is_home(Some(*key))).map(|(s, _)| s.area),
+        )
     }
 
     /// Every window where it is to be drawn, and the display that is its
@@ -149,23 +183,23 @@ impl Desk {
     /// Whether a window is on its way out of the screen with this key.
     fn leaves(&self, id: u32, key: Option<u64>) -> bool {
         let way = self.gliding.ways.get(&id);
-        way.is_some_and(|way| way.left == key && way.off(self.gliding.now) != (0, 0))
+        way.is_some_and(|way| way.left == key && way.moves(self.gliding.now))
     }
 
     /// The windows of screen `at` where they are drawn now: on their way to
     /// the places of [`Desk::drawn_on`].
     pub(crate) fn gliding_on(&self, at: usize) -> Vec<(u32, [i32; 4])> {
         if let Some(all) = self.zoomed_on(at) {
-            return all;
+            return self.popped(all);
         }
         let mut all = self.drawn_on(at);
         for (id, [x, y, _, _]) in &mut all {
             if let Some(way) = self.gliding.ways.get(id) {
                 let off = way.off(self.gliding.now);
-                (*x, *y) = (way.to.0 + off.0, way.to.1 + off.1);
+                (*x, *y) = (way.to[0] + off[0], way.to[1] + off[1]);
             }
         }
-        all
+        self.popped(all)
     }
 
     /// Whether the person or the config file wants no movement.
@@ -201,17 +235,6 @@ mod tests {
     }
 
     #[test]
-    fn what_is_left_gets_smaller_and_ends() {
-        for far in [-4000, -1, 0, 1, 377, i32::MAX, i32::MIN] {
-            assert_eq!((left(far, 0), left(far, TIME), left(far, u64::MAX)), (far, 0, 0));
-            for gone in 0..TIME {
-                let (now, next) = (left(far, gone).unsigned_abs(), left(far, gone + 1).unsigned_abs());
-                assert!(next <= now, "{far} at {gone}");
-            }
-        }
-    }
-
-    #[test]
     fn a_window_glides_to_its_new_place() {
         let mut desk = three();
         let (_, before) = edges(&desk, 1);
@@ -227,7 +250,7 @@ mod tests {
         desk.focus(3);
         assert!(desk.glide(1100, false));
         assert_eq!(edges(&desk, 1), (seen, before));
-        assert!(!desk.glide(1100 + TIME, false));
+        assert!(!desk.glide(1100 + WINDOW, false));
         assert_eq!(edges(&desk, 1), (before, before));
     }
 
@@ -237,7 +260,7 @@ mod tests {
         assert!(!desk.glide(0, false));
         desk.focus(1);
         desk.glide(0, false);
-        desk.glide(TIME, false);
+        desk.glide(WINDOW, false);
         desk.command(&["move-to-display-right"]).unwrap();
         desk
     }
@@ -253,7 +276,7 @@ mod tests {
         let place = |desk: &Desk, at| desk.seen_on(at).into_iter().find(|(id, _)| *id == 1).unwrap().1;
         assert!(has(&desk, 0), "it begins where it was");
         let mut both = 0;
-        for now in 1000..1000 + TIME {
+        for now in 1000..1000 + WINDOW {
             desk.glide(now, false);
             if has(&desk, 0) && place(&desk, 1)[0] + place(&desk, 1)[2] > 1920 {
                 assert_eq!(place(&desk, 0), place(&desk, 1), "one window, one place");
@@ -266,7 +289,7 @@ mod tests {
             2,
             "one ring and one shadow for each"
         );
-        assert!(!desk.glide(1000 + TIME, false));
+        assert!(!desk.glide(1000 + WINDOW, false));
         assert!(!has(&desk, 0) && has(&desk, 1));
     }
 
@@ -278,9 +301,21 @@ mod tests {
         desk.command(&["move-to-display-left"]).unwrap();
         assert!(desk.glide(1050, false));
         assert!(has(&desk, 0));
-        assert!(!desk.glide(1050 + TIME, false));
+        assert!(!desk.glide(1050 + WINDOW, false));
         assert!(has(&desk, 0) && !has(&desk, 1));
         assert!(desk.seen_on(7).is_empty(), "there is no such screen");
+    }
+
+    #[test]
+    fn a_window_that_turns_on_its_new_screen_is_still_seen_on_the_old_one() {
+        let mut desk = crossing();
+        desk.glide(1000, false);
+        desk.glide(1050, false);
+        let before = desk.gliding.ways[&1].to;
+        desk.open(told("beside it"), 1).unwrap();
+        assert!(desk.glide(1060, false));
+        assert_ne!(desk.gliding.ways[&1].to, before, "it has a new goal");
+        assert!(has(&desk, 0) && has(&desk, 1));
     }
 
     #[test]
@@ -324,18 +359,18 @@ mod tests {
             assert!(desk.seen_on(0).contains(&(*id, *area)), "it begins where it was");
         }
         let mut before = wide(&desk.seen_on(0));
-        for now in (2020..2420).step_by(20) {
+        for now in (2020..2382).step_by(20) {
             assert!(desk.glide(now, false));
             let next = wide(&desk.seen_on(0));
             assert!(next <= before, "only smaller");
             before = next;
         }
-        assert!(!desk.glide(2420, false));
+        assert!(!desk.glide(2382, false));
         assert_eq!(desk.seen_on(0), desk.drawn_on(0));
         desk.set_overview(false);
         assert!(desk.glide(3000, false));
         assert_eq!(wide(&desk.seen_on(0)), before);
-        assert!(!desk.glide(3420, false));
+        assert!(!desk.glide(3382, false));
         assert_eq!(desk.seen_on(0), near);
     }
 }

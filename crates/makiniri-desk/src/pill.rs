@@ -106,7 +106,10 @@ impl Desk {
         all.map(|(id, [x, y, w, _])| {
             let [wide, high, below] = HANDLE;
             let area = [x + (w - wide) / 2, y + below, wide, high];
-            (HANDLES | id, vec![make_handle(area, self.asked.over == Some(id))])
+            (
+                HANDLES | id,
+                self.clear(id, vec![make_handle(area, self.asked.over == Some(id))]),
+            )
         })
         .collect()
     }

@@ -87,13 +87,18 @@ impl Rounded {
         }
     }
 
-    /// Drawn smaller, by `size`, around the window's top left corner.
+    /// Drawn smaller or larger, by `size`, around the window's top left corner.
     pub fn drawn_at(self, size: f64) -> Self {
         Self { size, ..self }
     }
 
-    fn small(&self, area: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
-        if self.size >= 1.0 {
+    /// Whether it is as large as its program drew it.
+    fn is_own(&self) -> bool {
+        (self.size - 1.0).abs() < 1e-9
+    }
+
+    fn resized(&self, area: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
+        if self.is_own() {
             return area;
         }
         let corner = self.window.loc.to_f64();
@@ -116,7 +121,7 @@ impl Element for Rounded {
     }
 
     fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
-        self.small(self.inner.geometry(scale))
+        self.resized(self.inner.geometry(scale))
     }
 
     fn transform(&self) -> Transform {
@@ -125,7 +130,7 @@ impl Element for Rounded {
 
     fn damage_since(&self, scale: Scale<f64>, commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
         let damage = self.inner.damage_since(scale, commit);
-        if self.size >= 1.0 {
+        if self.is_own() {
             return damage;
         }
         let small = |d: &Rectangle<i32, Physical>| d.to_f64().upscale(self.size).to_i32_up();
@@ -133,7 +138,7 @@ impl Element for Rounded {
     }
 
     fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        if self.size < 1.0 {
+        if !self.is_own() || self.alpha() < 1.0 {
             return OpaqueRegions::default();
         }
         let at = self.geometry(scale).loc;

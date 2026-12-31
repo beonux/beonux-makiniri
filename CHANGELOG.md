@@ -18,6 +18,11 @@ All notable changes are recorded here, in the form of
 
 ### Changes
 
+- Linux: windows move in one new way. They speed up softly, keep their speed and slow down softly, and the parts of the
+  time are powers of the golden ratio. Who changes their mind on the way sees no jump, and a held key gives one even
+  movement. Each step now follows the beat of the screen.
+- Linux: a window that comes does so with a small pop: from four fifths of its size and clear to full and solid, in 0.382
+  seconds. It comes when it opens, slides into sight or returns from the dock. Less motion leaves all of this out.
 - Linux: your own settings are read from `~/.config/makiniri/config.kdl`, and from niri's place when that file is not there.
 - Linux: the session names Beonux first, so its portals are used also where niri is installed.
 - [Using Makiniri on Linux](docs/USER-MANUAL.md) and [what differs from niri](docs/COMPARISON.md) are new. `make install` does

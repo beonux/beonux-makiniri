@@ -54,6 +54,29 @@ class GlideTests(Trial):
         seen = self.edges()
         self.assertEqual(len(set(seen)), 2, seen)
 
+    def widths(self, colour):
+        """How wide a new window is in each picture until it rests, once it is seen."""
+        other = self.start([sys.executable, str(HERE / "window.py"), colour])
+        end, seen = time.monotonic() + 1.5, []
+        while time.monotonic() < end:
+            width, height, pixels = screen.grab(self.card)
+            row = pixels[height // 2 * width * 3 :][: width * 3]
+            seen.append(sum(row[3 * x : 3 * x + 3] == bytes.fromhex(colour) for x in range(width)))
+        other.stdout.readline()
+        return [wide for wide in seen if wide]
+
+    def test_a_new_window_comes_a_little_past_its_size_and_back(self):
+        """It is seen larger than it is, and then it rests."""
+        seen = self.widths("a03050")
+        self.assertGreater(max(seen), seen[-1], seen)
+        self.assertLess(max(seen), seen[-1] * 1.02, seen)
+        self.assertEqual(len(set(seen[-5:])), 1, seen)
+
+    def test_a_new_window_is_there_at_once_for_who_wants_no_movement(self):
+        """It has one size from the first picture."""
+        self.act("ReduceMotion", on=True)
+        self.assertEqual(len(set(self.widths("a03050"))), 1)
+
     def test_no_picture_is_half_drawn(self):
         """A window that jumps to and fro is at one place or the other."""
         self.act("ReduceMotion", on=True)

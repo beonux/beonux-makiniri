@@ -158,7 +158,7 @@ mod tests {
         assert!(desk.glide(1000, false));
         let at_first = desk.seen_on(1).into_iter().find(|(id, _)| *id == 1).unwrap().1;
         assert_eq!(at_first, [3840, area[1], area[2], area[3]]);
-        assert!(!desk.glide(1420, false));
+        assert!(!desk.glide(1382, false));
         assert!(desk.seen_on(1).contains(&(1, area)));
         let card = desk.cards_on(1)[0].1;
         let [left, _, wide, high] = desk.screens()[1].area;

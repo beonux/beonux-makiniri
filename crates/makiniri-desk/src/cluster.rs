@@ -302,7 +302,10 @@ impl Desk {
             next = [next, left].into_iter().flatten().min();
             // The count may start again after 27 years.
             let step = time.map(|t| u32::try_from(ms / t).unwrap_or(0));
-            (*id, ring(*area, radius, status, focused == Some(*id), step))
+            (
+                *id,
+                self.clear(*id, ring(*area, radius, status, focused == Some(*id), step)),
+            )
         });
         let mut all: Vec<_> = rings.collect();
         all.extend(self.part_lines());
@@ -312,7 +315,7 @@ impl Desk {
             all.extend(
                 areas
                     .iter()
-                    .map(|(id, area)| (SHADOWS | id, vec![shadow(*area, radius)])),
+                    .map(|(id, area)| (SHADOWS | id, self.clear(*id, vec![shadow(*area, radius)]))),
             );
         }
         (all, next)

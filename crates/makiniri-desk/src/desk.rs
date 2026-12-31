@@ -3,7 +3,7 @@
 
 //! Screens and windows, and where each window goes.
 
-use crate::{Look, cluster::Kept, glide::Glide, part::Aside, pill::Asked, spring::Spring};
+use crate::{Look, cluster::Kept, glide::Glide, motion::Door, part::Aside, pill::Asked};
 use makiniri_layout::{Layout, Rect, Strip, Width, WindowId, actions};
 use std::collections::BTreeMap;
 
@@ -70,7 +70,7 @@ pub struct Desk {
     /// Only the windows of this app are shown then.
     pub(crate) only: Option<String>,
     /// The way to the overview and back, and the time.
-    pub(crate) zoom: (Spring, u64),
+    pub(crate) zoom: (Door, u64),
     /// The windows are aside, and the desktop is seen.
     pub(crate) aside: Aside,
     /// The window put away that the keys are on, in the overview.
@@ -284,6 +284,7 @@ impl Desk {
     pub fn close(&mut self, id: u32) {
         self.layout.close(WindowId(id));
         self.windows.remove(&id);
+        self.gliding.waits.remove(&id);
         self.forget(id);
     }
 
@@ -298,6 +299,9 @@ impl Desk {
     /// put away comes back.
     pub fn focus(&mut self, id: u32) {
         self.aside.wanted = false;
+        if self.is_away(id) {
+            self.gliding.fresh.insert(id);
+        }
         self.layout.focus(WindowId(id));
     }
 

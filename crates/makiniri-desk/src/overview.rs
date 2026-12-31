@@ -11,8 +11,8 @@
 use crate::{
     Desk, Line, Screen,
     desk::whole,
+    motion::{FULL, between},
     ring,
-    spring::{FULL, between},
 };
 use makiniri_layout::Rect;
 

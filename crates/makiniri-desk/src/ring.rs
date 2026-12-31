@@ -8,7 +8,7 @@
 //! colours apart: a hairline, a light that travels, two lines, four
 //! corners.
 
-use crate::{Status, spring::FULL};
+use crate::{Status, motion::FULL};
 
 /// How windows look.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

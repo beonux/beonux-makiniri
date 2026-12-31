@@ -10,8 +10,8 @@
 
 use crate::{
     Desk, Form, Line,
+    motion::{Door, FULL},
     ring::ACCENT,
-    spring::{FULL, Spring},
 };
 use makiniri_rules::part::{half, way};
 
@@ -119,10 +119,10 @@ fn edge(part: Part, at: i32) -> Option<Line> {
 }
 
 /// Whether the windows are aside, and how far.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Aside {
     pub(crate) wanted: bool,
-    pub(crate) spring: Spring,
+    pub(crate) door: Door,
     now: u64,
     /// The arms are not to be seen on this way.
     calm: bool,
@@ -132,18 +132,18 @@ impl Aside {
     /// Look where the parts are at `now`. Whether they or the arms move.
     pub(crate) fn glide(&mut self, now: u64, at_once: bool) -> bool {
         // Each new way decides for itself; a hand that takes hold ends it.
-        self.calm = at_once || self.calm && self.wanted == self.spring.open;
-        self.spring.turn(self.wanted, now, at_once);
+        self.calm = at_once || self.calm && self.wanted == self.door.open;
+        self.door.turn(self.wanted, now, at_once);
         self.now = now;
-        self.spring.moves(now) || self.glow().is_some()
+        self.door.moves(now) || self.glow().is_some()
     }
 
-    fn at(self) -> i32 {
-        self.spring.at(self.now)
+    fn at(&self) -> i32 {
+        self.door.at(self.now)
     }
 
-    fn glow(self) -> Option<(u8, i32)> {
-        glow(self.spring.gone(self.now)).filter(|_| self.wanted && !self.calm && self.at() > 0)
+    fn glow(&self) -> Option<(u8, i32)> {
+        glow(self.door.gone(self.now)).filter(|_| self.wanted && !self.calm && self.at() > 0)
     }
 }
 
@@ -270,7 +270,7 @@ mod tests {
         assert!(desk.is_piece(0, 0) && !desk.is_piece(400, 400));
         assert_eq!(desk.shown(), at_rest, "their places stay");
         desk.set_aside(false);
-        assert!(desk.glide(2000, false) && !desk.glide(2420, false));
+        assert!(desk.glide(2000, false) && !desk.glide(2382, false));
         assert_eq!(desk.parts_on(0), None);
     }
 

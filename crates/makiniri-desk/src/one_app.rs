@@ -4,7 +4,7 @@
 //! The windows of one app, side by side, from every workspace. It is the
 //! overview with fewer windows: the same keys and clicks leave it.
 
-use crate::{Desk, Line, Way, desk::whole, spring::FULL};
+use crate::{Desk, Line, Way, desk::whole, motion::FULL};
 use makiniri_layout::Rect;
 
 /// How large a window is at most, and how much of its cell it fills: the
@@ -221,11 +221,11 @@ mod tests {
         assert!(desk.glide(1100, false));
         let (_, lines) = desk.rings(1100).0.pop().unwrap();
         assert!((1..115).contains(&lines[0].colour[3]), "{lines:?}");
-        assert!(!desk.glide(1420, false));
+        assert!(!desk.glide(1382, false));
         assert_eq!(desk.seen_on(0), desk.drawn_on(0));
         desk.steer(Way::Leave);
         assert!(desk.glide(2000, false) && desk.is_small());
-        assert!(!desk.glide(2420, false) && !desk.is_small());
+        assert!(!desk.glide(2382, false) && !desk.is_small());
         assert_eq!(desk.seen_on(0), desk.shown_on(0));
     }
 }

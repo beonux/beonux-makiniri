@@ -171,7 +171,7 @@ and changes nothing. Window rules match by bundle ID: niri's
 | `pictures-by` (Linux) | the files of the programs that may take pictures of the screen without a question, such as `"/usr/bin/grim"`. One that a program outside the list has started may not. Only they may draw a surface whose name begins with `beonux:`, such as the pill, where a click counts as the word of a person. The same holds for the picture of one window over the socket (`ScreenshotWindow`). It counts from the moment a program starts, and over the socket at each request. Without this line each program outside a sandbox may; other programs ask through the portal. It is no wall against a program that lets systemd start a named one |
 | `binds` | `Mod`, `Ctrl`, `Alt`, `Shift`, `Super` and a key; `Mod` is Option-Command |
 | `gestures` | `hot-corners`: `off`, or `top-left`, `top-right`, `bottom-left`, `bottom-right` |
-| `animations` | `off`, or `slowdown` (0.1 to 10); Makiniri has one glide, so niri's per-animation settings are reported and left |
+| `animations` | `off`, or on the Mac also `slowdown` (0.1 to 10); Makiniri has one movement, so niri's settings for each animation are reported and left |
 
 The reader is Makiniri's own (`crates/makiniri-layout/src/kdl.rs`),
 fuzzed by `fuzz/fuzz_targets/config_kdl.rs`; a file over 1 MiB or nested

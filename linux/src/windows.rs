@@ -134,6 +134,7 @@ impl Wm {
         };
         if let Some(id) = kept(opened, "a window has no place") {
             self.windows.insert(id, window);
+            self.desk.waits_for_picture(id);
             self.coming.sizeless.extend(sizeless.then_some(id));
             self.coming.fresh.extend(is_tiled.then_some((id, before)));
             self.place_windows();
@@ -167,6 +168,7 @@ impl Wm {
     /// now that a window has a single size: it floats, as one does that said
     /// so at once.
     fn first_picture(&mut self, id: u32, only: Option<(i32, i32)>) {
+        self.desk.has_picture(id);
         let Some(at) = self.coming.fresh.iter().position(|(other, _)| *other == id) else {
             return;
         };

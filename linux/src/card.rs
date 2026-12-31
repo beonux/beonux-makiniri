@@ -18,7 +18,7 @@ use smithay::{
             gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
         },
         drm::{
-            DrmDevice, DrmDeviceFd, DrmEvent,
+            DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime,
             compositor::DrmCompositor,
             exporter::gbm::{GbmFramebufferExporter, NodeFilter},
             output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
@@ -35,9 +35,9 @@ use smithay::{
         rustix::fs::OFlags,
         wayland_server::backend::GlobalId,
     },
-    utils::{DeviceFd, Logical, Physical, Size},
+    utils::{Clock, DeviceFd, Logical, Monotonic, Physical, Size},
 };
-use std::{error::Error, path::PathBuf};
+use std::{error::Error, path::PathBuf, time::Duration};
 
 type Allocator = GbmAllocator<DrmDeviceFd>;
 type Exporter = GbmFramebufferExporter<DrmDeviceFd>;
@@ -153,8 +153,8 @@ impl Wm {
             active: true,
             asleep: false,
         });
-        self.events.insert_source(notifier, |event, _, wm| match event {
-            DrmEvent::VBlank(crtc) => wm.shown(crtc),
+        self.events.insert_source(notifier, |event, meta, wm| match event {
+            DrmEvent::VBlank(crtc) => wm.shown(crtc, meta.as_ref()),
             DrmEvent::Error(why) => eprintln!("makiniri: the graphics card: {why}"),
         })?;
         self.events.insert_source(UdevBackend::new(&seat)?, |event, _, wm| {
@@ -233,16 +233,24 @@ impl Wm {
     }
 
     /// A picture is on the screen.
-    fn shown(&mut self, crtc: crtc::Handle) {
+    fn shown(&mut self, crtc: crtc::Handle, meta: Option<&DrmEventMetadata>) {
         let Some(head) = self.head(crtc) else { return };
         if let Some(Some(hidden)) = kept(head.drm.frame_submitted(), "a picture was lost") {
             head.covered = hidden;
         }
-        self.ready(crtc);
+        // The card says when that was. We hear of it later, and not always
+        // equally late.
+        let late = meta.map_or(Duration::ZERO, |meta| match meta.time {
+            DrmEventTime::Monotonic(at) => Duration::from(Clock::<Monotonic>::new().now()).saturating_sub(at),
+            DrmEventTime::Realtime(_) => Duration::ZERO,
+        });
+        self.ready(crtc, late);
     }
 
-    /// The screen may have its next picture.
-    pub fn ready(&mut self, crtc: crtc::Handle) {
+    /// The screen may have its next picture, since so long.
+    pub fn ready(&mut self, crtc: crtc::Handle, late: Duration) {
+        let late = u64::try_from(late.as_millis()).unwrap_or(0);
+        self.moves.beat = self.moves.beat.max(self.since_start().saturating_sub(late));
         if let Some(head) = self.head(crtc).filter(|h| h.now == Now::Waits) {
             head.now = Now::Ready;
         }

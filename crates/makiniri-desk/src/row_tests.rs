@@ -143,11 +143,11 @@ fn they_move_into_the_row_and_back() {
     assert_eq!(place(&desk), from, "it begins where it was");
     assert!(desk.glide(1100, false));
     let half = place(&desk);
-    assert!(!desk.glide(1420, false));
+    assert!(!desk.glide(1382, false));
     let to = place(&desk);
     assert!(to[0] > half[0] && half[0] > from[0], "{from:?} {half:?} {to:?}");
     desk.set_overview(false);
     assert!(desk.glide(2000, false));
-    assert!(!desk.glide(2420, false));
+    assert!(!desk.glide(2382, false));
     assert_eq!(place(&desk), from);
 }
