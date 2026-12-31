@@ -118,7 +118,7 @@ impl Wm {
             light.ramps = Some(ramps);
         }
         // Another session has the card now; this one's colours return with it.
-        let wrong = format_args!("{} keeps its colours", head.output.name());
+        let wrong = format!("{} keeps its colours", head.output.name());
         let done = !card.active || kept(apply(device, head), wrong).is_some();
         head.light.take_if(|_| !done).iter().for_each(Light::end);
     }

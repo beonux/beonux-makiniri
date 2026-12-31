@@ -386,7 +386,7 @@ fn xkb(keys: &Keyboard) -> XkbConfig<'_> {
 fn add_keyboard(seat: &mut Seat<Wm>, setup: &Setup) -> Result<KeyboardHandle<Wm>, Box<dyn Error>> {
     let keys = &setup.keyboard;
     let wished = seat.add_keyboard(xkb(keys), keys.delay, keys.rate);
-    let wrong = format_args!("the keyboard layout {:?} cannot be used", keys.layout);
+    let wrong = format!("the keyboard layout {:?} cannot be used", keys.layout);
     if let Some(keyboard) = kept(wished, wrong) {
         return Ok(keyboard);
     }
