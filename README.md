@@ -72,7 +72,7 @@ cd beonux-makiniri
 ## Requirements
 
 - **On Linux:** Rust 1.88 or later, and the files for developers of EGL, GBM, GLES, libinput, libseat, libudev, Wayland and xkbcommon.
-- **On a Mac:** Apple silicon, Xcode 27.3 and Rust 1.85 or later. macOS 27.3 is tested first, and 27.2.1 is the oldest. Intel Macs are not supported.
+- **On a Mac:** Apple silicon, Xcode 27.3 and Rust 1.85 or later. Tested on macOS 27.3. The oldest supported version is 27.2.1. Intel Macs are not supported.
 
 ---
 
