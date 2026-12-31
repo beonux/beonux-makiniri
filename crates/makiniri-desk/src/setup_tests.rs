@@ -378,3 +378,13 @@ fn a_line_of_the_layout_that_does_nothing_is_named() {
     assert!(setup.left[0].starts_with("line 2: "));
     assert_eq!(setup.gap, Some(8.0));
 }
+
+#[test]
+fn a_section_that_nobody_knows_is_named() {
+    let known = "agents \"ask\"\nfirst-pill\npictures-by \"/usr/bin/grim\"\nspawn-agent \"a\"\nprefer-no-csd\nlayer-rule { }\nclipboard { }";
+    assert_eq!(alone(known).left, Vec::<String>::new());
+    assert_eq!(
+        alone("layoot { gaps 8; }").left,
+        ["line 1: layoot: not a niri or Makiniri setting"]
+    );
+}

@@ -29,12 +29,15 @@ pub const HELP: &str = "usage: makiniri [-c FILE] [--session]
        makiniri msg [--json] REQUEST
        makiniri msg action NAME [--WORD VALUE]...
        makiniri validate [-c FILE]
+       makiniri --help | --version
 
-  -c FILE    read this config file, not the person's own
-  --session  tell systemd and D-Bus, as the service of a session does
-  msg        put a request to the one that runs: outputs, workspaces, windows
-             and more, or an action such as close-window
-  validate   say whether a config file can be read";
+  -c FILE, --config FILE  read this config file, not the person's own
+  --session   tell systemd and D-Bus, as the service of a session does
+  --help      show this text, as -h does
+  --version   show the version, as -V does
+  msg         put a request to the one that runs: outputs, workspaces, windows
+              and more, or an action such as close-window
+  validate    say whether a config file can be read";
 
 /// Where the config file is, under a folder of the person, and ours.
 const OWN: &str = "niri/config.kdl";
@@ -55,31 +58,45 @@ pub enum Call {
     Validate(Option<PathBuf>),
     /// Say how it is called.
     Help,
+    /// Say which version it is.
+    Version,
+    /// Words that mean nothing here.
+    Wrong,
 }
 
 impl Call {
     /// Read the words after the program's name.
-    pub fn read(mut words: impl Iterator<Item = String>) -> Self {
-        let (mut config, mut session, mut validate) = (None, false, false);
-        let mut first = true;
-        while let Some(word) = words.next() {
-            match (word.as_str(), config.is_none()) {
-                ("msg", _) if first => return Self::Ask(words.collect()),
-                ("validate", _) if first => validate = true,
-                ("--session", _) if !validate => session = true,
-                ("-c" | "--config", true) => match words.next() {
-                    Some(path) => config = Some(path.into()),
-                    None => return Self::Help,
-                },
-                _ => return Self::Help,
-            }
-            first = false;
-        }
-        if validate {
-            return Self::Validate(config);
-        }
-        Self::Run { config, session }
+    pub fn read(words: &[String]) -> Self {
+        let read = match words.split_first().map(|(first, more)| (first.as_str(), more)) {
+            Some(("msg", request)) => Ok(Self::Ask(request.to_vec())),
+            Some(("-V" | "--version", [])) => Ok(Self::Version),
+            Some(("validate", more)) => match options(more) {
+                Ok((config, false)) => Ok(Self::Validate(config)),
+                Ok(_) => Err(Self::Wrong),
+                Err(other) => Err(other),
+            },
+            _ => options(words).map(|(config, session)| Self::Run { config, session }),
+        };
+        read.unwrap_or_else(|other| other)
     }
+}
+
+/// The config file among these options, and whether a session runs it, or
+/// else what to do instead.
+fn options(words: &[String]) -> Result<(Option<PathBuf>, bool), Call> {
+    let (mut config, mut session) = (None, false);
+    let mut words = words.iter();
+    while let Some(word) = words.next() {
+        match word.as_str() {
+            "-h" | "--help" => return Err(Call::Help),
+            "--session" => session = true,
+            "-c" | "--config" if config.is_none() => {
+                config = Some(words.next().ok_or(Call::Wrong)?.into());
+            }
+            _ => return Err(Call::Wrong),
+        }
+    }
+    Ok((config, session))
 }
 
 /// Read the config file asked for, or else the person's, or else ours. One
@@ -242,7 +259,7 @@ mod tests {
     use super::{Call, Programs, SYSTEM, read_now};
 
     fn call(line: &str) -> Call {
-        Call::read(line.split_whitespace().map(str::to_owned))
+        Call::read(&line.split_whitespace().map(str::to_owned).collect::<Vec<_>>())
     }
 
     fn run(config: Option<&str>, session: bool) -> Call {
@@ -257,8 +274,23 @@ mod tests {
         assert_eq!(call("-c a.kdl --session"), run(Some("a.kdl"), true));
         assert_eq!(call("msg -j windows"), Call::Ask(vec!["-j".into(), "windows".into()]));
         assert_eq!(call("validate --config a"), Call::Validate(Some("a".into())));
-        for wrong in ["-c", "--fast", "-c a -c b", "--session msg x", "validate --session"] {
-            assert_eq!(call(wrong), Call::Help, "{wrong}");
+        for wrong in [
+            "-c",
+            "--fast",
+            "-c a -c b",
+            "--session msg x",
+            "validate --session",
+            "-V x",
+        ] {
+            assert_eq!(call(wrong), Call::Wrong, "{wrong}");
+        }
+        for (words, wanted) in [
+            ("-h", Call::Help),
+            ("--session --help", Call::Help),
+            ("-V", Call::Version),
+            ("--version", Call::Version),
+        ] {
+            assert_eq!(call(words), wanted, "{words}");
         }
     }
 

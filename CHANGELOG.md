@@ -9,7 +9,10 @@ All notable changes are recorded here, in the form of
 
 ## [0.0.1] - Unreleased
 
-- Linux: `makiniri validate` names each line of the layout section that does nothing, and says why.
+- Linux: `makiniri --version` says the version, and there is a manual page. Words that mean nothing here give the help on the
+  error output and the status 2; they ended with 0 before, as if all were well.
+- Linux: `makiniri validate` names each line of the layout section that does nothing, and each section that
+  nobody knows, such as a misspelt one, and says why.
 - Linux: one row of windows runs through screens that stand side by side. A window that the edge cuts goes on at the next
   screen, and the row moves until the window you choose stands whole on one of them. `row-across-screens false` gives each
   screen its own row again.

@@ -3,9 +3,13 @@
 
 # Third-party notices
 
-Makiniri ships no third-party code. The app links only Apple's macOS SDK
-frameworks, which are part of the operating system, and the Rust gate
-uses only the Rust standard library.
+The Mac app contains no code of others. It links only Apple's macOS SDK
+frameworks, which are part of the operating system. The Rust gate uses
+only the Rust standard library.
+
+The window manager for Linux contains Smithay (MIT) and the crates that
+Smithay needs. `linux/Cargo.lock` names each with its version, and
+`linux/deny.toml` the licences that they may have.
 
 | Material | Licence | Where |
 | :--- | :--- | :--- |

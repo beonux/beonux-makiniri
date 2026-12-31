@@ -210,7 +210,7 @@ impl Setup {
     /// included later has the last word.
     fn settings(&mut self, node: &Node) {
         let read = config::read(std::slice::from_ref(node));
-        self.left.extend(read.left_in_layout());
+        self.left.extend(read.without_effect());
         for line in read.settings {
             let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
             if words[0] == "gaps" {

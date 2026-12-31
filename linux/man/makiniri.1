@@ -1,0 +1,73 @@
+.\" SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.TH MAKINIRI 1 2026-12-31 "makiniri 0.0.1" "User Commands"
+.SH NAME
+makiniri \- the window manager of Beonux
+.SH SYNOPSIS
+.B makiniri
+[\fB\-c\fR \fIFILE\fR] [\fB\-\-session\fR]
+.br
+.B makiniri msg
+[\fB\-\-json\fR] \fIREQUEST\fR
+.br
+.B makiniri msg action
+\fINAME\fR [\fB\-\-\fIWORD VALUE\fR]...
+.br
+.B makiniri validate
+[\fB\-c\fR \fIFILE\fR]
+.br
+.B makiniri
+\fB\-\-help\fR | \fB\-\-version\fR
+.SH DESCRIPTION
+Makiniri shows windows side by side in rows and draws the screen. The login screen starts it as the session Beonux. With
+.B msg
+the same program speaks to the one that runs.
+.SH OPTIONS
+.TP
+\fB\-c\fR \fIFILE\fR, \fB\-\-config\fR \fIFILE\fR
+Read this config file, not the person's own.
+.TP
+\fB\-\-session\fR
+Tell systemd and D\-Bus, as the service of a session does.
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show how to call it.
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Show the version.
+.SH COMMANDS
+.TP
+\fBmsg\fR [\fB\-\-json\fR] \fIREQUEST\fR
+Ask for the state, such as
+.BR outputs ,
+.B workspaces
+or
+.BR windows .
+With \fB\-\-json\fR the answer is for a program.
+.TP
+\fBmsg action\fR \fINAME\fR
+Do what a shortcut does, such as
+.BR close\-window .
+.TP
+\fBvalidate\fR
+Say whether a config file can be read. Each line of it that does nothing here is named with the reason.
+.SH FILES
+.TP
+.I ~/.config/niri/config.kdl
+The person's own settings. A change counts at once.
+.TP
+.I /usr/share/beonux/niri/config.kdl
+The settings of Beonux, for a person without a file of their own.
+.TP
+.I /etc/vconsole.conf
+The keyboard layout, when the settings name none.
+.SH EXIT STATUS
+0 when it did what was asked, 1 when it could not, and 2 when the words mean nothing.
+.SH EXAMPLES
+.nf
+makiniri validate \-c config.kdl
+makiniri msg windows
+makiniri msg action close\-window
+.fi
+.SH SEE ALSO
+https://github.com/beonux/beonux\-makiniri/blob/main/docs/CONFIG.md

@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/beonux/beonux-makiniri/actions"><img src="https://img.shields.io/github/actions/workflow/status/beonux/beonux-makiniri/ci.yml?event=pull_request&amp;style=for-the-badge&amp;logo=github" alt="Build" height="28" /></a>
-  <a href="https://github.com/beonux/beonux-makiniri/tree/feat/v0.0.1"><img src="https://img.shields.io/badge/source-v0.0.1-fc8d62?style=for-the-badge&amp;logo=github" alt="Source v0.0.1" height="28" /></a>
+  <a href="https://github.com/beonux/beonux-makiniri"><img src="https://img.shields.io/badge/source-v0.0.1-fc8d62?style=for-the-badge&amp;logo=github" alt="Source v0.0.1" height="28" /></a>
   <a href="DEVELOPMENT.md"><img src="https://img.shields.io/badge/docs-guide-4349C8?style=for-the-badge&amp;labelColor=555555&amp;logo=readthedocs" alt="Docs" height="28" /></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/beonux/beonux-makiniri"><img src="https://img.shields.io/ossf-scorecard/github.com/beonux/beonux-makiniri?style=for-the-badge&amp;label=OpenSSF%20Scorecard&amp;logo=openssf" alt="OpenSSF Scorecard" height="28" /></a>
   <a href="https://www.bestpractices.dev/projects/19066"><img src="https://img.shields.io/cii/percentage/19066?style=for-the-badge&amp;label=OpenSSF%20Best%20Practices&amp;logo=openssf" alt="OpenSSF Best Practices" height="28" /></a>
@@ -63,7 +63,7 @@
 The window manager is part of the Beonux image and starts with it. To read or build the code, or to build the Mac app, clone this repository.
 
 ```sh
-git clone --branch feat/v0.0.1 https://github.com/beonux/beonux-makiniri.git
+git clone https://github.com/beonux/beonux-makiniri.git
 cd beonux-makiniri
 ```
 
@@ -198,7 +198,7 @@ The window with your passwords and the panels you choose are missing on a screen
 
 ## Configuration
 
-Makiniri reads the format of niri's `config.kdl`: gaps, widths, rules for apps, keys and corners. A mistake keeps the last good file in use. Beonux starts with [these settings](https://github.com/beonux/beonux-core/blob/feat/v0.0.1/mkosi.extra/usr/share/beonux/niri/config.kdl), and System Settings changes them for you.
+Makiniri reads the format of niri's `config.kdl`: gaps, widths, rules for apps, keys and corners. A mistake keeps the last good file in use. Beonux starts with [these settings](https://github.com/beonux/beonux-core/blob/main/mkosi.extra/usr/share/beonux/niri/config.kdl), and System Settings changes them for you.
 
 [What is read](docs/CONFIG.md) lists every setting, for Linux and for the Mac.
 

@@ -61,31 +61,43 @@ mod wm;
 
 use session::Call;
 use smithay::reexports::calloop::EventLoop;
-use std::error::Error;
+use std::{
+    error::Error,
+    path::{Path, PathBuf},
+};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let (config, session) = match Call::read(std::env::args().skip(1)) {
-        Call::Run { config, session } => (config, session),
+    match Call::read(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        Call::Run { config, session } => return run(config, session),
         Call::Ask(request) => {
             let answer = session::ask(&request)?;
             if !answer.is_empty() {
                 println!("{answer}");
             }
-            return Ok(());
         }
-        Call::Validate(config) => {
-            let (read, _) = session::read(&session::config_file(config.as_deref()));
-            // System Settings shows what follows the cross.
-            let setup = read.map_err(|why| format!("× {why}"))?;
-            // The file is good without these lines, but a key may do nothing.
-            setup.left.iter().for_each(|line| println!("{line}"));
-            return Ok(());
+        Call::Validate(config) => validate(config.as_deref())?,
+        Call::Help => println!("{}", session::HELP),
+        Call::Version => println!("makiniri {}", env!("CARGO_PKG_VERSION")),
+        Call::Wrong => {
+            eprintln!("{}", session::HELP);
+            std::process::exit(2);
         }
-        Call::Help => {
-            println!("{}", session::HELP);
-            return Ok(());
-        }
-    };
+    }
+    Ok(())
+}
+
+/// Say whether a config file can be read, and which of its lines do nothing.
+fn validate(config: Option<&Path>) -> Result<(), String> {
+    let (read, _) = session::read(&session::config_file(config));
+    // System Settings shows what follows the cross.
+    let setup = read.map_err(|why| format!("× {why}"))?;
+    // The file is good without these lines, but a key may do nothing.
+    setup.left.iter().for_each(|line| println!("{line}"));
+    Ok(())
+}
+
+/// Be the window manager, until the person leaves.
+fn run(config: Option<PathBuf>, session: bool) -> Result<(), Box<dyn Error>> {
     let mut events = EventLoop::try_new()?;
     let mut wm = wm::Wm::new(&events.handle(), config)?;
     if session {

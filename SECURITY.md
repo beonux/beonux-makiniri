@@ -20,10 +20,8 @@ Report security issues through GitHub's private vulnerability reporting
 on the repository (Security, then "Report a vulnerability"). Do not open a
 public issue.
 
-You will receive an acknowledgement within **72 hours**. A confirmed
-vulnerability is fixed and released within **90 days**, or sooner when
-the fix is straightforward; if that cannot be met you are told why and
-given a revised date.
+You will get an answer within **14 days**. The advisory names you unless
+you ask otherwise.
 
 ## What counts
 

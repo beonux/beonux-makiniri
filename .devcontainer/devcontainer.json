@@ -1,0 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+// For the shared code and the window manager for Linux. The Mac app needs a Mac. See DEVELOPMENT.md.
+{
+  "name": "beonux-makiniri",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "ubuntu"
+}

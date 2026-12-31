@@ -67,11 +67,14 @@ impl Config {
             .collect()
     }
 
-    /// Each line of the layout section that does nothing, with the reason.
+    /// Each section that nobody knows, and each line of the layout section
+    /// that does nothing, with the reason.
     /// The shadow is not among them: the desk draws it.
-    pub fn left_in_layout(&self) -> impl Iterator<Item = String> + '_ {
+    pub fn without_effect(&self) -> impl Iterator<Item = String> + '_ {
         self.report.iter().filter_map(|entry| match entry.outcome {
-            Outcome::Ignored(why) if entry.path.starts_with("layout.") && entry.path != "layout.shadow" => {
+            Outcome::Ignored(why)
+                if why == UNKNOWN || (entry.path.starts_with("layout.") && entry.path != "layout.shadow") =>
+            {
                 Some(format!("line {}: {}: {why}", entry.line, entry.path))
             }
             _ => None,
@@ -149,7 +152,10 @@ pub fn read(nodes: &[Node]) -> Config {
     config
 }
 
-/// Why a top-level niri section is left.
+/// Why a section is left that nobody knows, such as one that is misspelt.
+const UNKNOWN: &str = "not a niri or Makiniri setting";
+
+/// Why a top-level section is left.
 fn top_reason(name: &str) -> &'static str {
     match name {
         "output" => "macOS sets each display's mode and scale",
@@ -167,7 +173,8 @@ fn top_reason(name: &str) -> &'static str {
         | "layer-rule"
         | "config-notification"
         | "recent-windows" => "not something Makiniri sets",
-        _ => "not a niri or Makiniri setting",
+        "agents" | "first-pill" | "pictures-by" | "spawn-agent" => "only the window manager for Linux reads it",
+        _ => UNKNOWN,
     }
 }
 

@@ -25,6 +25,7 @@ class InstallTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.source)
         self.addCleanup(shutil.rmtree, self.system)
         shutil.copytree(ROOT / "linux/session", self.source / "linux/session")
+        shutil.copytree(ROOT / "linux/man", self.source / "linux/man")
         (self.source / "scripts").mkdir()
         shutil.copy2(ROOT / "scripts/install-linux.sh", self.source / "scripts")
         shutil.copy2(ROOT / "LICENSE", self.source)
@@ -43,7 +44,7 @@ class InstallTests(unittest.TestCase):
     def test_every_installed_file_goes_away_again(self):
         """Nothing is left, also with the second name."""
         self.assertEqual(self.run_script("install", NIRI_NAME="1").returncode, 0)
-        self.assertEqual(len(self.files()), 7)
+        self.assertEqual(len(self.files()), 8)
         self.assertEqual(self.run_script("uninstall").returncode, 0)
         self.assertEqual(self.files(), [])
 
