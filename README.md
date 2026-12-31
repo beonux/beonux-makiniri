@@ -249,6 +249,7 @@ Use the [security policy](SECURITY.md) for vulnerability reports. Keep sensitive
 - [Settings that are read](docs/CONFIG.md) and [commands](docs/IPC.md)
 - [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/adr/)
 - [Supported systems](docs/POLICIES.md)
+- [Packages](docs/PACKAGING.md)
 - [Implementation plan](docs/IMPLEMENTATION-PLAN.md)
 - [Origin of the code](docs/legal/PROVENANCE.md)
 - [Contributing](CONTRIBUTING.md)

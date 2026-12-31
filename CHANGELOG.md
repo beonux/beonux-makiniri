@@ -18,6 +18,10 @@ All notable changes are recorded here, in the form of
 
 ### Changes
 
+- Linux: your own settings are read from `~/.config/makiniri/config.kdl`, and from niri's place when that file is not there.
+- Linux: the session names Beonux first, so its portals are used also where niri is installed.
+- [Using Makiniri on Linux](docs/USER-MANUAL.md) and [what differs from niri](docs/COMPARISON.md) are new. `make install` does
+  what the system needs.
 - Linux: `makiniri --version` says the version, and there is a manual page. Words that mean nothing here give the help on the
   error output and the status 2; they ended with 0 before, as if all were well.
 - Linux: `makiniri validate` names each line of the layout section that does nothing, and each section that
