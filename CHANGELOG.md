@@ -37,6 +37,10 @@ All notable changes are recorded here, in the form of
   read. It was taken without a word before.
 - `makiniri msg windows` gives the size of a window that is out of sight too, on another workspace or behind one that
   fills the screen. It said 0 by 0 before.
+- Linux: two screens that each have a row of their own: a window that waits beyond the edge of one no longer casts its
+  shadow on the other.
+- Linux: the pill that shows itself on the first window goes when the next window is in use. It stayed at the edge of the
+  screen, over the tabs of another window.
 - On a touch screen, an app that says again that its field is in use gets the keyboard on the screen, once for each finger. A tap on old text of Beonux Terminal no longer opens it.
 - All windows: the frame of a workspace is as wide as its row of windows. They stood out of it on one side before.
 - Linux: a program that shows small pictures of windows, such as the dock, finds each one by the number that

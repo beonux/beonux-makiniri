@@ -12,7 +12,7 @@ use crate::{
     round::{Drawn, Rounded, Shaders},
     wm::Wm,
 };
-use makiniri_desk::{ARMS, EDGES, HANDLES, Names};
+use makiniri_desk::{ARMS, EDGES, HANDLES, Names, SHADOWS};
 use smithay::{
     backend::{
         drm::compositor::{FrameFlags, PrimaryPlaneElement},
@@ -244,8 +244,23 @@ impl Wm {
             });
             pieces.extend(self.rings.pieces(shaders, id, corner, scale));
         }
-        pieces.extend(self.rings.pieces(shaders, 0, corner, scale)); // the shadows
+        pieces.extend(self.behind_windows(shaders, output, corner, scale));
         pieces
+    }
+
+    /// The shadows on this screen, or the cards of the overview.
+    fn behind_windows(
+        &self,
+        shaders: &Shaders,
+        output: &Output,
+        corner: Point<i32, Logical>,
+        scale: Scale<f64>,
+    ) -> Vec<Piece> {
+        let shadows = self.shades_on(output).into_iter().map(|id| SHADOWS | id);
+        let numbers = shadows.chain([0]);
+        numbers
+            .flat_map(|number| self.rings.pieces(shaders, number, corner, scale))
+            .collect()
     }
 
     /// What is left out for these eyes.

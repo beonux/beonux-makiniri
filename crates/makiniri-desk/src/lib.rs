@@ -57,7 +57,7 @@ pub use glass::Glass;
 pub use part::{ARMS, EDGES, Part};
 pub use pill::HANDLES;
 pub use rim::Edges;
-pub use ring::{Form, Line, Look, ring, shadow, step_ms};
+pub use ring::{Form, Line, Look, SHADOWS, ring, shadow, step_ms};
 pub use shelf::Way;
 pub use shell::Effect;
 pub use status::{By, Offer, Role, Signal, Status, offers};

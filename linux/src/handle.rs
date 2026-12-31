@@ -50,7 +50,7 @@ impl Wm {
     /// with a window. A question or a greeting floats, and is not meant.
     pub fn shows_first(&mut self, window: u32) {
         if self.setup.first_pill && place("pill-shown").is_some_and(|file| is_first(&file)) {
-            self.desk.keep_pill(Some(window));
+            self.desk.show_first_pill(window);
         }
     }
 

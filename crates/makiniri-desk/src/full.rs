@@ -95,7 +95,7 @@ mod tests {
         let (rings, _) = desk.rings(0);
         assert_eq!(
             (rings[1].0, rings[1].1.len()),
-            (0, 1),
+            (crate::SHADOWS | 2, 1),
             "one shadow, for the other window"
         );
         assert_eq!(desk.radius(), 13);

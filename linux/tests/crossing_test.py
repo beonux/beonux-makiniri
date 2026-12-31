@@ -126,6 +126,25 @@ class CrossingTests(Rows):
         self.there_and_back()
         self.assertEqual(self.sizes(), sizes)
 
+    def test_a_window_beyond_the_edge_casts_no_shadow_on_the_other_screen(self):
+        """What waits there belongs to the first screen, and so does its shadow."""
+        config = pathlib.Path(self.folder.name) / "config.kdl"
+        for _ in range(2):
+            self.act("FocusMonitor", output=self.names[0])
+            self.opened(0x336699)
+        self.act("FocusWindow", id=self.row[0])
+        plain = self.picture(1)
+        config.write_text(KEYS + "layout { shadow { on; }; }\n", encoding="utf-8")
+        self.act("LoadConfigFile")
+        self.act("FocusWindow", id=self.row[0])
+        time.sleep(0.4)
+        first = self.picture(1)
+        self.assertNotEqual(first, plain, "its own windows have shadows now")
+        # The row of the first screen moves on: what waited comes in, and nothing changes here.
+        self.act("FocusWindow", id=self.windows()[-1]["id"])
+        time.sleep(0.4)
+        self.assertEqual(self.picture(1), first)
+
     def test_the_shell_hears_of_the_key_after_its_work(self):
         """It shows the shortcut on the screen in use, which is the new one by then."""
         self.act("FocusWindow", id=self.row[1])

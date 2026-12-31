@@ -49,6 +49,9 @@ pub struct Form {
     pub lean: Option<(i32, i32)>,
 }
 
+/// The number that the shadow of a window is drawn under, beside its own.
+pub const SHADOWS: u32 = 1 << 29;
+
 /// The shadow of a window: how far it fades, how much lower it is, and its
 /// colour.
 const SHADOW: (i32, i32, [u8; 4]) = (34, 13, [0x04, 0x04, 0x0C, 0x73]);

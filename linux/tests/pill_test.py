@@ -233,6 +233,13 @@ class FirstTests(Trial):
         time.sleep(0.3)
         self.assertIsNone(self.pill(), "a second window")
 
+    def test_the_first_pill_goes_when_the_next_window_is_in_use(self):
+        """It would lie over that one, as the row has moved on."""
+        self.assertIsNotNone(self.pill())
+        self.start([sys.executable, str(HERE / "window.py"), "336699"]).stdout.readline()
+        time.sleep(0.3)
+        self.assertIsNone(self.pill())
+
 
 class ApprovalTests(Trial):
     """An agent that waits, and programs that would like to answer for the person."""

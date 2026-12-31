@@ -20,6 +20,9 @@ pub(crate) struct Asked {
     near: Option<u32>,
     /// The handle of this window was pressed: the pill stays.
     kept: Option<u32>,
+    /// The first window that a person opened: it shows its pill by itself
+    /// while it is the one in use.
+    first: Option<u32>,
     /// The pointer is on the handle of this window.
     over: Option<u32>,
 }
@@ -66,7 +69,15 @@ impl Desk {
     /// A person pressed the handle of this window, or elsewhere. Whether that
     /// is new.
     pub fn keep_pill(&mut self, window: Option<u32>) -> bool {
-        std::mem::replace(&mut self.asked.kept, window) != window
+        let was_first = self.asked.first.take().is_some();
+        std::mem::replace(&mut self.asked.kept, window) != window || was_first
+    }
+
+    /// The first window that a person ever opened shows its pill by itself,
+    /// until something is pressed or chosen, and only while it is in use: in
+    /// a row that moved on, the pill would lie over another window.
+    pub fn show_first_pill(&mut self, window: u32) {
+        self.asked.first = Some(window);
     }
 
     /// The pointer is on the handle of this window, or on none. Whether that
@@ -79,6 +90,7 @@ impl Desk {
     pub(crate) fn drop_pill(&mut self) {
         self.asked.near = None;
         self.asked.kept = None;
+        self.asked.first = None;
     }
 
     /// The handle at the top of each window that is drawn, under the number
@@ -155,20 +167,25 @@ impl Desk {
             })
     }
 
+    /// The window that shows its pill: the one that a person asked for, or
+    /// else the one in use when it has something to say.
+    fn pill_window(&self) -> Option<u32> {
+        let used = self.focused();
+        let waits = |id: &u32| matches!(self.status(*id), Status::Error | Status::AwaitingApproval);
+        self.asked
+            .kept
+            .filter(|id| self.homes().contains_key(id))
+            .or(self.asked.near)
+            .or_else(|| used.filter(|id| self.asked.held || self.asked.first == used || waits(id)))
+    }
+
     /// The pill that is seen now.
     #[must_use]
     pub fn pill(&self) -> Option<Pill> {
         if self.overview {
             return None;
         }
-        let used = self.focused();
-        let waits = |id: &u32| matches!(self.status(*id), Status::Error | Status::AwaitingApproval);
-        let id = self
-            .asked
-            .kept
-            .filter(|id| self.homes().contains_key(id))
-            .or(self.asked.near)
-            .or_else(|| used.filter(|id| self.asked.held || waits(id)))?;
+        let id = self.pill_window()?;
         let (screen, [x, y, width, _]) = self.place_of(id)?;
         let [left, top, _, _] = screen.area;
         Some(Pill {
@@ -355,6 +372,29 @@ mod tests {
         desk.keep_pill(Some(id));
         desk.close(id);
         assert_eq!(desk.pill(), None);
+    }
+
+    #[test]
+    fn the_first_pill_stays_with_its_window() {
+        let mut desk = desk(1);
+        let (id, ..) = edge(&desk);
+        desk.show_first_pill(id);
+        assert_eq!(desk.pill().unwrap().window, u64::from(id));
+        let next = desk.open(told("next"), 0).unwrap();
+        assert_eq!(desk.focused(), Some(next));
+        assert_eq!(desk.pill(), None, "it does not lie over the next one");
+        desk.focus(id);
+        assert!(desk.pill().is_some());
+        assert!(desk.keep_pill(None), "a press anywhere ends it");
+        assert_eq!(desk.pill(), None);
+        assert!(!desk.keep_pill(None));
+        desk.show_first_pill(id);
+        let action = Action::WindowAction {
+            id: id.into(),
+            name: "width".into(),
+        };
+        desk.act(&action).unwrap();
+        assert_eq!(desk.pill(), None, "and so does a choice");
     }
 
     #[test]

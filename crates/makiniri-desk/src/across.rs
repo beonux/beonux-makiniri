@@ -8,7 +8,7 @@
 //! with its larger part. While the row moves, each screen draws what is over
 //! it at that moment.
 
-use crate::{Desk, Screen, overview::touch};
+use crate::{Desk, Screen, overview::touch, shadow};
 
 /// Whether these screens, left to right, stand side by side: each begins
 /// where the one before ends, and next to at least half of the lower one.
@@ -111,6 +111,25 @@ impl Desk {
         let others = (0..self.screens().len()).filter(|other| *other != at && open(other));
         let all = others.flat_map(|other| self.gliding_on(other));
         all.filter(|(_, area)| here.is_some_and(|s| touch(*area, s.area)))
+            .collect()
+    }
+
+    /// The windows whose shadow falls on screen `at`. In one row a shadow goes
+    /// on at the next screen, as its window does. Where each screen has a row
+    /// of its own, a window that waits beyond the edge casts none on the
+    /// neighbour.
+    #[must_use]
+    pub fn shades_on(&self, at: usize) -> Vec<u32> {
+        let all = if self.layout.in_row() {
+            self.all_gliding()
+        } else {
+            self.seen_on(at)
+        };
+        let here = self.screens().get(at);
+        let falls = |area| here.is_some_and(|s| touch(shadow(area, 0).area, s.area));
+        all.into_iter()
+            .filter(|(_, area)| falls(*area))
+            .map(|(id, _)| id)
             .collect()
     }
 

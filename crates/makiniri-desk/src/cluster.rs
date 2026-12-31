@@ -7,7 +7,7 @@
 //! lead of the cluster; the others came for its sake and go with it.
 
 use crate::{
-    Desk, Effect, Line, Told, ring, shadow,
+    Desk, Effect, Line, SHADOWS, Told, ring, shadow,
     status::{By, Offer, PIN, POP_OUT, PUT_BACK, Role, SPAWN, Signal, Status, UNPIN, WIDTH, offers, others},
     step_ms,
 };
@@ -281,8 +281,9 @@ impl Desk {
 
     /// The rings to draw, for each window on a screen, the front first, at
     /// `ms` milliseconds since the start; and in how many a moving one
-    /// changes, when there is one. What lies behind every window comes with
-    /// the number 0: the shadows, or the cards of the overview.
+    /// changes, when there is one. What lies behind every window comes last:
+    /// the cards of the overview with the number 0, or the shadow of each
+    /// window under the number that [`SHADOWS`] gives it.
     #[must_use]
     pub fn rings(&self, ms: u64) -> (Vec<(u32, Vec<Line>)>, Option<u64>) {
         // In the overview the keys can be on a window that was put away.
@@ -308,7 +309,11 @@ impl Desk {
         if self.is_small() {
             all.push((0, self.cards()));
         } else if self.look.shadow {
-            all.push((0, areas.iter().map(|(_, area)| shadow(*area, radius)).collect()));
+            all.extend(
+                areas
+                    .iter()
+                    .map(|(id, area)| (SHADOWS | id, vec![shadow(*area, radius)])),
+            );
         }
         (all, next)
     }

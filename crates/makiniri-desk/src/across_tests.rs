@@ -223,3 +223,43 @@ fn only_screens_that_touch_side_by_side_make_one_row() {
     assert!(side_by_side(&[]));
     assert!(!desk(&[]).is_on(7, 7, 1, [0; 4]), "there is no such screen");
 }
+
+/// Two windows on the laptop with shadows, the second cut by its edge.
+fn waiting(across: &str) -> Desk {
+    let mut desk = desk(&[0.5, 0.75]);
+    desk.set_look(crate::Look {
+        shadow: true,
+        ..Default::default()
+    });
+    desk.command(&["row-across-screens", across]).unwrap();
+    desk.focus(1);
+    desk.glide(0, true);
+    desk
+}
+
+/// The shadows that are made, by the window that casts them.
+fn cast(desk: &Desk) -> Vec<u32> {
+    let all = desk.rings(0).0.into_iter().map(|(number, _)| number);
+    all.filter(|n| n & crate::SHADOWS != 0 && *n < crate::HANDLES)
+        .map(|n| n & !crate::SHADOWS)
+        .collect()
+}
+
+#[test]
+fn a_window_beyond_the_edge_casts_no_shadow_on_a_screen_with_its_own_row() {
+    let desk = waiting("off");
+    let [x, _, w, _] = place(&desk.seen_on(0), 2).unwrap();
+    assert!(x + w > 1728, "the edge cuts it");
+    assert_eq!(cast(&desk), [1, 2]);
+    assert_eq!(desk.shades_on(0), [1, 2]);
+    assert_eq!(desk.shades_on(1), [], "it is not on that screen");
+    assert_eq!(desk.shades_on(2), [], "no such screen");
+}
+
+#[test]
+fn in_one_row_the_shadow_goes_on_with_its_window() {
+    let desk = waiting("on");
+    assert!(place(&desk.seen_on(1), 2).is_some());
+    assert_eq!(desk.shades_on(0), [1, 2]);
+    assert_eq!(desk.shades_on(1), [2], "the first is too far from the edge");
+}
