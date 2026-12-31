@@ -85,6 +85,8 @@ pub struct Moves {
     /// When a screen could last have its next picture, in milliseconds since
     /// the start.
     pub beat: u64,
+    /// How even their way was.
+    pub times: crate::times::Times,
 }
 
 impl Wm {

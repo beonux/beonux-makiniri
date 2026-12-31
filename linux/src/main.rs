@@ -53,6 +53,7 @@ mod shell;
 mod sight;
 mod small;
 mod terminals;
+mod times;
 mod touch;
 mod typing;
 mod watch;

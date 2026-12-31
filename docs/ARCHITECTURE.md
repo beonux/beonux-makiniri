@@ -92,6 +92,12 @@ a click and the keyboard never wait for a picture.
   come to draw.
 - **Cost**: a pair of numbers for each change of a window's goal, for as
   long as it lasts. A desk at rest draws nothing.
+- **Measured** (`times.rs`): with `MAKINIRI_TIMES=1` in its environment,
+  `makiniri` writes one line after each movement: how many pictures there
+  were, how many came more than half a picture late, the longest wait
+  between two, and the longest work of the processor for one round. The
+  work of the graphics chip is not in it; a chip that is too slow shows as
+  late pictures.
 
 ## Boundaries
 

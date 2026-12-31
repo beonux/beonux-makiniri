@@ -249,6 +249,7 @@ impl Wm {
 
     /// The screen may have its next picture, since so long.
     pub fn ready(&mut self, crtc: crtc::Handle, late: Duration) {
+        self.count(crtc, late);
         let late = u64::try_from(late.as_millis()).unwrap_or(0);
         self.moves.beat = self.moves.beat.max(self.since_start().saturating_sub(late));
         if let Some(head) = self.head(crtc).filter(|h| h.now == Now::Waits) {

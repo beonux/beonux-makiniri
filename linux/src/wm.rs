@@ -366,7 +366,7 @@ impl Wm {
             self.tell_sharers();
         }
         self.tell_signs_used();
-        self.draw();
+        self.draw_and_count();
         kept(self.display.flush_clients(), "a program could not be told");
     }
 }
