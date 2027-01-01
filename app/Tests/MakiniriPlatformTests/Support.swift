@@ -218,6 +218,16 @@ func pump(_ what: String, seconds: Double = 10, _ condition: () -> Bool) throws 
     RunLoop.main.run(until: Date().addingTimeInterval(0.01))
 }
 
+/// Where a window stands. A busy computer now and then gives no answer, and
+/// no answer is not a place: it is asked again, for a second at most.
+@MainActor func place(of element: AXUIElement) -> CGRect {
+    for _ in 0..<20 {
+        if let frame = AXWindows.frame(of: element) { return frame }
+        settle(0.05)
+    }
+    return .zero
+}
+
 struct Timeout: Error, CustomStringConvertible {
     let what: String
     var description: String { "timed out waiting until \(what)" }

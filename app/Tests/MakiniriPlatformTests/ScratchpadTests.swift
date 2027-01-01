@@ -33,7 +33,7 @@ extension WindowTests {
 
         let a = try #require(AXWindows.windows(of: pids[0]).first)
         focused = a
-        let frame = { AXWindows.frame(of: a) ?? .zero }
+        let frame = { place(of: a) }
         tiler.toggleScratchpad()
         try drain(tiler)
         #expect(tiler.id(of: a) == nil && tiler.scratch?.shown == false, "out of the strip")

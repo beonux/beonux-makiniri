@@ -34,7 +34,7 @@ extension WindowTests {
         try drain(tiler)
         let elements = try pids.map { try #require(AXWindows.windows(of: $0).first) }
         let ids = try elements.map { try #require(tiler.id(of: $0)) }
-        func frame(_ index: Int) -> CGRect { AXWindows.frame(of: elements[index]) ?? .zero }
+        func frame(_ index: Int) -> CGRect { place(of: elements[index]) }
         func centre(_ index: Int) -> CGPoint { CGPoint(x: frame(index).midX, y: frame(index).midY) }
         // A and B on the left display, C on the right.
         for (index, side) in [(0, "left"), (1, "left"), (2, "right")] {
