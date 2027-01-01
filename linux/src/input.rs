@@ -151,8 +151,7 @@ impl Wm {
                 }
             }
             InputEvent::PointerButton { event } => self.button::<B>(&event),
-            InputEvent::PointerAxis { .. } if self.is_blind() => {}
-            InputEvent::PointerAxis { event } => self.scrolled::<B>(&event),
+            InputEvent::PointerAxis { event } => self.turned::<B>(&event),
             other => self.fingers(other),
         }
     }
@@ -275,17 +274,11 @@ impl Wm {
     fn button<B: InputBackend>(&mut self, event: &B::PointerButtonEvent) {
         let pointer = self.mouse.clone();
         let is_down = event.state() == ButtonState::Pressed;
-        if is_down && self.is_second_press(pointer.current_location()) {
-            self.hands.unheard.push(event.button_code());
-            return;
-        }
-        if !is_down && is_taken(&mut self.hands.unheard, &event.button_code()) {
+        if self.is_unheard(event.button_code(), is_down) {
             return;
         }
         if is_down && !pointer.is_grabbed() {
-            self.clicked(pointer.current_location());
-            self.presses_handle(event.button_code(), pointer.current_location(), event.time());
-            self.grip(event.button_code(), pointer.current_location(), event.time());
+            self.comes_down(event.button_code(), pointer.current_location(), event.time());
         }
         self.note_press(pointer.current_location(), is_down);
         if !is_down {
@@ -305,10 +298,24 @@ impl Wm {
         if self.leaves_handle(event.button_code(), event.state()) {
             self.moved(pointer.current_location(), time); // it is over a program again
         }
-        if event.state() == ButtonState::Released && self.drag.take().is_some() {
+        if !is_down {
+            self.end_drag(time);
+        }
+    }
+
+    /// A press that no menu or program holds already.
+    fn comes_down(&mut self, button: u32, at: Point<f64, Logical>, time: InputTime) {
+        self.clicked(at);
+        self.presses_handle(button, at, time);
+        self.grip(button, at, time);
+    }
+
+    /// The mouse lets go of the window that it moved.
+    fn end_drag(&mut self, time: InputTime) {
+        if self.drag.take().is_some() {
             self.desk.let_go();
             self.give_focus();
-            self.moved(pointer.current_location(), time); // it is over a program again
+            self.moved(self.mouse.current_location(), time); // it is over a program again
         }
     }
 
@@ -370,6 +377,13 @@ impl Wm {
         self.give_focus();
     }
 
+    fn turned<B: InputBackend>(&mut self, event: &B::PointerAxisEvent) {
+        if !self.is_blind() {
+            self.scrolled::<B>(event);
+        }
+    }
+
+    /// The app below hears of the wheel or of two fingers.
     #[allow(clippy::cast_possible_truncation)] // a wheel's steps fit an i32
     fn scrolled<B: InputBackend>(&mut self, event: &B::PointerAxisEvent) {
         let pointer = self.mouse.clone();

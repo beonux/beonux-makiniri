@@ -89,6 +89,21 @@ pub enum Pressed {
     LetGo,
 }
 
+/// The letter on this key, whatever else is held.
+fn letter_of(key: &KeysymHandle<'_>) -> Option<char> {
+    key.raw_latin_sym_or_raw_current_sym().and_then(Keysym::key_char)
+}
+
+/// What is held, in our own words.
+fn held_of(held: ModifiersState) -> Held {
+    Held {
+        ctrl: held.ctrl,
+        alt: held.alt,
+        shift: held.shift,
+        logo: held.logo,
+    }
+}
+
 impl Wm {
     /// Whether this key is for us, and what it does.
     pub fn meant(&mut self, held: ModifiersState, key: &KeysymHandle<'_>, down: bool) -> FilterResult<Pressed> {
@@ -106,9 +121,8 @@ impl Wm {
         if escapes && self.stops_agent() {
             return FilterResult::Intercept(Pressed::LetGo);
         }
-        let letter = key.raw_latin_sym_or_raw_current_sym().and_then(Keysym::key_char);
         let raw = self.wants_all_keys();
-        if let Some((id, name)) = letter.filter(|_| !raw).and_then(|l| self.offer_at(held, l)) {
+        if let Some((id, name)) = letter_of(key).filter(|_| !raw).and_then(|l| self.offer_at(held, l)) {
             return FilterResult::Intercept(Pressed::Offer(id, name));
         }
         // Ctrl, Alt and a function key: another session, even when locked.
@@ -116,13 +130,12 @@ impl Wm {
         if let Some(n @ ..12) = key.modified_sym().raw().checked_sub(first) {
             return FilterResult::Intercept(Pressed::Console(n + 1));
         }
-        let held = Held {
-            ctrl: held.ctrl,
-            alt: held.alt,
-            shift: held.shift,
-            logo: held.logo,
-        };
         let name = name_of(key.raw_latin_sym_or_raw_current_sym().unwrap_or(key.modified_sym()));
+        self.chosen(held_of(held), key, name, raw)
+    }
+
+    /// What this name of a key does with what is held. `raw` is an app that takes every key.
+    fn chosen(&mut self, held: Held, key: &KeysymHandle<'_>, name: String, raw: bool) -> FilterResult<Pressed> {
         let code = key.raw_code().raw();
         if !key.modified_sym().is_modifier_key() && self.is_unseen(held, code, &name, raw) {
             return FilterResult::Intercept(Pressed::LetGo);
@@ -134,15 +147,20 @@ impl Wm {
             return FilterResult::Intercept(Pressed::See(way));
         }
         let name = self.name_at(held, code, name);
-        match self.setup.does(held, &name, self.locked.state.hides()) {
+        self.bound(held, key, &name)
+    }
+
+    /// What the settings file says to this key, and what an app hears when it says nothing.
+    fn bound(&mut self, held: Held, key: &KeysymHandle<'_>, name: &str) -> FilterResult<Pressed> {
+        match self.setup.does(held, name, self.locked.state.hides()) {
             Some(does) => {
-                let does = Pressed::Does(does.clone(), self.setup.after(held, &name));
-                self.tell_keys(held, &name);
+                let does = Pressed::Does(does.clone(), self.setup.after(held, name));
+                self.tell_keys(held, name);
                 FilterResult::Intercept(does)
             }
-            None => match self.lent_as(held, letter) {
+            None => match self.lent_as(held, letter_of(key)) {
                 Some(instead) => {
-                    self.tell_keys(held, &name);
+                    self.tell_keys(held, name);
                     FilterResult::Intercept(Pressed::Hand(instead))
                 }
                 None if self.is_lost(held, key.modified_sym()) => FilterResult::Intercept(Pressed::LetGo),

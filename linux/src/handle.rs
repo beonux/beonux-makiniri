@@ -83,6 +83,16 @@ impl Wm {
         again || self.is_blind()
     }
 
+    /// Whether nobody hears of this button: it came down at once after another press or in the dark, or is let go after that.
+    pub fn is_unheard(&mut self, button: u32, is_down: bool) -> bool {
+        if !is_down {
+            return crate::input::is_taken(&mut self.hands.unheard, &button);
+        }
+        let unheard = self.is_second_press(self.mouse.current_location());
+        self.hands.unheard.extend(unheard.then_some(button));
+        unheard
+    }
+
     /// A mouse button goes down. The pill stays only when it is on the pill
     /// or on a handle.
     pub fn presses_handle(&mut self, button: u32, at: Point<f64, Logical>, time: InputTime) {

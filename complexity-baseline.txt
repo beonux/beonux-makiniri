@@ -112,9 +112,7 @@ crates/xtask/src/perf_run.rs::app_run cyclomatic=13
 crates/xtask/src/perf_run.rs::gate cyclomatic=11
 linux/src/accents.rs::composes cyclomatic=11
 linux/src/acts.rs::agent_does cyclomatic=13
-linux/src/agent.rs::agent_answered cyclomatic=11
 linux/src/agent.rs::agent_asked cyclomatic=16
-linux/src/agent.rs::agent_waited cyclomatic=12
 linux/src/card.rs::find_screens cyclomatic=17
 linux/src/card.rs::open_card cyclomatic=16
 linux/src/dock.rs::tell_change halstead=42.75
@@ -125,12 +123,12 @@ linux/src/draw.rs::window_pieces halstead=34.5
 linux/src/frost.rs::behind cyclomatic=11
 linux/src/gestures.rs::pinched halstead=33.8333
 linux/src/hand.rs::carry cyclomatic=13
-linux/src/hand.rs::meant cognitive=19 cyclomatic=31 halstead=48.75 sloc=64
+linux/src/hand.rs::meant cyclomatic=13
 linux/src/handle.rs::held_at cyclomatic=11
-linux/src/input.rs::button cyclomatic=11 halstead=35.5938
+linux/src/input.rs::button halstead=34.7727
 linux/src/input.rs::give_focus cyclomatic=12
 linux/src/input.rs::in_overview cyclomatic=14
-linux/src/input.rs::input cyclomatic=14 halstead=33.0435
+linux/src/input.rs::input halstead=32.7222
 linux/src/input.rs::key cyclomatic=16
 linux/src/input.rs::scrolled halstead=31.3636
 linux/src/input.rs::start cyclomatic=15
@@ -150,7 +148,7 @@ linux/src/shell.rs::read cyclomatic=13
 linux/src/small.rs::shrink halstead=31.25
 linux/src/terminals.rs::agent_asks_terminal cyclomatic=16 halstead=31.125
 linux/src/terminals.rs::judge cyclomatic=11
-linux/src/touch.rs::finger_down cyclomatic=14 halstead=38.16
+linux/src/touch.rs::finger_down cyclomatic=14 halstead=37.8
 linux/src/touch.rs::finger_moves halstead=33.25
 linux/src/typing.rs::hears_field cyclomatic=22
 linux/src/typing.rs::sign cyclomatic=13
