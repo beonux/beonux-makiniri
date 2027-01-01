@@ -131,7 +131,8 @@ impl Desk {
     }
 
     fn has_handle(&self, id: u32, area: [i32; 4], full: &[u32]) -> bool {
-        !self.is_small() && !full.contains(&id) && area[2] >= ROOM[0]
+        let is_open = self.room_for_pill().is_some_and(|(open, _)| open == id);
+        !self.is_small() && !full.contains(&id) && area[2] >= ROOM[0] && !is_open
     }
 
     /// The window whose handle is at this point, or under this finger.
@@ -179,16 +180,29 @@ impl Desk {
             })
     }
 
+    /// The window that goes down so that its pill covers nothing of it, and
+    /// how far. One that a person holds follows the hand, and while Super is
+    /// held nothing moves: the next key may be a shortcut.
+    pub(crate) fn room_for_pill(&self) -> Option<(u32, i32)> {
+        if self.lifted.is_some() || self.overview {
+            return None;
+        }
+        let id = self.pill_window(false).filter(|id| !self.is_full(*id))?;
+        let places = self.place_of(id).zip(self.pill_at(id));
+        places.map(|((screen, [_, y, _, _]), pill)| (id, screen.area[1] + pill.y + pill.height + SPACE - y))
+    }
+
     /// The window that shows its pill: the one that a person asked for, or
-    /// else the one in use when it has something to say.
-    fn pill_window(&self) -> Option<u32> {
+    /// else the one in use when it has something to say, or while Super is
+    /// `held`.
+    fn pill_window(&self, held: bool) -> Option<u32> {
         let used = self.focused();
         let waits = |id: &u32| matches!(self.status(*id), Status::Error | Status::AwaitingApproval);
         self.asked
             .kept
             .filter(|id| self.homes().contains_key(id))
             .or(self.asked.near)
-            .or_else(|| used.filter(|id| self.asked.held || self.asked.first == used || waits(id)))
+            .or_else(|| used.filter(|id| held || self.asked.first == used || waits(id)))
     }
 
     /// The pill that is seen now.
@@ -197,7 +211,11 @@ impl Desk {
         if self.overview {
             return None;
         }
-        let id = self.pill_window()?;
+        self.pill_at(self.pill_window(self.asked.held)?)
+    }
+
+    /// The pill of this window.
+    fn pill_at(&self, id: u32) -> Option<Pill> {
         let (screen, [x, y, width, _]) = self.place_of(id)?;
         let [left, top, _, _] = screen.area;
         Some(Pill {
@@ -245,6 +263,47 @@ mod tests {
         desk.hold_pill(false);
         assert_eq!(desk.pill(), None);
         assert!(!desk.on_pill(x, y));
+    }
+
+    #[test]
+    fn a_window_makes_room_for_its_open_pill() {
+        let mut desk = desk(1);
+        desk.set_share(Some(0.5));
+        desk.open(told("beside"), 0).unwrap();
+        desk.open(told("used"), 0).unwrap();
+        let top = |desk: &Desk, id| desk.drawn_on(0).into_iter().find(|(each, _)| *each == id).unwrap().1[1];
+        let (id, x, y) = edge(&desk);
+        let handles = desk.handles();
+        let other = desk.drawn_on(0).into_iter().find(|(each, _)| *each != id).unwrap();
+        desk.keep_pill(Some(id));
+        let pill = desk.pill().unwrap();
+        assert_eq!(top(&desk, id), pill.y + pill.height + 5, "right below the pill");
+        assert_eq!(pill.y, y - 8, "which stays where the handle was");
+        assert!(desk.drawn_on(0).contains(&other), "no other window moves");
+        assert_eq!(desk.place_of(id).unwrap().1[1], y, "and it still belongs there");
+        assert!(desk.handles().iter().all(|(number, _)| *number != HANDLES | id));
+        assert_eq!(desk.handle_at(x, top(&desk, id) + 7, false), None);
+        desk.keep_pill(None);
+        assert_eq!(top(&desk, id), y, "it goes back");
+        assert_eq!(desk.handles(), handles);
+    }
+
+    #[test]
+    fn a_window_stays_while_super_is_held_or_a_hand_has_it() {
+        let mut desk = desk(1);
+        let (id, _, y) = edge(&desk);
+        desk.hold_pill(true);
+        assert!(desk.pill().is_some());
+        assert_eq!(edge(&desk).2, y, "the next key may be a shortcut");
+        desk.hold_pill(false);
+        desk.near_pill(Some(id));
+        assert_eq!(edge(&desk).2, y + 51);
+        desk.set_full(id, true);
+        assert_eq!(
+            edge(&desk).2,
+            desk.screens()[0].area[1],
+            "one that fills the screen has no room to give"
+        );
     }
 
     #[test]

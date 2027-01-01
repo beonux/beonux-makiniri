@@ -357,6 +357,18 @@ impl Desk {
     /// it is not to be seen or clicked there.
     #[must_use]
     pub fn shown_on(&self, at: usize) -> Vec<(u32, [i32; 4])> {
+        let mut all = self.rest_on(at);
+        if let Some((id, down)) = self.room_for_pill()
+            && let Some((_, area)) = all.iter_mut().find(|(other, _)| *other == id)
+        {
+            area[1] += down;
+        }
+        all
+    }
+
+    /// The same, but for the window that has gone down for its pill: here it
+    /// is where it belongs.
+    fn rest_on(&self, at: usize) -> Vec<(u32, [i32; 4])> {
         if let (Some(screen), Some(id)) = (self.screens.get(at), self.full_on(at)) {
             return vec![(id, screen.area)];
         }
@@ -369,10 +381,11 @@ impl Desk {
         all
     }
 
-    /// The screen a window is on, and its place; none for one not shown.
+    /// The screen a window is on, and the place where it belongs; none for one
+    /// not shown.
     #[must_use]
     pub fn place_of(&self, id: u32) -> Option<(&Screen, [i32; 4])> {
-        let on = |at| self.shown_on(at).into_iter().find(|(other, _)| *other == id);
+        let on = |at| self.rest_on(at).into_iter().find(|(other, _)| *other == id);
         let (at, (_, area)) = (0..self.screens.len()).find_map(|at| Some((at, on(at)?)))?;
         // One that is on two screens belongs to the one with more of it.
         let at = if self.layout.in_row() { self.stands_on(area) } else { at };

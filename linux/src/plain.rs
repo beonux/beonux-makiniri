@@ -253,6 +253,7 @@ mod tests {
         assert_eq!(scale((2560, 1600), (286, 179)), 2.0, "a 13-inch laptop");
         assert_eq!(scale((2560, 1440), (344, 194)), 1.5, "a 15-inch laptop");
         assert_eq!(scale((1920, 1080), (527, 296)), 1.0, "a 24-inch screen");
+        assert_eq!(scale((3840, 2160), (597, 336)), 1.5, "a 27-inch screen with 4K");
         assert_eq!(scale((3840, 2160), (0, 0)), 1.0, "a projector that does not say");
         assert_eq!(scale((1280, 800), (120, 75)), 1.0, "too few lines to spare");
     }

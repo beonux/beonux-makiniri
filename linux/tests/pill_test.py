@@ -14,6 +14,7 @@ import threading
 import time
 import unittest
 
+import screen
 from keyboard import EV_KEY, EV_SYN, glass, keyboard, plugged, pointer
 from trial import HANDLE, HERE, PROGRAM, Trial, colours
 
@@ -102,6 +103,27 @@ class PillTests(Trial):
             self.assertIsNotNone(self.pill(), "the pointer only left")
             go(0.2, 0.6)
             self.assertIsNone(self.pill())
+
+    def test_the_window_makes_room_for_its_open_pill(self):
+        """Its top is below the pill while that is open, and back where it was after."""
+
+        def top():
+            """The first row that the window fills, below the middle of its top edge."""
+            time.sleep(0.8)
+            width, height, pixels = screen.grab(self.card, 0)
+            across = round(self.middle_of_handle()[0] * width) + 40
+            fill = pixels[(height // 2 * width + across) * 3 :][:3]
+            rows = (pixels[(row * width + across) * 3 :][:3] for row in range(height))
+            return next(row for row, colour in enumerate(rows) if colour == fill)
+
+        before = top()
+        with pointer() as go:
+            go(*self.middle_of_handle())
+            self.assertIsNotNone(self.pill())
+            self.assertEqual(top() - before, 51)
+            go(0.2, 0.6)
+            self.assertIsNone(self.pill())
+            self.assertEqual(top(), before)
 
     def test_the_handle_under_the_pointer_lights_up(self):
         """Its own colour goes from the screen, and comes back."""
