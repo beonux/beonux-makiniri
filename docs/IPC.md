@@ -82,6 +82,17 @@ for people and may change.
 - Only window-manager requests are offered: no raw Accessibility calls,
   no shell commands, and no window titles or screen contents.
 
+## Windows of one task (Linux)
+
+`{"Action":{"PlaceWindows":{"windows":[{"id":5,"width":61.8},{"id":9,"width":38.2}]}}}`
+puts these windows on an empty desktop of the screen in use, from left to
+right, and the first one is in use. `width` is the share of the screen in
+percent, 5 to 100. Up to 32 windows are taken at once. Those that stand
+like this already stay where they are, so asking twice does no harm. One
+that is gone or floats is left out, and `Windows` tells where each one is
+afterwards. When none is left the answer is `no such window`, and nothing
+changes.
+
 ## Tools of agents (Linux)
 
 A guard, such as `tunnelward-guard`, stands between an agent and the tools

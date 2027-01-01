@@ -37,6 +37,7 @@ mod one_app;
 mod overview;
 mod part;
 mod pill;
+mod place;
 mod pop;
 mod rim;
 mod ring;

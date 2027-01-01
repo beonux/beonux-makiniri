@@ -29,10 +29,10 @@ crates/makiniri-desk/src/setup.rs::bind cyclomatic=12
 crates/makiniri-desk/src/setup.rs::does cyclomatic=16
 crates/makiniri-desk/src/setup.rs::key_setting cyclomatic=15
 crates/makiniri-desk/src/setup.rs::screen cyclomatic=13
-crates/makiniri-desk/src/setup.rs::section cyclomatic=29
+crates/makiniri-desk/src/setup.rs::section cyclomatic=26
 crates/makiniri-desk/src/shelf.rs::shelf_on halstead=32.5714
 crates/makiniri-desk/src/shelf.rs::steer cyclomatic=12
-crates/makiniri-desk/src/shell.rs::act cyclomatic=34 halstead=40
+crates/makiniri-desk/src/shell.rs::act cyclomatic=33 halstead=36.9111
 crates/makiniri-desk/src/shell.rs::look cyclomatic=15
 crates/makiniri-desk/src/shell.rs::name_workspace cyclomatic=16 halstead=37.3333
 crates/makiniri-desk/src/shell.rs::workspace cyclomatic=14
@@ -154,9 +154,7 @@ linux/src/typing.rs::hears_field cyclomatic=22
 linux/src/typing.rs::sign cyclomatic=13
 linux/src/typing.rs::tapped cyclomatic=13
 linux/src/windows.rs::<anonymous> cognitive=16
-linux/src/windows.rs::arrive cyclomatic=11
 linux/src/windows.rs::place_windows cognitive=20
-linux/src/windows.rs::sized cyclomatic=11 halstead=33.2308
 linux/src/wm.rs::new sloc=64
 linux/tests/camera.py::main cyclomatic=13
 linux/tests/every.py::main cyclomatic=17
