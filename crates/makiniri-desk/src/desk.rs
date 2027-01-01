@@ -61,7 +61,7 @@ pub struct Desk {
     /// so a screen that returns finds its workspaces again.
     names: Vec<String>,
     last: u32,
-    gap: f64,
+    pub(crate) gap: f64,
     pub(crate) look: Look,
     /// Screens that are off.
     pub(crate) dark: Vec<Screen>,
