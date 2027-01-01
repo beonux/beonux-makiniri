@@ -22,7 +22,7 @@ from unittest import mock
 import programs_test
 import screen
 import trial
-from keyboard import glass, keyboard, mouse, pointer
+from keyboard import glass, keyboard, mouse, plugged, pointer
 from trial import BLACK, HERE, WINDOW, Trial, colours
 
 CARD = pathlib.Path("/sys/kernel/config/vkms/makiniri")
@@ -290,26 +290,77 @@ class ScreensTests(Screens):
             self.waits(lambda: len(self.places()) == 2)
             self.assertEqual(self.places(), before)
 
+    def listens(self):
+        """A window that says what it hears, and the list of it."""
+        hears, lines = self.start([sys.executable, str(HERE / "hears.py"), "hears", "336699"]), []
+        threading.Thread(target=lambda: lines.extend(iter(hears.stdout.readline, "")), daemon=True).start()
+        self.waits(lambda: any(line.startswith("ready") for line in lines))
+        time.sleep(0.5)
+        return lambda word: [line.split()[2] for line in lines if line.startswith(f"{word} ")]
+
+    def wakes(self, *ways):
+        """All screens go dark, and these things that a person does at once light them."""
+        time.sleep(0.6)
+        self.act("PowerOffMonitors")
+        self.waits(lambda: self.lit() == [False, False])
+        for way in ways:
+            way()
+        self.waits(lambda: self.lit() == [True, True])
+        time.sleep(0.6)
+
     def test_what_wakes_the_screens_reaches_no_app(self):
         """A letter and a finger in the dark do nothing but light them. The next ones are heard."""
         with glass() as tap, keyboard() as press:
-            hears = self.start([sys.executable, str(HERE / "hears.py"), "hears", "336699"])
-            lines = []
-            threading.Thread(target=lambda: lines.extend(iter(hears.stdout.readline, "")), daemon=True).start()
-            self.waits(lambda: any(line.startswith("ready") for line in lines))
-            time.sleep(0.5)
-            keys = lambda: [line.split()[2] for line in lines if line.startswith("key ")]  # noqa: E731
+            heard = self.listens()
             press("a")
-            self.waits(lambda: keys() == ["1", "0"])
-            for wakes in (lambda: press("a"), lambda: tap(0.5, 0.5)):
-                self.act("PowerOffMonitors")
-                self.waits(lambda: self.lit() == [False, False])
-                wakes()
-                self.waits(lambda: self.lit() == [True, True])
-                time.sleep(0.3)
-                self.assertEqual(keys(), ["1", "0"])
+            self.waits(lambda: heard("key") == ["1", "0"])
+            self.wakes(lambda: press("a"), lambda: press("a"))
+            self.wakes(lambda: tap(0.5, 0.5))
+            self.assertEqual(heard("key"), ["1", "0"])
             press("a")
-            self.waits(lambda: keys() == ["1", "0"] * 2)
+            self.waits(lambda: heard("key") == ["1", "0"] * 2)
+
+    def test_a_mouse_in_the_dark_presses_and_turns_nothing(self):
+        """It moves a little before it clicks. A button that came down in the dark takes only its own release with it."""
+        left, right = (lambda value, button=button: self.button(button, value) for button in (0x110, 0x111))
+        with plugged(b"Beonux test buttons", (0x110, 0x111), (0, 1, 8, 11)) as self.send, pointer() as go:
+            heard = self.listens()
+            go(0.75, 0.5)
+            self.waits(lambda: heard("button") == ["1", "0"])
+            self.turn()
+            self.waits(lambda: len(heard("axis")) == 1)
+            self.wakes(lambda: go(0.7, 0.5), self.turn, lambda: left(1))
+            self.assertEqual((heard("button"), len(heard("axis"))), (["1", "0"], 1))
+            right(1)
+            right(0)
+            left(0)
+            self.waits(lambda: heard("button") == ["1", "0"] * 2)
+            self.turn()
+            self.waits(lambda: len(heard("axis")) == 2)
+            time.sleep(0.3)
+            self.assertEqual(heard("button"), ["1", "0"] * 2)
+
+    def button(self, button, value):
+        """Press this one or let it go."""
+        self.send(1, button, value)
+        self.send(0, 0, 0)
+        time.sleep(0.05)
+
+    def turn(self):
+        """One step of the wheel."""
+        for code, much in ((8, -1), (11, -120)):
+            self.send(2, code, much)
+        self.send(0, 0, 0)
+        time.sleep(0.05)
+
+    def test_a_shortcut_in_the_dark_moves_no_window(self):
+        """Super lights the screens, and the letter after it comes too early to be meant."""
+        with keyboard() as press:
+            on = lambda which: bytes(WINDOW) in colours(self.card, which)  # noqa: E731
+            self.wakes(lambda: press("super+ctrl+right"))
+            self.assertEqual((on(0), on(1)), (True, False))
+            press("super+ctrl+right")
+            self.waits(lambda: (on(0), on(1)) == (False, True))
 
     def test_a_person_wakes_the_screens_without_the_shell(self):
         """With a key, and with a small push of the mouse. Letting go of the key that sent them to sleep is not enough."""

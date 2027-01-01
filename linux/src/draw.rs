@@ -307,7 +307,7 @@ impl Wm {
     /// Whether nobody sees the arrow: a finger was last on the screen, or the
     /// app below hides it while no question waits.
     fn hides_arrow(&self) -> bool {
-        self.hands.no_arrow || matches!(self.cursor, CursorImageStatus::Hidden) && !self.is_asked()
+        (self.hands.no_arrow || matches!(self.cursor, CursorImageStatus::Hidden)) && !self.is_asked()
     }
 
     /// The pointer, as seen from `corner`.

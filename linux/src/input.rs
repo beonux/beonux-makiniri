@@ -74,6 +74,15 @@ pub fn start(events: &LoopHandle<'static, Wm>) -> Result<LibSeatSession, Box<dyn
     Ok(session)
 }
 
+/// How long after the screens were lit nobody can see yet what is under the hand.
+const UNSEEN: Duration = Duration::from_millis(500);
+
+/// Takes this one out of a list, and says whether it was there.
+pub fn is_taken<T: PartialEq>(from: &mut Vec<T>, one: &T) -> bool {
+    let at = from.iter().position(|other| other == one);
+    at.map(|at| from.swap_remove(at)).is_some()
+}
+
 impl Wm {
     /// Where the pointer is.
     pub fn pointer(&self) -> (f64, f64) {
@@ -99,8 +108,8 @@ impl Wm {
         }
     }
 
-    /// A person is here. What lights the dark screens does nothing else: no app may hear of it. On a
-    /// locked screen a password may begin in the dark, and no app is there.
+    /// A person is here. No app hears of what lights the dark screens, and only a shortcut that the
+    /// lock screen also allows works. On a locked screen a password may begin in the dark, and no app is there.
     fn person_used<B: InputBackend>(&mut self, event: &InputEvent<B>) {
         self.touched();
         self.person_is_here();
@@ -110,7 +119,14 @@ impl Wm {
             InputEvent::PointerButton { event } => event.state() == ButtonState::Released,
             _ => false,
         };
-        self.hands.woke = !ends && self.wake_screens() && !self.locked.state.hides();
+        if !ends && self.wake_screens() {
+            self.hands.lit = Some(Instant::now());
+        }
+    }
+
+    /// Whether the screens were dark until now. A hand on a mouse moves it a little before it clicks.
+    pub fn is_blind(&self) -> bool {
+        !self.locked.state.hides() && self.hands.lit.is_some_and(|lit| lit.elapsed() < UNSEEN)
     }
 
     fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {
@@ -135,6 +151,7 @@ impl Wm {
                 }
             }
             InputEvent::PointerButton { event } => self.button::<B>(&event),
+            InputEvent::PointerAxis { .. } if self.is_blind() => {}
             InputEvent::PointerAxis { event } => self.scrolled::<B>(&event),
             other => self.fingers(other),
         }
@@ -259,10 +276,10 @@ impl Wm {
         let pointer = self.mouse.clone();
         let is_down = event.state() == ButtonState::Pressed;
         if is_down && self.is_second_press(pointer.current_location()) {
-            self.hands.second = true;
+            self.hands.unheard.push(event.button_code());
             return;
         }
-        if !is_down && std::mem::take(&mut self.hands.second) {
+        if !is_down && is_taken(&mut self.hands.unheard, &event.button_code()) {
             return;
         }
         if is_down && !pointer.is_grabbed() {

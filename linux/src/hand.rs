@@ -108,15 +108,7 @@ impl Wm {
         }
         let letter = key.raw_latin_sym_or_raw_current_sym().and_then(Keysym::key_char);
         let raw = self.wants_all_keys();
-        // With Ctrl or Shift as well it is another key, of the settings file.
-        if held.logo
-            && held.alt
-            && !held.ctrl
-            && !held.shift
-            && !raw
-            && !self.locked.state.hides()
-            && let Some((id, name)) = letter.and_then(|l| self.desk.offer_for(l))
-        {
+        if let Some((id, name)) = letter.filter(|_| !raw).and_then(|l| self.offer_at(held, l)) {
             return FilterResult::Intercept(Pressed::Offer(id, name));
         }
         // Ctrl, Alt and a function key: another session, even when locked.
@@ -131,13 +123,17 @@ impl Wm {
             logo: held.logo,
         };
         let name = name_of(key.raw_latin_sym_or_raw_current_sym().unwrap_or(key.modified_sym()));
+        let code = key.raw_code().raw();
+        if !key.modified_sym().is_modifier_key() && self.is_unseen(held, code, &name, raw) {
+            return FilterResult::Intercept(Pressed::LetGo);
+        }
         if raw && !(held.ctrl && held.alt && name == "Delete") {
             return FilterResult::Forward;
         }
         if let Some(way) = self.in_overview(held, &name) {
             return FilterResult::Intercept(Pressed::See(way));
         }
-        let name = self.name_at(held, key.raw_code().raw(), name);
+        let name = self.name_at(held, code, name);
         match self.setup.does(held, &name, self.locked.state.hides()) {
             Some(does) => {
                 let does = Pressed::Does(does.clone(), self.setup.after(held, &name));
@@ -156,14 +152,26 @@ impl Wm {
         }
     }
 
+    /// The window or workspace that this letter names, with Super and Alt. With Ctrl or Shift as well it is another
+    /// key, of the settings file.
+    fn offer_at(&self, held: ModifiersState, letter: char) -> Option<(u32, &'static str)> {
+        let chord = held.logo && held.alt && !held.ctrl && !held.shift;
+        let seen = !self.is_blind() && !self.locked.state.hides();
+        (chord && seen).then(|| self.desk.offer_for(letter)).flatten()
+    }
+
+    /// Whether this key comes before a person can see what it would do. Then it does only what the lock screen also
+    /// allows, such as a louder sound: no app hears of it, and it closes no window.
+    fn is_unseen(&self, held: Held, code: u32, name: &str, raw: bool) -> bool {
+        let name = hand::place(code).filter(|_| hand::is_number(code)).unwrap_or(name);
+        self.is_blind() && (raw || self.setup.does(held, name, true).is_none())
+    }
+
     /// The app gets this key. Who types is done with the pill.
     fn goes_on(&mut self, key: Keysym) -> FilterResult<Pressed> {
         if key.key_char().is_some() {
             // Nothing is drawn anew for a letter when there was none.
             self.dirty |= self.desk.keep_pill(None);
-        }
-        if self.hands.woke && !key.is_modifier_key() {
-            return FilterResult::Intercept(Pressed::LetGo);
         }
         FilterResult::Forward
     }

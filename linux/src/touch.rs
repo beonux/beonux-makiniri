@@ -6,6 +6,7 @@
 //! top edge of a window shows its pill, and one that rests on a part of the
 //! shell its menu. Three or four are the desk's.
 
+use crate::input::is_taken;
 use crate::{
     plain,
     rest::Rest,
@@ -35,25 +36,25 @@ impl Wm {
             }
             // What is left is TouchCancel: a palm, not a finger.
             _ => {
-                self.hands.waker = None;
+                self.hands.wakers.clear();
                 self.finger_lets_go();
                 self.no_fingers(InputTime::now());
             }
         }
     }
 
-    /// Whether this is the finger that only lit the dark screens: nobody else
-    /// hears of it until it is up.
+    /// Whether this is a finger that came down in the dark: nobody else hears
+    /// of it until it is up.
     fn is_waker<B: InputBackend>(&mut self, event: &InputEvent<B>) -> bool {
         match event {
             InputEvent::TouchDown { event } => {
                 self.hands.no_arrow = true;
-                let woke = std::mem::take(&mut self.hands.woke);
-                self.hands.waker = woke.then(|| event.slot()).or(self.hands.waker);
-                woke
+                let blind = self.is_blind();
+                self.hands.wakers.extend(blind.then(|| event.slot()));
+                blind
             }
-            InputEvent::TouchMotion { event } => self.hands.waker == Some(event.slot()),
-            InputEvent::TouchUp { event } => self.hands.waker.take_if(|one| *one == event.slot()).is_some(),
+            InputEvent::TouchMotion { event } => self.hands.wakers.contains(&event.slot()),
+            InputEvent::TouchUp { event } => is_taken(&mut self.hands.wakers, &event.slot()),
             _ => false,
         }
     }

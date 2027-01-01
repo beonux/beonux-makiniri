@@ -80,7 +80,7 @@ impl Wm {
         let again = self.hands.opened.take();
         let again =
             again.is_some_and(|(when, from)| when.elapsed() < DOUBLE && (at.x - from.x).hypot(at.y - from.y) < APART);
-        again || self.hands.woke
+        again || self.is_blind()
     }
 
     /// A mouse button goes down. The pill stays only when it is on the pill

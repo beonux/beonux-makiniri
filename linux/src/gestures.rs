@@ -38,12 +38,12 @@ pub struct Hands {
     /// When and where the pill last came under a hand: by a press on a handle, or because the pointer rested. A press
     /// at once was not meant for it.
     pub opened: Option<(std::time::Instant, smithay::utils::Point<f64, smithay::utils::Logical>)>,
-    /// The mouse button is down for that second press, which nobody hears.
-    pub second: bool,
-    /// What a person does right now lit the dark screens, so no app hears of it: nobody saw what was under the hand.
-    pub woke: bool,
-    /// The finger that did so, until it is up.
-    pub waker: Option<TouchSlot>,
+    /// The mouse buttons that are down for such a press, which nobody hears.
+    pub unheard: Vec<u32>,
+    /// When a person lit the dark screens.
+    pub lit: Option<std::time::Instant>,
+    /// The fingers that came down in the dark, until they are up.
+    pub wakers: Vec<TouchSlot>,
     /// A finger was last on the screen, and no mouse moved since: nobody looks for the arrow.
     pub no_arrow: bool,
     /// The one finger that came down and has not moved.
@@ -61,7 +61,8 @@ impl Wm {
     pub fn fingers<B: InputBackend>(&mut self, event: InputEvent<B>) {
         match event {
             InputEvent::GestureSwipeBegin { event } => {
-                self.hands.pad = Swipe::begin(event.fingers()).filter(|_| !self.locked.state.hides());
+                self.hands.pad =
+                    Swipe::begin(event.fingers()).filter(|_| !self.locked.state.hides() && !self.is_blind());
             }
             InputEvent::GestureSwipeUpdate { event } => self.swiped(event.delta().into()),
             InputEvent::GestureSwipeEnd { .. } => self.hands.pad = None,

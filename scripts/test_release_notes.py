@@ -69,6 +69,13 @@ class TestReleaseNotes(unittest.TestCase):
         with self.assertRaises(SystemExit):
             release_notes.highlights(text, "0.0.2", trial=False)
 
+    def test_a_release_without_its_day_stops(self):
+        """A trial may say that it is not released yet."""
+        text = (self.folder / "CHANGELOG.md").read_text(encoding="utf-8").replace("2027-01-02", "Unreleased")
+        self.assertEqual(release_notes.highlights(text, "0.0.2", trial=True), LINES)
+        with self.assertRaisesRegex(SystemExit, "has no day"):
+            release_notes.highlights(text, "0.0.2", trial=False)
+
     def test_a_release_has_two_to_four_highlights(self):
         """One is no choice, and five are a list."""
         for many in (0, 1, 5):
