@@ -38,14 +38,7 @@ fn chord(name: &str) -> Result<String, &'static str> {
     let key = parts.pop().filter(|key| is_key(key)).ok_or(KEY_REASON)?;
     let mut held = [false; 4]; // Control, Option, Shift, Command
     for part in parts {
-        match part {
-            "Mod" => (held[1], held[3]) = (true, true),
-            "Ctrl" | "Control" => held[0] = true,
-            "Alt" | "Option" => held[1] = true,
-            "Shift" => held[2] = true,
-            "Super" | "Win" | "Cmd" | "Command" => held[3] = true,
-            _ => return Err("takes Mod, Ctrl, Alt, Shift or Super before the key"),
-        }
+        mark_modifier(part, &mut held)?;
     }
     if !held[1] && !held[3] && !held[0] {
         return Err("needs Mod, Ctrl, Alt or Super, so typing is left alone");
@@ -53,6 +46,18 @@ fn chord(name: &str) -> Result<String, &'static str> {
     let names = ["Control", "Option", "Shift", "Command"];
     let mods = names.iter().zip(held).filter(|(_, on)| *on).map(|(name, _)| *name);
     Ok(mods.chain(std::iter::once(key)).collect::<Vec<_>>().join("+"))
+}
+
+fn mark_modifier(part: &str, held: &mut [bool; 4]) -> Result<(), &'static str> {
+    match part {
+        "Mod" => (held[1], held[3]) = (true, true),
+        "Ctrl" | "Control" => held[0] = true,
+        "Alt" | "Option" => held[1] = true,
+        "Shift" => held[2] = true,
+        "Super" | "Win" | "Cmd" | "Command" => held[3] = true,
+        _ => return Err("takes Mod, Ctrl, Alt, Shift or Super before the key"),
+    }
+    Ok(())
 }
 
 const KEY_REASON: &str = "the key must be a letter, digit, arrow, F1 to F12 or a named key Makiniri knows";
@@ -101,20 +106,26 @@ fn is_key(key: &str) -> bool {
 pub fn command(action: &Node) -> Result<String, &'static str> {
     let name = action.name.as_str();
     if let Some(plain) = PLAIN.iter().find(|(niri, _)| *niri == name).map(|(_, ours)| *ours) {
-        return if action.args.is_empty() {
-            Ok(plain.to_owned())
-        } else {
-            Err("takes no argument")
-        };
+        return action
+            .args
+            .is_empty()
+            .then(|| plain.to_owned())
+            .ok_or("takes no argument");
     }
     match name {
         "focus-workspace" => target("workspace", action),
         "move-column-to-workspace" => target("move-to-workspace", action),
         "set-column-width" => by_percent(action),
-        "spawn" | "spawn-sh" => Err("Makiniri runs no programs from keys; use Shortcuts or a launcher"),
-        "close-window" => Err("Makiniri never closes windows; use Command-W"),
-        "screenshot" | "screenshot-screen" | "screenshot-window" => Err("use macOS's screenshot keys"),
-        _ => Err("a niri action Makiniri does not have"),
+        _ => Err(unsupported_command(name)),
+    }
+}
+
+fn unsupported_command(name: &str) -> &'static str {
+    match name {
+        "spawn" | "spawn-sh" => "Makiniri runs no programs from keys; use Shortcuts or a launcher",
+        "close-window" => "Makiniri never closes windows; use Command-W",
+        "screenshot" | "screenshot-screen" | "screenshot-window" => "use macOS's screenshot keys",
+        _ => "a niri action Makiniri does not have",
     }
 }
 

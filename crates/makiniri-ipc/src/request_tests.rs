@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{Action, Key, Request, Which};
+use alloc::{format, string::String};
 
 fn act(words: &str) -> Result<Action, String> {
     action(&format!("{{\"Action\":{words}}}"))
@@ -106,7 +107,6 @@ fn every_question_of_the_shell_is_understood() {
 
 #[test]
 fn every_action_of_the_shell_is_understood() {
-    let named = |n: &str| Some(Which::Name(n.into()));
     for (words, action) in [
         ("{\"Quit\":{\"skip_confirmation\":true}}", Action::Quit),
         ("{\"LoadConfigFile\":{}}", Action::Reload),
@@ -130,6 +130,15 @@ fn every_action_of_the_shell_is_understood() {
         ("{\"CloseWindow\":{\"id\":7}}", Action::CloseWindow(Some(7))),
         ("{\"CloseWindow\":{\"id\":null}}", Action::CloseWindow(None)),
         ("{\"CloseWindow\":{}}", Action::CloseWindow(None)),
+    ] {
+        assert_eq!(act(words), Ok(action), "{words}");
+    }
+}
+
+#[test]
+fn every_workspace_action_of_the_shell_is_understood() {
+    let named = |n: &str| Some(Which::Name(n.into()));
+    for (words, action) in [
         (
             "{\"FocusWorkspace\":{\"reference\":{\"Id\":3}}}",
             Action::FocusWorkspace(Which::Id(3)),

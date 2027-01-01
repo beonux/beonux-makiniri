@@ -102,23 +102,33 @@ impl Wm {
 
     fn agent_does(&mut self, act: &Act) -> Result<(), No> {
         match act {
-            Act::Click { at, button, count } => {
-                let place = self.agent_points(*at)?;
-                self.agent_clicks(place, *button, *count);
-            }
-            Act::Scroll { at, down, right } => {
-                self.agent_points(*at)?;
-                self.agent_scrolls(*down, *right);
-            }
-            Act::Type(text) => self.agent_types(text)?,
-            Act::Press(keys) => self.agent_presses(keys)?,
-            Act::Focus(id) => {
-                let known = u32::try_from(*id).ok().filter(|id| self.windows.contains_key(id));
-                let id = known.ok_or(("no_window", "there is no such window"))?;
-                self.agent_may_act(id, true)?;
-                self.agent_focuses(id);
-            }
+            Act::Click { at, button, count } => self.agent_click_at(*at, *button, *count),
+            Act::Scroll { at, down, right } => self.agent_scroll_at(*at, *down, *right),
+            Act::Type(text) => self.agent_types(text),
+            Act::Press(keys) => self.agent_presses(keys),
+            Act::Focus(id) => self.agent_focus_by_id(*id),
         }
+    }
+
+    fn agent_click_at(&mut self, at: Spot, button: Button, count: u32) -> Result<(), No> {
+        let place = self.agent_points(at)?;
+        self.agent_clicks(place, button, count);
+        Ok(())
+    }
+
+    fn agent_scroll_at(&mut self, at: Spot, down: i32, right: i32) -> Result<(), No> {
+        self.agent_points(at)?;
+        self.agent_scrolls(down, right);
+        Ok(())
+    }
+
+    fn agent_focus_by_id(&mut self, id: u64) -> Result<(), No> {
+        let id = u32::try_from(id)
+            .ok()
+            .filter(|id| self.windows.contains_key(id))
+            .ok_or(("no_window", "there is no such window"))?;
+        self.agent_may_act(id, true)?;
+        self.agent_focuses(id);
         Ok(())
     }
 

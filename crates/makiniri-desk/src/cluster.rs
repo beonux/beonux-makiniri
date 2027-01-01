@@ -49,16 +49,42 @@ impl Desk {
     ///
     /// When there is no such screen.
     pub fn open_from(&mut self, told: Told, from: u32, at: usize) -> Result<u32, String> {
+        let (before, here, away) = self.prepare_open_from(from);
+        let agent = self.take_started_agent(told.pid);
+        let id = self.open(told, self.home_screen(from, at))?;
+        self.join_opened(id, from, agent, away);
+        self.restore_focus(before, here);
+        Ok(id)
+    }
+
+    fn prepare_open_from(&mut self, from: u32) -> (Option<u32>, bool, bool) {
         let before = self.focused();
-        let lead = self.lead(from);
-        let here = before.is_some_and(|w| self.lead(w) == lead);
+        let here = before.is_some_and(|w| self.lead(w) == self.lead(from));
         let away = self.away().contains(&from);
-        let on = self.homes().get(&from).and_then(|n| self.screen_of(*n)).unwrap_or(at);
         if !here && !away {
             self.focus(from);
         }
-        let agent = told.pid.and_then(|pid| self.started.remove(&pid)).is_some();
-        let id = self.open(told, on)?;
+        (before, here, away)
+    }
+
+    fn take_started_agent(&mut self, pid: Option<i32>) -> bool {
+        pid.and_then(|p| self.started.remove(&p)).is_some()
+    }
+
+    fn restore_focus(&mut self, before: Option<u32>, here: bool) {
+        if let Some(before) = before.filter(|_| !here) {
+            self.focus(before);
+        }
+    }
+
+    fn home_screen(&self, from: u32, fallback: usize) -> usize {
+        self.homes()
+            .get(&from)
+            .and_then(|n| self.screen_of(*n))
+            .unwrap_or(fallback)
+    }
+
+    fn join_opened(&mut self, id: u32, from: u32, agent: bool, away: bool) {
         self.join(id, from);
         if agent {
             self.kept.entry(id).and_modify(|k| k.role = Role::Agent);
@@ -66,10 +92,6 @@ impl Desk {
         if away {
             self.put_away(id); // its cluster works in the background
         }
-        if let Some(before) = before.filter(|_| !here) {
-            self.focus(before);
-        }
-        Ok(id)
     }
 
     /// Whether there is a program to start as an agent.
@@ -181,13 +203,9 @@ impl Desk {
     fn fitting(&self, id: u32, mut offers: Vec<&'static Offer>) -> Vec<&'static Offer> {
         offers.retain(|o| self.agent || **o != SPAWN);
         if self.is_pinned(id) {
-            offers.retain(|o| **o != POP_OUT && **o != WIDTH);
-            let pin = offers.iter_mut().filter(|o| ***o == PIN);
-            pin.for_each(|o| *o = &UNPIN);
+            fit_pinned(&mut offers);
         } else if self.floats(id) {
-            offers.retain(|o| **o != PIN);
-            let out = offers.iter_mut().filter(|o| ***o == POP_OUT || ***o == WIDTH);
-            out.for_each(|o| *o = &PUT_BACK);
+            fit_floating(&mut offers);
         }
         offers
     }
@@ -208,32 +226,46 @@ impl Desk {
         self.drop_pill();
         let offers = self.all_offers(id);
         let offer = offers.iter().find(|o| o.name == name).ok_or("not offered now")?;
-        match (offer.by, offer.name) {
-            (By::Desk, "yield") => self.put_away(id),
-            (By::Desk, "acknowledge") => self.acknowledge(id),
-            (By::Desk, "pop_out") => self.pop_out(id),
-            (By::Desk, "pin") => self.pin(id),
-            (By::Desk, "width") => {
-                self.set_full(id, false);
-                self.focus(id);
-                return self.command(&["cycle-width"]).map(|()| None);
-            }
-            (By::Desk, "spawn_agent") => return Ok(Some(Effect::Agent(id))),
-            (By::Desk, "archive") => self.park(id),
-            (By::Desk, "split_column") => {
-                let first = self.places().get(&id).is_some_and(|(column, _)| *column == 1);
-                self.focus(id);
-                let way = if first {
-                    "consume-or-expel-right"
-                } else {
-                    "consume-or-expel-left"
-                };
-                return self.command(&[way]).map(|()| None);
-            }
-            (By::Desk, _) => return Ok(Some(Effect::Close(vec![id]))),
-            _ => return Ok(Some(Effect::Tell(id, offer.name))),
+        if offer.by != By::Desk {
+            return Ok(Some(Effect::Tell(id, offer.name)));
+        }
+        self.take_desk_offer(id, offer.name)
+    }
+
+    fn take_desk_offer(&mut self, id: u32, name: &str) -> Result<Option<Effect>, String> {
+        match name {
+            "yield" => self.put_away(id),
+            "acknowledge" => self.acknowledge(id),
+            "pop_out" => self.pop_out(id),
+            "pin" => self.pin(id),
+            "archive" => self.park(id),
+            _ => return self.take_desk_action(id, name),
         }
         Ok(None)
+    }
+
+    fn take_desk_action(&mut self, id: u32, name: &str) -> Result<Option<Effect>, String> {
+        match name {
+            "width" => {
+                self.set_full(id, false);
+                self.focus(id);
+                self.command(&["cycle-width"]).map(|()| None)
+            }
+            "spawn_agent" => Ok(Some(Effect::Agent(id))),
+            "split_column" => self.split_column(id),
+            _ => Ok(Some(Effect::Close(vec![id]))),
+        }
+    }
+
+    fn split_column(&mut self, id: u32) -> Result<Option<Effect>, String> {
+        let first = self.places().get(&id).is_some_and(|(column, _)| *column == 1);
+        self.focus(id);
+        let way = if first {
+            "consume-or-expel-right"
+        } else {
+            "consume-or-expel-left"
+        };
+        self.command(&[way]).map(|()| None)
     }
 
     fn park(&mut self, id: u32) {
@@ -292,23 +324,28 @@ impl Desk {
         // In the overview the keys can be on a window that was put away.
         let (focused, mut next) = (self.marked.or(self.focused()), None);
         let areas = self.places_of_rings();
-        let radius = self.small_radius();
-        let rings = areas.iter().map(|(id, area)| {
-            let time = step_ms(self.status(*id)).filter(|_| !self.is_still()).map(u64::from);
-            let left = time.map(|t| t - ms % t);
-            next = [next, left].into_iter().flatten().min();
-            // The count may start again after 27 years.
-            let step = time.map(|t| u32::try_from(ms / t).unwrap_or(0));
-            (*id, self.ring_of(*id, *area, focused == Some(*id), step))
-        });
-        let mut all: Vec<_> = rings.collect();
+        let mut all: Vec<_> = areas
+            .iter()
+            .map(|(id, area)| {
+                let step = self.ring_step(*id, ms, &mut next);
+                (*id, self.ring_of(*id, *area, focused == Some(*id), step))
+            })
+            .collect();
         all.extend(self.part_lines());
         if self.is_small() {
             all.push((0, self.cards()));
         } else if self.look.shadow {
-            all.extend(self.shadows(&areas, radius));
+            all.extend(self.shadows(&areas, self.small_radius()));
         }
         (all, next)
+    }
+
+    fn ring_step(&self, id: u32, ms: u64, next: &mut Option<u64>) -> Option<u32> {
+        let time = step_ms(self.status(id)).filter(|_| !self.is_still()).map(u64::from)?;
+        let left = time - ms % time;
+        *next = Some(next.map_or(left, |n| n.min(left)));
+        // The count may start again after 27 years.
+        Some(u32::try_from(ms / time).unwrap_or(0))
     }
 
     /// Every window with its place, but for those that fill a screen.
@@ -344,6 +381,19 @@ impl Desk {
             offers: offers.iter().map(|o| [o.name, o.label, o.keys]).collect(),
         }
     }
+}
+
+fn fit_pinned(offers: &mut Vec<&'static Offer>) {
+    offers.retain(|o| **o != POP_OUT && **o != WIDTH);
+    offers.iter_mut().filter(|o| ***o == PIN).for_each(|o| *o = &UNPIN);
+}
+
+fn fit_floating(offers: &mut Vec<&'static Offer>) {
+    offers.retain(|o| **o != PIN);
+    offers
+        .iter_mut()
+        .filter(|o| ***o == POP_OUT || ***o == WIDTH)
+        .for_each(|o| *o = &PUT_BACK);
 }
 
 #[cfg(test)]

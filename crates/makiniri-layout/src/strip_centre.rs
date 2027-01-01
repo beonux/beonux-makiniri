@@ -95,8 +95,16 @@ impl Strip {
     /// Column `at`'s left and right edges on the strip, gaps included.
     pub(super) fn span(&self, at: usize) -> Option<(f64, f64)> {
         let column = self.columns.get(at)?;
-        let start: f64 = self.columns[..at].iter().map(|c| self.column_width(c) + self.gap).sum();
-        Some((start, start + self.column_width(column) + 2.0 * self.gap))
+        let (base, room) = self.width_basis();
+        let gap = self.gap;
+        let start: f64 = self.columns[..at]
+            .iter()
+            .map(|c| super::frames::width_of(base, room, gap, c) + gap)
+            .sum();
+        Some((
+            start,
+            start + super::frames::width_of(base, room, gap, column) + 2.0 * gap,
+        ))
     }
 
     fn centres(&self, left: f64, right: f64, previous: usize) -> bool {

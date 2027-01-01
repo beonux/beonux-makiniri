@@ -113,22 +113,36 @@ impl Wm {
             return false;
         }
         let step = self.hands.accents.step(key);
-        let (shows, writes) = match &step {
-            Step::Pass => return false,
-            Step::Wait(accent) => (Some(accent), None),
-            Step::Write(text) | Step::Split(text) => (None, Some(text)),
-            Step::Drop => (None, None),
+        let Some((shows, writes)) = compose_output(&step) else {
+            return false;
         };
-        texts.with_active_text_input(|field, _| {
-            let end = shows.map_or(0, |accent| i32::try_from(accent.len()).unwrap_or(0));
-            field.preedit_string(shows.cloned(), end, end);
-            if let Some(text) = writes.filter(|text| !text.is_empty()) {
-                field.commit_string(Some(text.clone()));
-            }
-        });
-        texts.done(false);
+        send_compose(&texts, shows, writes);
         !matches!(step, Step::Split(_))
     }
+}
+
+fn compose_output(step: &Step) -> Option<(Option<&String>, Option<&String>)> {
+    match step {
+        Step::Pass => None,
+        Step::Wait(accent) => Some((Some(accent), None)),
+        Step::Write(text) | Step::Split(text) => Some((None, Some(text))),
+        Step::Drop => Some((None, None)),
+    }
+}
+
+fn send_compose(
+    texts: &smithay::wayland::text_input::TextInputHandle,
+    shows: Option<&String>,
+    writes: Option<&String>,
+) {
+    texts.with_active_text_input(|field, _| {
+        let end = shows.map_or(0, |accent| i32::try_from(accent.len()).unwrap_or(0));
+        field.preedit_string(shows.cloned(), end, end);
+        if let Some(text) = writes.filter(|text| !text.is_empty()) {
+            field.commit_string(Some(text.clone()));
+        }
+    });
+    texts.done(false);
 }
 
 #[cfg(test)]

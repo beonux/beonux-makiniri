@@ -6,27 +6,38 @@
 use super::*;
 use crate::protocol::Session;
 
+const SAMPLE_WORDS: &[(&str, &str)] = &[
+    ("viewport", "1200 0 1200 800 12"),
+    ("display", "1200 0 1200 800 12"),
+    ("open", "7"),
+    ("close", "1"),
+    ("away", "1"),
+    ("back", "1"),
+    ("focus", "1"),
+    ("bring", "1"),
+    ("fill", "1"),
+    ("width", "1 300"),
+    ("height", "1 300"),
+    ("move-onto", "1 2"),
+    ("share", "0.5"),
+    ("width-by", "0.1"),
+    ("workspace", "2"),
+    ("move-to-workspace", "2"),
+    ("tick", "5"),
+    ("seen", "1 12 12 582 776"),
+    ("displays", "0 0 0 1200 800 12"),
+    ("center-focused-column", "on-overflow"),
+    ("always-center-single-column", "on"),
+    ("row-across-screens", "on"),
+    ("workspace-auto-back-and-forth", "on"),
+    ("preset-widths", "0.25 0.5"),
+    ("workspace-names", "mail"),
+    ("default-column-display", "tabbed"),
+];
+
 /// Words each command takes in these tests, so every one runs.
 fn words(name: &str) -> &'static str {
-    match name {
-        "viewport" | "display" => "1200 0 1200 800 12",
-        "open" => "7",
-        "close" | "away" | "back" | "focus" | "bring" | "fill" => "1",
-        "width" | "height" => "1 300",
-        "move-onto" => "1 2",
-        "share" => "0.5",
-        "width-by" => "0.1",
-        "workspace" | "move-to-workspace" => "2",
-        "tick" => "5",
-        "seen" => "1 12 12 582 776",
-        "displays" => "0 0 0 1200 800 12",
-        "center-focused-column" => "on-overflow",
-        "always-center-single-column" | "row-across-screens" | "workspace-auto-back-and-forth" => "on",
-        "preset-widths" => "0.25 0.5",
-        "workspace-names" => "mail",
-        "default-column-display" => "tabbed",
-        _ => "",
-    }
+    SAMPLE_WORDS.iter().find(|(k, _)| *k == name).map_or("", |(_, v)| *v)
 }
 
 #[test]

@@ -100,12 +100,8 @@ class GoneTests(Edges, Glass):
             for turn in range(times):
                 self.act("FocusWorkspace", reference={"Index": 2 - turn % 2})
             self.assertLess(time.monotonic() - start, 10)
-            heard = b""
-            while select.select([shell], [], [], 0.5)[0]:
-                heard += shell.recv(65536)
-        news = [json.loads(line) for line in heard.splitlines()]
-        lists = [n["WorkspacesChanged"]["workspaces"] for n in news if "WorkspacesChanged" in n]
-        moves = [next(space["idx"] for space in spaces if space["is_focused"]) for spaces in lists][-times:]
+            heard = _drain_socket(shell)
+        moves = _focused_workspaces(heard)[-times:]
         self.assertEqual(len(moves), times)
         self.assertTrue(all(a != b for a, b in zip(moves, moves[1:])), "in their order")
 
@@ -123,6 +119,21 @@ class GoneTests(Edges, Glass):
         program.send(lock, 2)
         program.look()
         self.assertFalse(self.ask("OverviewState")["Ok"]["OverviewState"]["is_open"])
+
+
+def _drain_socket(shell):
+    """Read all buffered bytes from the event stream until idle."""
+    heard = b""
+    while select.select([shell], [], [], 0.5)[0]:
+        heard += shell.recv(65536)
+    return heard
+
+
+def _focused_workspaces(heard):
+    """Return focused workspace indices from WorkspacesChanged lines."""
+    news = [json.loads(line) for line in heard.splitlines()]
+    lists = [n["WorkspacesChanged"]["workspaces"] for n in news if "WorkspacesChanged" in n]
+    return [next(space["idx"] for space in spaces if space["is_focused"]) for spaces in lists]
 
 
 if __name__ == "__main__":

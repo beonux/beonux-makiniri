@@ -6,6 +6,7 @@
 use crate::agent::Agent;
 use crate::json::{Value, parse};
 use crate::tool::Tool;
+use alloc::{borrow::ToOwned, format, string::String};
 
 /// One request, a line.
 #[derive(Clone, Debug, PartialEq)]
@@ -266,43 +267,68 @@ impl Shape {
     fn read(value: &Value) -> Option<(String, Self)> {
         let name = value.get("output")?.text()?.to_owned();
         let action = value.get("action")?;
+        Self::read_action(action).map(|shape| (name, shape))
+    }
+
+    fn read_action(action: &Value) -> Option<Self> {
         if let Some(on @ ("On" | "Off")) = action.text() {
-            return Some((name, Self::On(on == "On")));
+            return Some(Self::On(on == "On"));
         }
-        let to = |kind, member| action.get(kind)?.get(member);
-        let auto = |v: &Value| v.text() == Some("Automatic");
-        if let Some(mode) = to("Mode", "mode") {
-            if auto(mode) {
-                return Some((name, Self::Mode(None)));
-            }
-            let exact = mode.get("Specific")?;
-            let side = |member| i32::try_from(exact.get(member)?.count()?).ok().filter(|n| *n > 0);
-            let rate = exact.get("refresh").and_then(Value::number);
-            return Some((name, Self::Mode(Some((side("width")?, side("height")?, rate)))));
+        Self::read_mode_or_turn(action).or_else(|| Self::read_place_or_scale(action))
+    }
+
+    fn read_mode_or_turn(action: &Value) -> Option<Self> {
+        if let Some(mode) = action.get("Mode").and_then(|v| v.get("mode")) {
+            return Self::read_mode(mode);
         }
-        if let Some(turn) = to("Transform", "transform") {
-            let (at, _) = (0..).zip(TURNS).find(|(_, t)| Some(*t) == turn.text())?;
-            return Some((name, Self::Turn(at)));
+        let turn = action.get("Transform").and_then(|v| v.get("transform"))?;
+        (0..)
+            .zip(TURNS)
+            .find(|(_, t)| Some(*t) == turn.text())
+            .map(|(at, _)| Self::Turn(at))
+    }
+
+    fn read_place_or_scale(action: &Value) -> Option<Self> {
+        if let Some(place) = action.get("Position").and_then(|v| v.get("position")) {
+            return Self::read_place(place);
         }
-        if let Some(place) = to("Position", "position") {
-            if auto(place) {
-                return Some((name, Self::Place(None)));
-            }
-            let exact = place.get("Specific")?;
-            #[allow(clippy::cast_possible_truncation)] // the range is checked
-            let at = |member| {
-                let far = exact.get(member)?.number().filter(|n| n.abs() <= 65_536.0)?;
-                Some(far.round() as i32)
-            };
-            return Some((name, Self::Place(Some((at("x")?, at("y")?)))));
+        Self::read_scale(action.get("Scale").and_then(|v| v.get("scale"))?)
+    }
+
+    fn read_mode(mode: &Value) -> Option<Self> {
+        if mode.text() == Some("Automatic") {
+            return Some(Self::Mode(None));
         }
-        let scale = to("Scale", "scale")?;
-        if auto(scale) {
-            return Some((name, Self::Scale(None)));
+        let exact = mode.get("Specific")?;
+        let side = |member| i32::try_from(exact.get(member)?.count()?).ok().filter(|n| *n > 0);
+        let rate = exact.get("refresh").and_then(Value::number);
+        Some(Self::Mode(Some((side("width")?, side("height")?, rate))))
+    }
+
+    fn read_place(place: &Value) -> Option<Self> {
+        if place.text() == Some("Automatic") {
+            return Some(Self::Place(None));
+        }
+        let exact = place.get("Specific")?;
+        Some(Self::Place(Some((coord(exact, "x")?, coord(exact, "y")?))))
+    }
+
+    fn read_scale(scale: &Value) -> Option<Self> {
+        if scale.text() == Some("Automatic") {
+            return Some(Self::Scale(None));
         }
         let factor = scale.get("Specific")?.number().filter(|n| (0.5..=10.0).contains(n))?;
-        Some((name, Self::Scale(Some(factor))))
+        Some(Self::Scale(Some(factor)))
     }
+}
+
+#[allow(clippy::cast_possible_truncation)] // the range is checked
+fn coord(exact: &Value, member: &str) -> Option<i32> {
+    let far = exact
+        .get(member)?
+        .number()
+        .filter(|n| (-65_536.0..=65_536.0).contains(n))?;
+    Some((far + if far >= 0.0 { 0.5 } else { -0.5 }) as i32)
 }
 
 impl Action {
@@ -328,6 +354,12 @@ impl Action {
             "PowerOffMonitors" => Some(Self::Screens(false)),
             "ToggleOverview" => Some(Self::Overview(None)),
             "OpenOverview" => Some(Self::Overview(Some(true))),
+            _ => Self::plain_focus(name),
+        }
+    }
+
+    fn plain_focus(name: &str) -> Option<Self> {
+        match name {
             "CloseOverview" => Some(Self::Overview(Some(false))),
             "ShowDesktop" => Some(Self::ShowDesktop),
             "FocusWorkspaceUp" => Some(Self::StepWorkspace { up: true }),
@@ -340,72 +372,97 @@ impl Action {
     }
 
     fn with_words(name: &str, words: &Value) -> Option<Self> {
-        let id = words.get("id").and_then(Value::count);
-        let named = |member| words.get(member).and_then(Value::text).map(str::to_owned);
+        Self::for_window(name, words)
+            .or_else(|| Self::for_workspace(name, words))
+            .or_else(|| Self::for_work(name, words))
+    }
+
+    fn for_window(name: &str, words: &Value) -> Option<Self> {
         match name {
-            "FocusWindow" => id.map(Self::FocusWindow),
-            "CloseWindow" => matches!(words.get("id"), None | Some(Value::Null))
-                .then_some(Self::CloseWindow(None))
-                .or(id.map(|id| Self::CloseWindow(Some(id)))),
-            "ScreenshotWindow" => Some(Self::ShootWindow {
-                id,
-                path: named("path").filter(|p| p.starts_with('/'))?,
-                pointer: words.get("show_pointer").and_then(Value::truth).unwrap_or(false),
-            }),
-            "ShowAppWindows" => matches!(words.get("id"), None | Some(Value::Null))
-                .then_some(Self::ShowApp(None))
-                .or(id.map(|id| Self::ShowApp(Some(id)))),
-            "FullscreenWindow" => matches!(words.get("id"), None | Some(Value::Null))
-                .then_some(Self::Full(None))
-                .or(id.map(|id| Self::Full(Some(id)))),
-            "ToggleWindowFloating" => matches!(words.get("id"), None | Some(Value::Null))
-                .then_some(Self::Float(None))
-                .or(id.map(|id| Self::Float(Some(id)))),
-            "SetColumnWidth" => {
-                let change = words.get("change")?;
-                if let Some(by) = change.get("AdjustProportion") {
-                    let by = by.number()?;
-                    return (by.abs() <= 100.0).then_some(Self::WidthBy(by / 100.0));
-                }
-                let percent = change.get("SetProportion")?.number()?;
-                (5.0..=100.0).contains(&percent).then_some(Self::Width(percent / 100.0))
-            }
+            "FocusWindow" => words.get("id").and_then(Value::count).map(Self::FocusWindow),
+            "CloseWindow" => optional_id(words, Self::CloseWindow),
+            "ShowAppWindows" => optional_id(words, Self::ShowApp),
+            "FullscreenWindow" => optional_id(words, Self::Full),
+            "ToggleWindowFloating" => optional_id(words, Self::Float),
+            "ScreenshotWindow" => read_shoot_window(words),
+            "SetColumnWidth" => read_column_width(words.get("change")?),
+            _ => None,
+        }
+    }
+
+    fn for_workspace(name: &str, words: &Value) -> Option<Self> {
+        match name {
             "FocusWorkspace" => Which::read(words, "reference").ok()?.map(Self::FocusWorkspace),
             "ReduceMotion" => words.get("on").and_then(Value::truth).map(Self::ReduceMotion),
-            "FocusMonitor" => named("output").map(Self::FocusMonitor),
+            "FocusMonitor" => named_text(words, "output").map(Self::FocusMonitor),
+            "TypeKey" | "SwitchLayout" => Key::read(name, words).map(Self::Keyboard),
+            _ => Self::for_workspace_edit(name, words),
+        }
+    }
+
+    fn for_workspace_edit(name: &str, words: &Value) -> Option<Self> {
+        match name {
             "MoveWorkspaceToIndex" => Some(Self::MoveWorkspace {
                 index: words.get("index").and_then(Value::count)?,
                 which: Which::read(words, "reference").ok()?,
             }),
             "SetWorkspaceName" => Some(Self::NameWorkspace {
-                name: Some(named("name")?),
+                name: Some(named_text(words, "name")?),
                 which: Which::read(words, "workspace").ok()?,
             }),
             "UnsetWorkspaceName" => Some(Self::NameWorkspace {
                 name: None,
                 which: Which::read(words, "reference").ok()?,
             }),
-            "TypeKey" | "SwitchLayout" => Key::read(name, words).map(Self::Keyboard),
-            _ => Self::for_work(name, words),
+            _ => None,
         }
     }
 
     /// What is about the work in a window, not its place.
     fn for_work(name: &str, words: &Value) -> Option<Self> {
         let id = words.get("id").and_then(Value::count)?;
-        let named = |member| words.get(member).and_then(Value::text).map(str::to_owned);
         match name {
             "SetStatus" => Some(Self::SetStatus {
                 id,
-                status: named("status")?,
-                role: named("role"),
+                status: named_text(words, "status")?,
+                role: named_text(words, "role"),
             }),
             "AcknowledgeStatus" => Some(Self::AcknowledgeStatus(id)),
-            "WindowAction" => named("action").map(|name| Self::WindowAction { id, name }),
-            "ClusterAction" => named("action").map(|name| Self::ClusterAction { id, name }),
+            "WindowAction" => named_text(words, "action").map(|name| Self::WindowAction { id, name }),
+            "ClusterAction" => named_text(words, "action").map(|name| Self::ClusterAction { id, name }),
             _ => None,
         }
     }
+}
+
+fn named_text(words: &Value, member: &str) -> Option<String> {
+    words.get(member).and_then(Value::text).map(str::to_owned)
+}
+
+fn optional_id(words: &Value, make: fn(Option<u64>) -> Action) -> Option<Action> {
+    match words.get("id") {
+        None | Some(Value::Null) => Some(make(None)),
+        Some(value) => value.count().map(|id| make(Some(id))),
+    }
+}
+
+fn read_shoot_window(words: &Value) -> Option<Action> {
+    Some(Action::ShootWindow {
+        id: words.get("id").and_then(Value::count),
+        path: named_text(words, "path").filter(|p| p.starts_with('/'))?,
+        pointer: words.get("show_pointer").and_then(Value::truth).unwrap_or(false),
+    })
+}
+
+fn read_column_width(change: &Value) -> Option<Action> {
+    if let Some(by) = change.get("AdjustProportion") {
+        let by = by.number()?;
+        return ((-100.0..=100.0).contains(&by)).then_some(Action::WidthBy(by / 100.0));
+    }
+    let percent = change.get("SetProportion")?.number()?;
+    (5.0..=100.0)
+        .contains(&percent)
+        .then_some(Action::Width(percent / 100.0))
 }
 
 /// What was given is no workspace.

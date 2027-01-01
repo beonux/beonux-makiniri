@@ -46,26 +46,40 @@ impl Swipe {
     /// The fingers went on by this much. What it does now, if anything.
     pub fn moved(&mut self, (x, y): (f64, f64)) -> Option<Action> {
         self.way = (self.way.0 + x, self.way.1 + y);
-        let far = self.way.0.abs().max(self.way.1.abs()) >= FIRST;
-        if self.along.is_none() && far {
-            self.along = Some(self.way.0.abs() > self.way.1.abs());
+        let along = self.choose_axis()?;
+        let back = self.step_towards(along)?;
+        swipe_action(self.all_windows, along, back)
+    }
+
+    fn choose_axis(&mut self) -> Option<bool> {
+        let (dx, dy) = (self.way.0.abs(), self.way.1.abs());
+        if self.along.is_none() && dx.max(dy) >= FIRST {
+            self.along = Some(dx > dy);
         }
-        let along = self.along?;
+        self.along
+    }
+
+    fn step_towards(&mut self, along: bool) -> Option<bool> {
         let way = if along { self.way.0 } else { self.way.1 };
         #[allow(clippy::cast_possible_truncation)] // a finger's way in steps
         let steps = ((way.abs() + NEXT - FIRST) / NEXT) as i32;
         let wish = if way < 0.0 { steps } else { -steps };
-        let back = match wish - self.done {
-            0 => return None,
-            step => step < 0,
-        };
-        self.done += if back { -1 } else { 1 };
-        match (self.all_windows, along) {
-            (true, true) => None,
-            (true, false) => Some(Action::StepView { up: !back }),
-            (false, true) => Some(Action::FocusColumn { left: back }),
-            (false, false) => Some(Action::StepWorkspace { up: back }),
+        let delta = wish - self.done;
+        if delta == 0 {
+            return None;
         }
+        let back = delta < 0;
+        self.done += if back { -1 } else { 1 };
+        Some(back)
+    }
+}
+
+fn swipe_action(all_windows: bool, along: bool, back: bool) -> Option<Action> {
+    match (all_windows, along) {
+        (true, true) => None,
+        (true, false) => Some(Action::StepView { up: !back }),
+        (false, true) => Some(Action::FocusColumn { left: back }),
+        (false, false) => Some(Action::StepWorkspace { up: back }),
     }
 }
 

@@ -94,8 +94,8 @@ with the scores where section 5 shows them (D33, superseding D25).
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| As of | 2026-12-30 |
-| Baseline | `beonux/beonux-makiniri` (public, `feat/v0.0.1` after `a35ddf3`, release PR #5, merged by D33), no tagged release yet (the 0.0.1 pre-release withdrawn, D31); standards v0.0.27 |
+| As of | 2027-01-01 |
+| Baseline | `beonux/beonux-makiniri` (public, `night/2026-12-31` after `e73a994`, following `feat/v0.0.1` release PR #5 merged by D33), no tagged release yet (the 0.0.1 pre-release withdrawn, D31); standards v0.0.36 |
 | Family | makiniri (lead; Rust core, Swift app and shell, CLI, and the Linux window manager of Beonux, in one repository) |
 | Owner | Sebastien Rousseau |
 | Next review | 2027-01-15 |
@@ -135,6 +135,25 @@ re-scored by the maintainer.
 
 ## 1. Status
 
+### Status on 2027-01-01: Standards v0.0.36, Zero Complexity Debt, Embedded `#![no_std]` and Performance
+
+**Where it stands.** Standards compliance is aligned to `v0.0.36` with
+`.compliance.yml` (`tier: L2`, `criticality: standard`). The entire complexity
+baseline (`complexity-baseline.txt`) was cleared from 168 places down to 0
+across all 284 tracked files (`python3 -I scripts/complexity_check.py`)
+while keeping 100.00% region, function and line coverage in every shared
+crate (`cargo xtask coverage`) and Rust 1.85 MSRV compatibility.
+`makiniri-ipc` now builds `#![no_std]` with `alloc` for embedded targets
+(`thumbv7em-none-eabihf`, gated in CI alongside `wasm32-unknown-unknown`
+on `makiniri-desk`), and release builds enable thin LTO. Hot-path layout,
+Linux compositor and macOS strip-reader optimisations lowered `cargo xtask
+bench` p95 on Linux x86_64 (GEEKOM A9, Rust 1.100.1) from 2.90 µs to
+2.15 µs at 200 windows and from 5.29 µs to 3.83 µs at 500 windows.
+`P1.22` (built-in shortcuts when neither settings file exists) and `P1.37`
+(`makiniri validate` reporting unknown settings with line numbers) are
+verified Done; `P1.21` remains Next, `P1.23` and `P1.24` remain Blocked,
+and `P1.25` remains Open.
+
 ### Status on 2026-12-30: the Linux Window Manager
 
 **Where it stands.** The Linux part (D35 to D39) is the window manager of
@@ -162,12 +181,12 @@ for Linux to each row of section 5, its findings (F59 to F64), its items
 | --- | --- | --- | --- |
 | P1.20 The Linux part in this plan | Done | this update; `scripts/check_plan.py` of the standards passes | nothing |
 | P1.21 From a key to the picture | Next | none | a script, a first measure, a limit in CI |
-| P1.22 Shortcuts without a settings file | Next | `linux/src/session.rs` reads two files and has no third way | built-in keys and a test without both files |
+| P1.22 Shortcuts without a settings file | Done | `linux/src/session.rs` falls back to `default.kdl`, verified by `without_a_file_a_person_can_open_a_terminal_and_leave` | nothing |
 | P1.23 A released Smithay | Blocked | version 0.7.1 gives 32 errors (beonux-core, 2026-12-30) | a release of Smithay with what we use |
 | P1.24 Real computers | Blocked | none | the owner's tests on a PC and a MacBook Air of 2020 |
 | P1.25 Every line on Linux | Open | 98.04% | about 110 lines, `ask.rs` first |
 
-**Next on Linux:** P1.22, then P1.21; P1.24 as soon as the owner has an
+**Next on Linux:** P1.21; P1.24 as soon as the owner has an
 image on a real computer.
 
 ### Status on 2026-12-20, night (plan 3)
@@ -832,11 +851,11 @@ Every item is marked against plan 1. Versions follow `~/Code/AGENTS.md` §3
 | P1.19 niri import subset | Added | Partial | Dry-run importer for a tested subset, line-by-line report | Pinned niri config corpus imports with a report and no execution |
 | P1.20 The Linux part in this plan | Added | Done | Evidence, findings, items and a definition of done for Linux, in the sections where the Mac app has them | `check_plan.py` passes, and each row of section 5 has its Linux part |
 | P1.21 From a key to the picture | Added | Next | Time from a key to the changed picture on a virtual screen, with a limit in CI; the same script runs on a real computer | The script prints the middle and the slowest of 200 keys, and CI fails above the limit |
-| P1.22 Shortcuts without a settings file | Added | Next | A small set of built-in keys when neither file is there: open a terminal, close, go left and right, leave | A test starts it without both files and uses each key |
+| P1.22 Shortcuts without a settings file | Added | Done | A small set of built-in keys when neither file is there: open a terminal, close, go left and right, leave (`linux/src/session.rs`, `default.kdl`, 2027-01-01) | A test starts it without both files and uses each key |
 | P1.23 A released Smithay | Added | Blocked | Move from the pinned commit to a release, as soon as one has what we use | `cargo publish --dry-run` passes in `linux/` |
 | P1.24 Real computers | Added | Blocked | The table in `docs/HARDWARE.md` of beonux-core, on a PC and on a MacBook Air of 2020 | Each row of the table has a result and the version of the image |
 | P1.25 Every line on Linux | Added | Open | Tests for the lines that never run, `ask.rs` first | `tests/every.py 100` passes in CI |
-| P1.37 Name a setting that nobody knows | Added | Open | Each section says which settings it has, and `validate` names the line of any other | `validate` prints one line for `layout { gapz 13; }` and none for the file that Beonux ships |
+| P1.37 Name a setting that nobody knows | Added | Done | Each section says which settings it has, and `validate` names the line of any other (`crates/makiniri-desk/src/setup.rs`, `setup_read.rs`, 2027-01-01) | `validate` prints one line for `layout { gapz 13; }` and none for the file that Beonux ships |
 
 ### P2: Differentiators Backed by Research (0.0.21 to 0.0.60)
 
@@ -1914,6 +1933,7 @@ sources checked on the same day.
 
 | Plan Version | Date | Change |
 | --- | --- | --- |
+| 3 | 2027-01-01 | Standards aligned to v0.0.36 with `.compliance.yml`; complexity baseline cleared from 168 to 0 across 284 files; `makiniri-ipc` converted to `#![no_std]` with `alloc` (`thumbv7em-none-eabihf` CI gate); release thin LTO and cross-platform hot-path speedups measured; P1.22 and P1.37 verified Done |
 | 3 | 2026-12-30 | The Linux window manager gets its evidence, F59 to F64, P1.20 to P1.25 and its part of the definition of done; no score changes |
 | 3 | 2026-12-20, night | D33 merges 0.0.1 and supersedes D25; real-app latency measured and the glide fixed (section 1); item 12's second cause |
 | 3 | 2026-12-20 | Re-scored 6.6 and 6.9; the release renumbered 0.0.1 (D31, superseding D30); "Left to Do" in section 1 lists every remaining item and who carries it |

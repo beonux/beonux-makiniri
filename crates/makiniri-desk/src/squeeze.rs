@@ -53,19 +53,23 @@ impl Desk {
             self.squeezed.entry(id).or_insert(was);
         }
         for (id, was) in std::mem::take(&mut self.squeezed) {
-            let Some((screen, [x, y, w, h])) = self.place_of(id).filter(|_| self.floats(id)) else {
-                // On another workspace, or in the dock: it waits. One that was closed does not.
-                self.squeezed
-                    .extend(self.windows.contains_key(&id).then_some((id, was)));
-                continue;
-            };
-            let [_, _, wide, high] = screen.free;
-            if was.is_squeezed_by(screen) {
-                self.put(id, [x, y, w.min(wide), h.min(high)]);
-                self.squeezed.insert(id, was);
-            } else if screen.area == was.area {
-                self.put(id, was.place);
-            }
+            self.squeeze_one(id, was);
+        }
+    }
+
+    fn squeeze_one(&mut self, id: u32, was: Before) {
+        let Some((screen, [x, y, w, h])) = self.place_of(id).filter(|_| self.floats(id)) else {
+            // On another workspace, or in the dock: it waits. One that was closed does not.
+            self.squeezed
+                .extend(self.windows.contains_key(&id).then_some((id, was)));
+            return;
+        };
+        let [_, _, wide, high] = screen.free;
+        if was.is_squeezed_by(screen) {
+            self.put(id, [x, y, w.min(wide), h.min(high)]);
+            self.squeezed.insert(id, was);
+        } else if screen.area == was.area {
+            self.put(id, was.place);
         }
     }
 

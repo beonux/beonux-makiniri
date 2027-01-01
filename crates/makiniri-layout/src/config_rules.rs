@@ -20,7 +20,23 @@ pub(crate) fn rule(config: &mut Config, node: &Node) {
         "the rule sets nothing Makiniri does"
     };
     let usable = !apps.is_empty() && !settings.is_empty();
-    for (child, verdict) in node.children.iter().zip(&verdicts) {
+    record_verdicts(config, &node.children, &verdicts, usable, unusable);
+    if usable {
+        let words: Vec<&str> = settings.iter().map(|s| s.as_str()).collect();
+        for app in apps {
+            config.settings.push(format!("rule {app} {}", words.join(" ")));
+        }
+    }
+}
+
+fn record_verdicts(
+    config: &mut Config,
+    children: &[Node],
+    verdicts: &[Result<String, &'static str>],
+    usable: bool,
+    unusable: &'static str,
+) {
+    for (child, verdict) in children.iter().zip(verdicts) {
         let outcome = match verdict {
             Ok(_) if usable => Outcome::Applied,
             Ok(_) => Outcome::Ignored(unusable),
@@ -31,12 +47,6 @@ pub(crate) fn rule(config: &mut Config, node: &Node) {
             path: format!("window-rule.{}", child.name),
             outcome,
         });
-    }
-    if usable {
-        let words: Vec<&str> = settings.iter().map(|s| s.as_str()).collect();
-        for app in apps {
-            config.settings.push(format!("rule {app} {}", words.join(" ")));
-        }
     }
 }
 
@@ -57,14 +67,24 @@ fn judge(node: &Node) -> Result<String, &'static str> {
         "default-column-width" => width(node).map(|share| format!("width={share}")).ok_or(WIDTH_REASON),
         "open-floating" => switch(node, "floating"),
         "open-maximized" => switch(node, "maximized"),
-        "open-on-workspace" => match first_str(node) {
-            Some(name) if is_name(name) => Ok(format!("workspace={name}")),
-            _ => Err(NAME_REASON),
-        },
-        "exclude" => Err("Makiniri's rules have no exclusions yet"),
-        "open-fullscreen" => Err("Makiniri leaves macOS full screen to the app"),
-        "open-on-output" => Err("not something Makiniri sets yet"),
-        _ => Err("a niri rule Makiniri does not have"),
+        "open-on-workspace" => workspace_rule(node),
+        name => Err(unsupported_rule(name)),
+    }
+}
+
+fn workspace_rule(node: &Node) -> Result<String, &'static str> {
+    match first_str(node) {
+        Some(name) if is_name(name) => Ok(format!("workspace={name}")),
+        _ => Err(NAME_REASON),
+    }
+}
+
+fn unsupported_rule(name: &str) -> &'static str {
+    match name {
+        "exclude" => "Makiniri's rules have no exclusions yet",
+        "open-fullscreen" => "Makiniri leaves macOS full screen to the app",
+        "open-on-output" => "not something Makiniri sets yet",
+        _ => "a niri rule Makiniri does not have",
     }
 }
 

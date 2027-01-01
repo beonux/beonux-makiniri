@@ -81,25 +81,27 @@ pub fn signs() -> impl Iterator<Item = u32> {
     rows.into_iter().flatten()
 }
 
+const ACCENTS: &[(&str, &str)] = &[
+    ("grave", "`"),
+    ("acute", "´"),
+    ("circumflex", "^"),
+    ("tilde", "~"),
+    ("macron", "¯"),
+    ("breve", "˘"),
+    ("abovedot", "˙"),
+    ("diaeresis", "¨"),
+    ("abovering", "˚"),
+    ("doubleacute", "˝"),
+    ("caron", "ˇ"),
+    ("cedilla", "¸"),
+    ("ogonek", "˛"),
+];
+
 /// The accent that a key waits with for the next letter, by the key's name.
 #[must_use]
 pub fn accent(name: &str) -> Option<&'static str> {
-    Some(match name.strip_prefix("dead_")? {
-        "grave" => "`",
-        "acute" => "´",
-        "circumflex" => "^",
-        "tilde" => "~",
-        "macron" => "¯",
-        "breve" => "˘",
-        "abovedot" => "˙",
-        "diaeresis" => "¨",
-        "abovering" => "˚",
-        "doubleacute" => "˝",
-        "caron" => "ˇ",
-        "cedilla" => "¸",
-        "ogonek" => "˛",
-        _ => return None,
-    })
+    let suffix = name.strip_prefix("dead_")?;
+    ACCENTS.iter().find(|(k, _)| *k == suffix).map(|(_, v)| *v)
 }
 
 /// Whether the key at this place is a number whatever the layout says.
@@ -112,21 +114,32 @@ pub fn is_number(code: u32) -> bool {
 /// gets the key as it is.
 #[must_use]
 pub fn for_app(held: Held, key: char, app: &str) -> Option<Held> {
-    // Hide and minimise on a Mac. Control and H is something else in apps.
-    let ours = matches!(key.to_ascii_lowercase(), 'h' | 'm');
-    let fits = held.logo && !held.ctrl && !held.alt && key.is_ascii_graphic() && !ours;
+    if !is_shortcut_key(held, key) {
+        return None;
+    }
     let app = app.to_ascii_lowercase();
     let terminal = is_terminal(&app);
-    let known = |keys: &str| keys.contains(key.to_ascii_lowercase());
-    let editor = WITH_EDITOR.iter().any(|name| app.starts_with(name));
-    let known = !terminal || known(IN_TERMINALS) || editor && known(IN_EDITOR);
-    let other = OTHERS.iter().any(|name| app.starts_with(name));
-    (fits && known && !other).then_some(Held {
+    let allowed = allows_key(&app, terminal, key.to_ascii_lowercase());
+    allowed.then_some(Held {
         ctrl: true,
         alt: false,
         shift: held.shift || terminal,
         logo: false,
     })
+}
+
+fn is_shortcut_key(held: Held, key: char) -> bool {
+    // Hide and minimise on a Mac. Control and H is something else in apps.
+    let ours = matches!(key.to_ascii_lowercase(), 'h' | 'm');
+    held.logo && !held.ctrl && !held.alt && key.is_ascii_graphic() && !ours
+}
+
+fn allows_key(app: &str, terminal: bool, key: char) -> bool {
+    if OTHERS.iter().any(|name| app.starts_with(name)) {
+        return false;
+    }
+    let editor = WITH_EDITOR.iter().any(|name| app.starts_with(name));
+    !terminal || IN_TERMINALS.contains(key) || (editor && IN_EDITOR.contains(key))
 }
 
 /// Whether a key with Super stops here when nothing is bound to it. A

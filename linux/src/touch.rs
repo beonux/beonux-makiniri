@@ -83,31 +83,7 @@ impl Wm {
         if self.hands.glass.is_ours() || self.hands.drags.is_some() {
             return;
         }
-        let alone = self.hands.glass.is_one() && self.is_for_menus(location);
-        self.hands.rests = alone.then(|| Rest::new(event.slot(), location, event.time()));
-        self.hands.tap = self
-            .hands
-            .glass
-            .is_one()
-            .then(|| Rest::new(event.slot(), location, event.time()));
-        self.hands.rim = self.rim_under(event.slot(), location, event.time());
-        self.clocks.finger = location.into();
-        let again = self.is_second_press(location);
-        let on_handle = self.touches_handle(event.slot(), location, event.time()) || again;
-        let mut under = self.under(location);
-        let root = under.as_ref().map(|(surface, _)| root(surface));
-        let in_menu = root.is_some_and(|root| self.popups.find_popup(&root).is_some());
-        if !in_menu {
-            if self.keyboard.is_grabbed() {
-                // As with a click beside a menu: it closes, and that is all.
-                close_menus(self);
-                under = None;
-            } else {
-                self.clicked(location);
-            }
-        }
-        self.near_edge(location, under.as_ref().map(|(surface, _)| surface), true);
-        under = under.filter(|_| !on_handle);
+        let under = self.begin_finger(event.slot(), location, event.time());
         self.note_press(location, true);
         let down = DownEvent {
             slot: event.slot(),
@@ -117,6 +93,41 @@ impl Wm {
         };
         touch.down(self, under, &down);
         self.dirty = true;
+    }
+
+    fn begin_finger(
+        &mut self,
+        slot: smithay::backend::input::TouchSlot,
+        location: Point<f64, Logical>,
+        time: InputTime,
+    ) -> Option<crate::input::Under> {
+        let one = self.hands.glass.is_one();
+        self.hands.rests = (one && self.is_for_menus(location)).then(|| Rest::new(slot, location, time));
+        self.hands.tap = one.then(|| Rest::new(slot, location, time));
+        self.hands.rim = self.rim_under(slot, location, time);
+        self.clocks.finger = location.into();
+        let again = self.is_second_press(location);
+        let on_handle = self.touches_handle(slot, location, time) || again;
+        let under = self.touch_focus(location);
+        self.near_edge(location, under.as_ref().map(|(surface, _)| surface), true);
+        under.filter(|_| !on_handle)
+    }
+
+    fn touch_focus(&mut self, location: Point<f64, Logical>) -> Option<crate::input::Under> {
+        let mut under = self.under(location);
+        let in_menu = under
+            .as_ref()
+            .is_some_and(|(surface, _)| self.popups.find_popup(&root(surface)).is_some());
+        if !in_menu {
+            if self.keyboard.is_grabbed() {
+                // As with a click beside a menu: it closes, and that is all.
+                close_menus(self);
+                under = None;
+            } else {
+                self.clicked(location);
+            }
+        }
+        under
     }
 
     /// The program below hears that its fingers no longer count. Smithay
@@ -150,33 +161,42 @@ impl Wm {
         taken
     }
 
+    fn drag_finger(&mut self, slot: smithay::backend::input::TouchSlot, location: Point<f64, Logical>) -> bool {
+        let Some(dragged) = self.hands.drags else {
+            return false;
+        };
+        if dragged == slot {
+            self.drag_to(location);
+        }
+        true
+    }
+
+    fn drop_broken_rests(&mut self, slot: smithay::backend::input::TouchSlot, location: Point<f64, Logical>) {
+        for rest in [&mut self.hands.rests, &mut self.hands.tap] {
+            rest.take_if(|rest| !rest.holds(slot, location));
+        }
+    }
+
     fn finger_moves<B: InputBackend>(&mut self, event: &B::TouchMotionEvent) {
         let place = self.place::<B>(event);
         let (Some(touch), Some(location)) = (self.seat.get_touch(), place) else {
             return;
         };
-        let wish = self.hands.glass.moved(i32::from(event.slot()), location.into());
+        let slot = event.slot();
+        let wish = self.hands.glass.moved(i32::from(slot), location.into());
         self.asked_by_hand(wish);
-        if self.hands.glass.is_ours() {
-            return;
-        }
-        if let Some(slot) = self.hands.drags {
-            if slot == event.slot() {
-                self.drag_to(location);
-            }
+        if self.hands.glass.is_ours() || self.drag_finger(slot, location) {
             return;
         }
         self.clocks.finger = location.into();
-        for rest in [&mut self.hands.rests, &mut self.hands.tap] {
-            rest.take_if(|rest| !rest.holds(event.slot(), location));
-        }
-        if self.pulls_rim(event.slot(), location, event.time()) {
+        self.drop_broken_rests(slot, location);
+        if self.pulls_rim(slot, location, event.time()) {
             return;
         }
         let under = self.under(location);
         self.near_edge(location, under.as_ref().map(|(surface, _)| surface), true);
         let motion = MotionEvent {
-            slot: event.slot(),
+            slot,
             location,
             time: event.time(),
         };

@@ -59,6 +59,9 @@ All notable changes are recorded here, in the form of
 ### How it is made
 
 - The layout is one set of crates in Rust. No crate has unsafe code, except three files of the Linux part that start the graphics card.
+- `makiniri-rules` and `makiniri-ipc` build with `#![no_std]` (with `alloc` for IPC) on embedded ARM targets (`thumbv7em-none-eabihf`), and `makiniri-desk` compiles for WebAssembly, Linux, and macOS.
+- Single-window columns store their window inline without a heap allocation, frame rendering and macOS strip reading avoid per-frame allocations, and release builds use thin LTO.
+- Every tracked source file passes the complexity limits with zero baseline exceptions, alongside 100% coverage in the shared crates.
 - Lean proves, for a model of the rules, that no window is lost on the way, that a window on its way never goes past the goals it had, and that an agent has nothing of a terminal without a yes to this very window.
 - Tests measure speed, memory and movement, and a build stops when one gets worse.
 - The third-party packages of the Linux part are listed, and the gate fails when one is added.

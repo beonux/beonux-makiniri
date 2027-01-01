@@ -31,6 +31,26 @@ use smithay::{
     },
 };
 
+fn apply_window_states(
+    states: &mut smithay::wayland::shell::xdg::ToplevelStateSet,
+    tiled: bool,
+    flags: [(State, bool); 3],
+) {
+    let toggle = |states: &mut smithay::wayland::shell::xdg::ToplevelStateSet, flag, on| {
+        if on {
+            states.set(flag);
+        } else {
+            states.unset(flag);
+        }
+    };
+    for edge in [State::TiledLeft, State::TiledRight, State::TiledTop, State::TiledBottom] {
+        toggle(states, edge, tiled);
+    }
+    for (flag, on) in flags {
+        toggle(states, flag, on);
+    }
+}
+
 /// The surface that `surface` is part of.
 pub fn root(surface: &WlSurface) -> WlSurface {
     let mut root = surface.clone();
@@ -106,10 +126,7 @@ impl Wm {
 
     /// A window has said what it is, and gets its place.
     fn arrive(&mut self, surface: &WlSurface) {
-        let found = self.new.iter().position(|w| is(w, surface));
-        let window = found.map(|at| self.new.remove(at));
-        let top = window.as_ref().and_then(|w| w.toplevel()).cloned();
-        let (Some(window), Some(top)) = (window, top) else {
+        let Some((window, top)) = self.take_new_window(surface) else {
             return;
         };
         let told = self.told(&top);
@@ -117,39 +134,56 @@ impl Wm {
         let before = self.desk.before();
         if let Some((id, place)) = self.open(&top, told) {
             self.windows.insert(id, window);
-            let is_tiled = place == Place::Row;
-            width
-                .filter(|_| is_tiled)
-                .inspect(|width| self.desk.open_wide(id, *width, before));
-            self.desk.waits_for_picture(id);
-            self.coming.sizeless.extend((place == Place::Sizeless).then_some(id));
-            self.coming.fresh.extend(is_tiled.then_some((id, before)));
-            self.place_windows();
+            if let Some(width) = width.filter(|_| place == Place::Row) {
+                self.desk.open_wide(id, width, before);
+            }
+            self.finish_arrive(id, place, before);
         }
         top.send_configure();
+    }
+
+    fn take_new_window(&mut self, surface: &WlSurface) -> Option<(Window, ToplevelSurface)> {
+        let at = self.new.iter().position(|w| is(w, surface))?;
+        let window = self.new.remove(at);
+        let top = window.toplevel()?.clone();
+        Some((window, top))
+    }
+
+    fn finish_arrive(&mut self, id: u32, place: Place, before: makiniri_desk::Before) {
+        self.desk.waits_for_picture(id);
+        self.coming.sizeless.extend((place == Place::Sizeless).then_some(id));
+        self.coming.fresh.extend((place == Place::Row).then_some((id, before)));
+        self.place_windows();
     }
 
     /// A window that chooses its size shows it with its first picture. One that
     /// takes a single size may name another one later, as a question does that
     /// has more to say.
     fn sized(&mut self, id: u32, size: (i32, i32)) {
-        let only = self
-            .windows
-            .get(&id)
-            .and_then(Window::toplevel)
-            .and_then(|top| shape(top).1);
+        let only = self.fixed_size(id);
         let is_drawn = size.0 > 0 && size.1 > 0;
         if is_drawn {
             self.first_picture(id, only);
         }
         let wish = only.or_else(|| self.wishes(id).then_some(size));
-        if wish.is_some_and(|wish| self.desk.fit(id, wish)) {
+        if wish.is_some_and(|w| self.desk.fit(id, w)) {
             return self.place_windows();
         }
+        self.apply_chosen_size(id, size, is_drawn);
+    }
+
+    fn apply_chosen_size(&mut self, id: u32, size: (i32, i32), is_drawn: bool) {
         if is_drawn && self.may_choose(id) {
             self.coming.sizeless.retain(|other| *other != id);
             self.desk.fit(id, size);
         }
+    }
+
+    fn fixed_size(&self, id: u32) -> Option<(i32, i32)> {
+        self.windows
+            .get(&id)
+            .and_then(Window::toplevel)
+            .and_then(|top| shape(top).1)
     }
 
     /// The first picture of a window that came into a column. GTK says only
@@ -187,39 +221,32 @@ impl Wm {
             .filter_map(|at| self.desk.full_on(at))
             .collect();
         for (id, [_, _, w, h]) in &shown {
-            let wide = self.desk.is_wide(*id);
-            // A program keeps the size of a window with a neighbour. One
-            // that floats has none, and may choose another size.
-            let floats = self.desk.floats(*id);
-            let bounds = self.desk.place_of(*id).map(|(s, _)| (s.free[2], s.free[3]).into());
-            let Some(top) = self.windows.get(id).and_then(Window::toplevel) else {
-                continue;
-            };
-            top.with_pending_state(|state| {
-                state.size = (!self.coming.sizeless.contains(id)).then_some((*w, *h).into());
-                state.bounds = bounds;
-                for tiled in [State::TiledLeft, State::TiledRight, State::TiledTop, State::TiledBottom] {
-                    if floats {
-                        state.states.unset(tiled);
-                    } else {
-                        state.states.set(tiled);
-                    }
-                }
-                for (what, is) in [
-                    (State::Fullscreen, full.contains(id)),
-                    (State::Maximized, wide),
-                    (State::Activated, focused == Some(*id)),
-                ] {
-                    if is {
-                        state.states.set(what);
-                    } else {
-                        state.states.unset(what);
-                    }
-                }
-            });
-            if top.is_initial_configure_sent() {
-                top.send_pending_configure();
-            }
+            self.configure_window(*id, (*w, *h), full.contains(id), focused == Some(*id));
+        }
+    }
+
+    fn configure_window(&mut self, id: u32, size: (i32, i32), is_full: bool, is_focused: bool) {
+        let Some(top) = self.windows.get(&id).and_then(Window::toplevel) else {
+            return;
+        };
+        let wide = self.desk.is_wide(id);
+        // A program keeps the size of a window with a neighbour. One
+        // that floats has none, and may choose another size.
+        let floats = self.desk.floats(id);
+        let bounds = self.desk.place_of(id).map(|(s, _)| (s.free[2], s.free[3]).into());
+        let pending_size = (!self.coming.sizeless.contains(&id)).then_some(size.into());
+        let flags = [
+            (State::Fullscreen, is_full),
+            (State::Maximized, wide),
+            (State::Activated, is_focused),
+        ];
+        top.with_pending_state(|state| {
+            state.size = pending_size;
+            state.bounds = bounds;
+            apply_window_states(&mut state.states, !floats, flags);
+        });
+        if top.is_initial_configure_sent() {
+            top.send_pending_configure();
         }
     }
 

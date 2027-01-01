@@ -82,6 +82,53 @@ impl Typing {
     fn is_near(&self) -> bool {
         self.left.is_none_or(|left| left.elapsed() < LEFT)
     }
+
+    fn wants_keyboard(&mut self, id: &ObjectId, used: bool, guesses: bool) -> bool {
+        let said = self.kind.take().as_ref() == Some(id);
+        let asks = self.asks.take().as_ref() == Some(id);
+        let moves = self.update_caret(id, used);
+        if !used {
+            return false;
+        }
+        let new = said && !std::mem::replace(&mut self.field, true);
+        new || self.wants_again(asks) || self.wants_after_move(guesses, moves)
+    }
+
+    fn wants_again(&self, asks: bool) -> bool {
+        asks && self.field && self.is_near() && self.given.is_none()
+    }
+
+    fn wants_after_move(&self, guesses: bool, moves: bool) -> bool {
+        guesses && moves && self.field && is_fresh(self.beside)
+    }
+
+    fn update_caret(&mut self, id: &ObjectId, used: bool) -> bool {
+        let caret = self
+            .moves
+            .take()
+            .filter(|(of, _)| used && of == id)
+            .map(|(_, place)| place);
+        let moves = caret.is_some() && caret != self.caret;
+        if moves {
+            (self.caret, self.moved) = (caret, Some(Instant::now()));
+        }
+        moves
+    }
+
+    fn tap_means_text(
+        &mut self,
+        surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
+        touched: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
+        down: f64,
+        app: &str,
+    ) -> bool {
+        let on = self
+            .caret
+            .is_none_or(|caret| surface == touched && is_on_line(down, caret));
+        let means = on || (!hand::is_terminal(app) && is_fresh(self.moved));
+        self.beside = (!means).then(Instant::now);
+        means
+    }
 }
 
 /// Whether that was a moment ago.
@@ -193,29 +240,26 @@ impl Wm {
     /// The finger must have been there, or on a key of ours: a window that is
     /// in use again because a panel closed did not ask for anything.
     pub fn hears_field(&mut self, field: &ZwpTextInputV3) {
-        let said = self.hands.typing.kind.take() == Some(field.id());
-        let asks = self.hands.typing.asks.take() == Some(field.id());
-        let mut used = false;
+        let id = field.id();
+        let used = self.is_active_field(field);
         let guesses = !hand::is_terminal(&self.app_in_use());
-        let texts = self.seat.text_input().clone();
-        texts.with_active_text_input(|active, _| used = active == field);
-        let typing = &mut self.hands.typing;
-        let caret = typing
-            .moves
-            .take()
-            .filter(|(of, _)| used && *of == field.id())
-            .map(|(_, place)| place);
-        let moves = caret.is_some() && caret != typing.caret;
-        if moves {
-            (typing.caret, typing.moved) = (caret, Some(Instant::now()));
-        }
-        let again = asks && used && typing.field && typing.is_near() && typing.given.is_none();
-        let new = said && used && !std::mem::replace(&mut typing.field, true);
-        let there = texts.focus().map(|surface| root(&surface).id());
-        let here = typing.owner.is_some() || typing.place == there;
-        if here && (new || again || guesses && moves && typing.field && is_fresh(typing.beside)) {
+        let here = self.field_is_touched();
+        if here && self.hands.typing.wants_keyboard(&id, used, guesses) {
             self.with_text(true);
         }
+    }
+
+    fn is_active_field(&self, field: &ZwpTextInputV3) -> bool {
+        let mut used = false;
+        self.seat
+            .text_input()
+            .with_active_text_input(|active, _| used = active == field);
+        used
+    }
+
+    fn field_is_touched(&self) -> bool {
+        let there = self.seat.text_input().focus().map(|surface| root(&surface).id());
+        self.hands.typing.owner.is_some() || self.hands.typing.place == there
     }
 
     /// A finger left without having moved. An app may say only once that a
@@ -225,26 +269,33 @@ impl Wm {
     /// whatever it says, but ours asks by itself: a tap on what it wrote before
     /// can move its caret and is no wish to write.
     pub fn tapped(&mut self) {
-        let Some(at) = self.hands.tap.take().map(|tap| tap.at()) else {
-            return;
-        };
-        let Some((surface, corner)) = self.under(at) else {
+        let Some((at, surface, corner)) = self.hands.tap.take().and_then(|tap| {
+            let at = tap.at();
+            self.under(at).map(|(s, c)| (at, s, c))
+        }) else {
             return;
         };
         let touched = root(&surface);
         let app = self.app_in_use();
-        let typing = &mut self.hands.typing;
-        let on = typing
-            .caret
-            .is_none_or(|caret| surface == touched && is_on_line(at.y - corner.y, caret));
-        let means = on || !hand::is_terminal(&app) && is_fresh(typing.moved);
-        typing.beside = (!means).then(Instant::now);
-        let used = self.seat.text_input().focus().map(|surface| root(&surface));
-        let window = self.window_of(&touched);
-        let terminal = hand::is_all_text(&app) && window.is_some() && window == self.desk.focused();
-        if terminal || (means && self.hands.typing.field && used == Some(touched)) {
+        let means = self
+            .hands
+            .typing
+            .tap_means_text(&surface, &touched, at.y - corner.y, &app);
+        if self.tap_wants_keyboard(&touched, &app, means) {
             self.with_text(true);
         }
+    }
+
+    fn tap_wants_keyboard(
+        &self,
+        touched: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
+        app: &str,
+        means: bool,
+    ) -> bool {
+        let used = self.seat.text_input().focus().map(|surface| root(&surface));
+        let window = self.window_of(touched);
+        let terminal = hand::is_all_text(app) && window.is_some() && window == self.desk.focused();
+        terminal || (means && self.hands.typing.field && used.as_ref() == Some(touched))
     }
 
     /// Which screen a person uses with a finger now.
@@ -287,17 +338,9 @@ impl Wm {
     /// The key that writes this sign in the layout in use, or that has this
     /// name, whatever is held.
     pub fn sign(&mut self, wanted: &str, named: bool) -> Option<Sign> {
+        let sym = keysym_for(wanted, named)?;
         let (layout, map) = self.layout()?;
-        let sym = match wanted {
-            "\n" => xkb::keysyms::KEY_Return.into(),
-            "\t" => xkb::keysyms::KEY_Tab.into(),
-            name if named => xkb::keysym_from_name(hand::plain_name(name), xkb::KEYSYM_CASE_INSENSITIVE),
-            sign => xkb::utf32_to_keysym(sign.chars().next()?.into()),
-        };
-        let (first, last) = (map.min_keycode().raw(), map.max_keycode().raw());
-        let all = (0..4).flat_map(|level| (first..=last).map(move |code| (Keycode::new(code), level)));
-        all.filter(|(key, level)| map.key_get_syms_by_level(*key, layout, *level) == [sym])
-            .find_map(|(key, level)| Some(Sign(key, way(map, key, layout, level)?)))
+        find_sign(map, layout, sym)
     }
 
     /// Press a key in the app in use, and let it go.
@@ -338,6 +381,22 @@ impl Wm {
         let keyboard = self.keyboard.clone();
         keyboard.with_xkb_state(self, |mut context| context.cycle_next_layout());
     }
+}
+
+fn keysym_for(wanted: &str, named: bool) -> Option<xkb::Keysym> {
+    Some(match wanted {
+        "\n" => xkb::keysyms::KEY_Return.into(),
+        "\t" => xkb::keysyms::KEY_Tab.into(),
+        name if named => xkb::keysym_from_name(hand::plain_name(name), xkb::KEYSYM_CASE_INSENSITIVE),
+        sign => xkb::utf32_to_keysym(sign.chars().next()?.into()),
+    })
+}
+
+fn find_sign(map: &xkb::Keymap, layout: u32, sym: xkb::Keysym) -> Option<Sign> {
+    let (first, last) = (map.min_keycode().raw(), map.max_keycode().raw());
+    let all = (0..4).flat_map(|level| (first..=last).map(move |code| (Keycode::new(code), level)));
+    all.filter(|(key, level)| map.key_get_syms_by_level(*key, layout, *level) == [sym])
+        .find_map(|(key, level)| Some(Sign(key, way(map, key, layout, level)?)))
 }
 
 impl TextInputActivation for Wm {

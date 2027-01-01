@@ -5,7 +5,12 @@
 
 use crate::json::{Value, map};
 use crate::request::{Request, TURNS};
-use std::collections::BTreeMap;
+use alloc::{
+    collections::BTreeMap,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 
 /// A screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -246,20 +251,28 @@ impl State {
     /// answer and that of an event stream only say that it was heard.
     #[must_use]
     pub fn answer(&self, request: &Request, version: &str) -> String {
-        let (name, value) = match request {
+        match self.answer_value(request, version) {
+            Some((name, value)) => ok(map([(name, value)])),
+            None => without_value(request),
+        }
+    }
+
+    fn answer_value(&self, request: &Request, version: &str) -> Option<(&'static str, Value)> {
+        let pair = match request {
             Request::Version => ("Version", version.into()),
             Request::Outputs => ("Outputs", self.outputs()),
             Request::Workspaces => ("Workspaces", self.workspaces()),
-            Request::Windows => (
-                "Windows",
-                Value::List(self.windows.iter().map(|w| self.placed(w)).collect()),
-            ),
+            Request::Windows => ("Windows", self.placed_windows()),
             Request::OverviewState => ("OverviewState", self.overview()),
             Request::FocusedWindow => ("FocusedWindow", self.focused_window().map(|w| self.placed(w)).into()),
             Request::FocusedOutput => ("FocusedOutput", self.focused_output().map(output).into()),
-            other => return without_value(other),
+            _ => return None,
         };
-        ok(map([(name, value)]))
+        Some(pair)
+    }
+
+    fn placed_windows(&self) -> Value {
+        Value::List(self.windows.iter().map(|w| self.placed(w)).collect())
     }
 
     /// The events that tell a listener what changed since `before`, a line

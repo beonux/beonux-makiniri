@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{MAX_DEPTH, Value, map, parse};
+use alloc::{string::ToString, vec};
 
 #[test]
 fn what_is_written_reads_back_the_same() {

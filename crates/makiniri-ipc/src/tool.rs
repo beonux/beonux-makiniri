@@ -9,6 +9,7 @@ use crate::{
     agent::{NAME, spelled},
     json::{Value, map},
 };
+use alloc::string::{String, ToString};
 
 /// The longest text about a call that a person is shown.
 const ABOUT: usize = 1200;
@@ -144,6 +145,7 @@ pub fn tool_answered(said: Option<Said>) -> String {
 mod tests {
     use super::{Call, NAME, Said, TOOL, Tool, tool_answered, tool_changed};
     use crate::Request;
+    use alloc::format;
 
     fn read(line: &str) -> Option<Tool> {
         match Request::parse(&format!("{{\"BeonuxTool\":{line}}}")) {

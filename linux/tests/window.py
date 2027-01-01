@@ -36,15 +36,9 @@ def draw(way, shm, surface, window, size):
     paint(way, shm, surface, size, int(sys.argv[1], 16))
 
 
-def main():
-    """Open the window and draw it at every size it is given."""
-    way = Wayland()
-    way.find()
-    compositor, shm, shell = (
-        way.bind("wl_compositor", 4),
-        way.bind("wl_shm"),
-        way.bind("xdg_wm_base"),
-    )
+def _open_window(way):
+    """Bind Wayland globals and commit the initial toplevel surface."""
+    compositor, shm, shell = way.bind("wl_compositor", 4), way.bind("wl_shm"), way.bind("xdg_wm_base")
     surface, window, top = way.new(), way.new(), way.new()
     way.send(compositor, 0, surface)
     way.send(shell, 2, window, surface)
@@ -56,27 +50,40 @@ def main():
     way.send(surface, 6)
     if os.environ.get("APP") == "film":
         threading.Thread(target=grow, args=(way, shm, surface), daemon=True).start()
+    return shm, shell, surface, window, top
+
+
+def _spawn_child():
+    """Launch the optional second window without inheriting stdout/stderr."""
+    return subprocess.Popen(
+        [sys.executable, __file__, sys.argv[2]],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def main():
+    """Open the window and draw it at every size it is given."""
+    way = Wayland()
+    way.find()
+    shm, shell, surface, window, top = _open_window(way)
     size, child = (0, 0), None
     while True:
         thing, code, body = way.next()
         if (thing, code) == (shell, 0):
             way.send(shell, 3, *struct.unpack("<I", body))
-        if (thing, code) == (top, 0):
+        elif (thing, code) == (top, 0):
             size = struct.unpack_from("<ii", body)
             size = size if all(size) else (300, 200)  # it may choose
-        if (thing, code) == (top, 1):
+        elif (thing, code) == (top, 1):
             return  # asked to close
-        if (thing, code) == (window, 0):
+        elif (thing, code) == (window, 0):
             way.send(window, 4, *struct.unpack("<I", body))
             draw(way, shm, surface, window, size)
             print(*size, flush=True)
             if len(sys.argv) > 2 and child is None:
                 # Without our output: who reads it waits for the last writer.
-                child = subprocess.Popen(
-                    [sys.executable, __file__, sys.argv[2]],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
+                child = _spawn_child()
 
 
 if __name__ == "__main__":

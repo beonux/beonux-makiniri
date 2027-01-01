@@ -47,60 +47,81 @@ impl Desk {
     ///
     /// Why it cannot be done, for the program; nothing changes then.
     pub fn act(&mut self, action: &Action) -> Result<Option<Effect>, String> {
-        match action {
-            Action::Quit => return Ok(Some(Effect::Quit)),
-            Action::Reload => return Ok(Some(Effect::Reload)),
-            Action::ShapeScreen(name, shape) => return Ok(Some(Effect::ShapeScreen(name.clone(), *shape))),
-            Action::Screens(on) => return Ok(Some(Effect::Screens(*on))),
-            Action::Keyboard(key) => return Ok(Some(Effect::Keyboard(*key))),
-            Action::CloseWindow(id) => return self.meant(*id).map(|id| Some(Effect::Close(vec![id]))),
-            Action::ShootWindow { id, path, pointer } => {
-                return self
-                    .meant(*id)
-                    .map(|id| Some(Effect::Shoot(id, path.clone(), *pointer)));
-            }
-            Action::FocusWindow(id) => {
-                let id = self.window(*id)?;
-                self.focus(id);
-            }
-            Action::Width(size) | Action::WidthBy(size) => {
-                self.size_column(matches!(action, Action::Width(_)), *size)?;
-            }
-            Action::Full(id) => self.fill(*id)?,
-            Action::Float(id) => self.pop_out(self.meant(*id)?),
-            Action::Overview(_)
-            | Action::ShowApp(_)
-            | Action::ShowDesktop
-            | Action::StepView { .. }
-            | Action::StepWorkspace { .. }
-            | Action::WorkspaceBefore
-            | Action::FocusColumn { .. }
-            | Action::FocusWorkspace(_)
-            | Action::FocusMonitor(_) => self.look(action)?,
-            Action::MoveWorkspace { index, which } => {
-                self.move_workspace(*index, which.as_ref())?;
-            }
-            Action::NameWorkspace { name, which } => {
-                self.name_workspace(name.as_deref(), which.as_ref())?;
-            }
-            Action::SetStatus { id, status, role } => {
-                let id = self.window(*id)?;
-                self.say(id, status, role.as_deref())?;
-            }
-            Action::ReduceMotion(on) => self.still = *on,
-            Action::AcknowledgeStatus(id) => {
-                let id = self.window(*id)?;
-                self.acknowledge(id);
-            }
-            Action::WindowAction { id, name } => {
-                let id = self.window(*id)?;
-                return self.take(id, name);
-            }
-            Action::ClusterAction { id, name } => {
-                let id = self.window(*id)?;
-                return self.take_all(id, name);
-            }
+        if let Some(effect) = self.host_effect(action) {
+            return effect.map(Some);
         }
+        if let Some(result) = self.act_on_work(action) {
+            return result;
+        }
+        self.act_on_desk(action).map(|()| None)
+    }
+
+    fn act_on_desk(&mut self, action: &Action) -> Result<(), String> {
+        if let Some(result) = self.shape_window(action) {
+            return result;
+        }
+        match action {
+            Action::MoveWorkspace { index, which } => self.move_workspace(*index, which.as_ref()),
+            Action::NameWorkspace { name, which } => self.name_workspace(name.as_deref(), which.as_ref()),
+            Action::ReduceMotion(on) => {
+                self.still = *on;
+                Ok(())
+            }
+            _ => self.look(action),
+        }
+    }
+
+    fn host_effect(&self, action: &Action) -> Option<Result<Effect, String>> {
+        match action {
+            Action::Quit => Some(Ok(Effect::Quit)),
+            Action::Reload => Some(Ok(Effect::Reload)),
+            Action::ShapeScreen(name, shape) => Some(Ok(Effect::ShapeScreen(name.clone(), *shape))),
+            Action::Screens(on) => Some(Ok(Effect::Screens(*on))),
+            Action::Keyboard(key) => Some(Ok(Effect::Keyboard(*key))),
+            _ => self.window_effect(action),
+        }
+    }
+
+    fn window_effect(&self, action: &Action) -> Option<Result<Effect, String>> {
+        match action {
+            Action::CloseWindow(id) => Some(self.meant(*id).map(|id| Effect::Close(vec![id]))),
+            Action::ShootWindow { id, path, pointer } => {
+                Some(self.meant(*id).map(|id| Effect::Shoot(id, path.clone(), *pointer)))
+            }
+            _ => None,
+        }
+    }
+
+    fn shape_window(&mut self, action: &Action) -> Option<Result<(), String>> {
+        match action {
+            Action::FocusWindow(id) => Some(self.window(*id).map(|id| self.focus(id))),
+            Action::Width(size) => Some(self.size_column(true, *size)),
+            Action::WidthBy(size) => Some(self.size_column(false, *size)),
+            Action::Full(id) => Some(self.fill(*id)),
+            Action::Float(id) => Some(self.meant(*id).map(|id| self.pop_out(id))),
+            _ => None,
+        }
+    }
+
+    fn act_on_work(&mut self, action: &Action) -> Option<Result<Option<Effect>, String>> {
+        match action {
+            Action::SetStatus { id, status, role } => Some(self.set_window_status(*id, status, role.as_deref())),
+            Action::AcknowledgeStatus(id) => Some(self.acknowledge_window(*id)),
+            Action::WindowAction { id, name } => Some(self.window(*id).and_then(|id| self.take(id, name))),
+            Action::ClusterAction { id, name } => Some(self.window(*id).and_then(|id| self.take_all(id, name))),
+            _ => None,
+        }
+    }
+
+    fn set_window_status(&mut self, id: u64, status: &str, role: Option<&str>) -> Result<Option<Effect>, String> {
+        let id = self.window(id)?;
+        self.say(id, status, role)?;
+        Ok(None)
+    }
+
+    fn acknowledge_window(&mut self, id: u64) -> Result<Option<Effect>, String> {
+        let id = self.window(id)?;
+        self.acknowledge(id);
         Ok(None)
     }
 
@@ -114,17 +135,24 @@ impl Desk {
     fn look(&mut self, action: &Action) -> Result<(), String> {
         match action {
             Action::Overview(open) => self.set_overview(open.unwrap_or(!self.overview)),
-            Action::ShowApp(id) => self.show_app_of(*id)?,
+            Action::ShowApp(id) => return self.show_app_of(*id),
             Action::StepView { up } => self.step_view(*up),
+            Action::FocusColumn { left } => self.layout.focus_column(*left),
             Action::StepWorkspace { up } => {
                 self.aside.wanted = false;
                 self.layout.switch_workspace(*up);
             }
+            _ => return self.look_elsewhere(action),
+        }
+        Ok(())
+    }
+
+    fn look_elsewhere(&mut self, action: &Action) -> Result<(), String> {
+        match action {
             Action::WorkspaceBefore => {
                 self.aside.wanted = false;
                 self.layout.focus_workspace_previous();
             }
-            Action::FocusColumn { left } => self.layout.focus_column(*left),
             Action::FocusWorkspace(which) => {
                 self.workspace(Some(which)).and_then(|n| self.layout.go_to(n))?;
             }
@@ -179,17 +207,27 @@ impl Desk {
     /// is on the screen in use, and one past its last means the last.
     fn workspace(&self, which: Option<&Which>) -> Result<u64, String> {
         let used = self.layout.spaces().find(|s| s.focused);
-        let key = used.map(|s| s.key);
         let found = match which {
             None => used,
-            Some(Which::Id(id)) => self.layout.spaces().find(|s| s.number == *id),
-            Some(Which::Name(name)) => self.layout.spaces().find(|s| s.name == Some(name)),
-            Some(Which::Index(at)) => {
-                let here = self.layout.spaces().filter(|s| Some(s.key) == key);
-                here.take_while(|s| s.place == 0 || (s.place as u64) < *at).last()
-            }
+            Some(which) => self.find_workspace(which, used.map(|s| s.key)),
         };
         found.map(|s| s.number).ok_or_else(|| "no such workspace".into())
+    }
+
+    fn find_workspace(&self, which: &Which, key: Option<u64>) -> Option<makiniri_layout::Space<'_>> {
+        match which {
+            Which::Id(id) => self.layout.spaces().find(|s| s.number == *id),
+            Which::Name(name) => self.layout.spaces().find(|s| s.name == Some(name)),
+            Which::Index(at) => self.workspace_at(key, *at),
+        }
+    }
+
+    fn workspace_at(&self, key: Option<u64>, at: u64) -> Option<makiniri_layout::Space<'_>> {
+        self.layout
+            .spaces()
+            .filter(|s| Some(s.key) == key)
+            .take_while(|s| s.place == 0 || (s.place as u64) < at)
+            .last()
     }
 
     /// Move a workspace to a place on its screen, counted from 1. The
@@ -213,23 +251,45 @@ impl Desk {
     /// Name a workspace, or take its name. The layout names the top ones
     /// of the first screen, without a hole between them.
     fn name_workspace(&mut self, name: Option<&str>, which: Option<&Which>) -> Result<(), String> {
+        let place = self.first_screen_place(which)?;
+        let mut names = self.layout.names().to_vec();
+        Self::edit_workspace_name(&mut names, place, name)?;
+        self.layout.rename(names)
+    }
+
+    fn first_screen_place(&self, which: Option<&Which>) -> Result<usize, String> {
         let number = self.workspace(which)?;
         let first = self.layout.keys().next();
-        let space = self
-            .layout
+        self.layout
             .spaces()
-            .find(|s| s.number == number && Some(s.key) == first);
-        let place = space.map(|s| s.place).ok_or("only the first screen has names")?;
-        let mut names = self.layout.names().to_vec();
+            .find(|s| s.number == number && Some(s.key) == first)
+            .map(|s| s.place)
+            .ok_or_else(|| "only the first screen has names".into())
+    }
+
+    fn edit_workspace_name(names: &mut Vec<String>, place: usize, name: Option<&str>) -> Result<(), String> {
         match name {
-            Some(name) if place < names.len() => names[place] = name.into(),
-            Some(name) if place == names.len() => names.push(name.into()),
-            Some(_) => return Err("name the workspaces above it first".into()),
-            None if place + 1 == names.len() => names.truncate(place),
-            None if place < names.len() => return Err("names below it would move".into()),
-            None => {}
+            Some(name) => Self::set_workspace_name(names, place, name),
+            None => Self::clear_workspace_name(names, place),
         }
-        self.layout.rename(names)
+    }
+
+    fn set_workspace_name(names: &mut Vec<String>, place: usize, name: &str) -> Result<(), String> {
+        match place.cmp(&names.len()) {
+            core::cmp::Ordering::Less => names[place] = name.into(),
+            core::cmp::Ordering::Equal => names.push(name.into()),
+            core::cmp::Ordering::Greater => return Err("name the workspaces above it first".into()),
+        }
+        Ok(())
+    }
+
+    fn clear_workspace_name(names: &mut Vec<String>, place: usize) -> Result<(), String> {
+        if place + 1 == names.len() {
+            names.truncate(place);
+        } else if place < names.len() {
+            return Err("names below it would move".into());
+        }
+        Ok(())
     }
 
     /// All there is to tell the shell.

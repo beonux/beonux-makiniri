@@ -7,6 +7,12 @@
 
 use crate::TURNS;
 use crate::json::{Value, map, parse};
+use alloc::{
+    format,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 
 /// The words after `msg` as the line to send.
 ///
@@ -19,27 +25,42 @@ pub fn line(words: &[&str]) -> Result<String, String> {
         .copied()
         .filter(|w| !matches!(*w, "-j" | "--json"))
         .collect();
+    if let ["output", name, rest @ ..] = words.as_slice() {
+        if let Some(result) = output_line(name, rest) {
+            return result;
+        }
+    }
     match words.as_slice() {
         [] => Err("msg takes a request, such as windows, or action and its name".into()),
         ["action"] => Err("action takes a name, such as close-window".into()),
-        ["action", name, rest @ ..] => {
-            let words = members(name, rest)?;
-            let action = Value::Map(vec![(camel(name), Value::Map(words))]);
-            Ok(map([("Action", action)]).to_string())
-        }
-        ["output", name, "position", "set", x, y] => {
-            let far = |word: &str| word.parse::<i32>().map_err(|_| format!("{word} is no whole number"));
-            let at = map([("x", f64::from(far(x)?).into()), ("y", f64::from(far(y)?).into())]);
-            Ok(shaped(name, "position", map([("Specific", at)])))
-        }
-        ["output", name, what, to] => shape(name, what, to),
-        ["output", name, on @ ("on" | "off")] => {
-            let words = map([("output", (*name).into()), ("action", camel(on).as_str().into())]);
-            Ok(map([("Output", words)]).to_string())
-        }
+        ["action", name, rest @ ..] => action_line(name, rest),
         [name] => Ok(Value::from(camel(name).as_str()).to_string()),
         [_, extra, ..] => Err(format!("one word too many: {extra}")),
     }
+}
+
+fn action_line(name: &str, rest: &[&str]) -> Result<String, String> {
+    let words = members(name, rest)?;
+    let action = Value::Map(vec![(camel(name), Value::Map(words))]);
+    Ok(map([("Action", action)]).to_string())
+}
+
+fn output_line(name: &str, rest: &[&str]) -> Option<Result<String, String>> {
+    match rest {
+        ["position", "set", x, y] => Some(output_position(name, x, y)),
+        [what, to] => Some(shape(name, what, to)),
+        [on @ ("on" | "off")] => {
+            let words = map([("output", name.into()), ("action", camel(on).as_str().into())]);
+            Some(Ok(map([("Output", words)]).to_string()))
+        }
+        _ => None,
+    }
+}
+
+fn output_position(name: &str, x: &str, y: &str) -> Result<String, String> {
+    let far = |word: &str| word.parse::<i32>().map_err(|_| format!("{word} is no whole number"));
+    let at = map([("x", f64::from(far(x)?).into()), ("y", f64::from(far(y)?).into())]);
+    Ok(shaped(name, "position", map([("Specific", at)])))
 }
 
 /// `output DP-1 mode 1920x1080@60`, `scale 1.5` or `transform 90`; `auto`
@@ -148,6 +169,7 @@ pub fn answer(line: &str) -> Result<String, String> {
 mod tests {
     use super::{answer, line};
     use crate::{Action, Request, Shape, Which, shaped};
+    use alloc::{format, vec::Vec};
 
     fn read(words: &str) -> Request {
         let words: Vec<&str> = words.split(' ').collect();
@@ -199,6 +221,7 @@ mod tests {
         assert!(line(&["--json"]).unwrap_err().starts_with("msg takes"));
         assert!(line(&["action"]).unwrap_err().starts_with("action takes"));
         assert_eq!(line(&["windows", "now"]).unwrap_err(), "one word too many: now");
+        assert_eq!(line(&["output", "DP-1"]).unwrap_err(), "one word too many: DP-1");
         for wrong in [
             "mode wide",
             "mode 1x",

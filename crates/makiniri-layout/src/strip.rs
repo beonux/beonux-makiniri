@@ -58,19 +58,18 @@ pub(crate) enum Extent {
     Edges,
 }
 
+pub(crate) use rows::Rows;
+
 #[derive(Clone, Debug)]
 pub(crate) struct Column {
     /// Top to bottom; never empty.
-    windows: Vec<WindowId>,
+    pub(crate) rows: Rows,
     /// The window focused when this column is.
     active: usize,
     width: Width,
     /// Beyond `width`: full width or the whole screen; `width` is kept to
     /// return to.
     extent: Extent,
-    /// Each window's share of the column's height, in `windows` order:
-    /// equal until a row is resized, and equal again when a window joins.
-    weights: Vec<f64>,
     /// niri's tabbed display: only the active window shows, full height.
     tabbed: bool,
 }
@@ -79,13 +78,27 @@ impl Column {
     /// A column holding one window.
     fn single(window: WindowId, width: Width) -> Self {
         Self {
-            windows: vec![window],
+            rows: Rows::One(window),
             active: 0,
             width,
             extent: Extent::Own,
-            weights: vec![1.0],
             tabbed: false,
         }
+    }
+
+    #[inline]
+    pub(crate) fn windows(&self) -> &[WindowId] {
+        self.rows.windows()
+    }
+
+    #[inline]
+    pub(crate) fn weights(&self) -> &[f64] {
+        self.rows.weights()
+    }
+
+    #[inline]
+    pub(crate) fn len(&self) -> usize {
+        self.rows.len()
     }
 }
 
@@ -166,7 +179,7 @@ impl Strip {
     /// How many windows the strip holds, across its columns.
     #[must_use]
     pub fn windows(&self) -> usize {
-        self.columns.iter().map(|c| c.windows.len()).sum::<usize>() + self.loose.len()
+        self.columns.iter().map(Column::len).sum::<usize>() + self.loose.len()
     }
 
     /// How many columns the strip holds.
@@ -192,12 +205,14 @@ impl Strip {
         self.check_loose()?;
         self.check_pin()?;
         self.check_stack()?;
+        self.check_columns()
+    }
+
+    fn check_columns(&self) -> Result<(), String> {
         if self.columns.is_empty() {
-            return if self.focus == 0 {
-                Ok(())
-            } else {
-                Err(format!("focus {} on an empty strip", self.focus))
-            };
+            return (self.focus == 0)
+                .then_some(())
+                .ok_or_else(|| format!("focus {} on an empty strip", self.focus));
         }
         if self.focus >= self.columns.len() {
             return Err(format!("focus {} past {} columns", self.focus, self.columns.len()));
@@ -207,8 +222,10 @@ impl Strip {
             return Err(format!("window {} has frame {r:?}", id.0));
         }
         let focused = self.focused_tile();
-        let shown = frames.iter().find(|(id, _)| Some(*id) == focused);
-        shown.map_or(Ok(()), |(_, r)| self.check_focus_visible(*r))
+        frames
+            .iter()
+            .find(|(id, _)| Some(*id) == focused)
+            .map_or(Ok(()), |(_, r)| self.check_focus_visible(*r))
     }
 
     fn check_focus_visible(&self, f: Rect) -> Result<(), String> {
@@ -232,7 +249,7 @@ impl Strip {
 
     /// The window the focus is on among the columns.
     pub(crate) fn focused_tile(&self) -> Option<WindowId> {
-        self.columns.get(self.focus).map(|c| c.windows[c.active])
+        self.columns.get(self.focus).map(|c| c.windows()[c.active])
     }
 
     /// The focused column's place from 0, if the strip has a column.
@@ -247,6 +264,11 @@ impl Strip {
         if self.contains(window) {
             return;
         }
+        self.open_unchecked(window);
+    }
+
+    /// Insert a window already known to be absent from this strip.
+    pub(crate) fn open_unchecked(&mut self, window: WindowId) {
         self.on_loose = false;
         let at = if self.columns.is_empty() { 0 } else { self.focus + 1 };
         self.columns.insert(at, Column::single(window, Width::Proportion(0.5)));
@@ -269,23 +291,29 @@ impl Strip {
     fn close_tile(&mut self, window: WindowId) {
         let Some((at, row)) = self.locate(window) else { return };
         let column = &mut self.columns[at];
-        if column.windows.len() > 1 {
-            column.windows.remove(row);
-            column.weights.remove(row);
-            if row < column.active || column.active == column.windows.len() {
+        if column.rows.remove(row).is_some() {
+            if row < column.active || column.active == column.len() {
                 column.active -= 1;
             }
             return;
         }
+        self.remove_column_at(at);
+    }
+
+    fn remove_column_at(&mut self, at: usize) {
         let removed = self.column_width(&self.columns[at]) + self.gap;
         self.columns.remove(at);
         if at < self.focus {
             self.focus -= 1;
             self.view_x -= removed;
-        } else if at == self.focus && self.focus > 0 && self.focus == self.columns.len() {
-            self.focus -= 1;
+        } else {
+            self.clamp_focus();
         }
         self.reveal_focus();
+    }
+
+    fn clamp_focus(&mut self) {
+        self.focus = self.focus.min(self.columns.len().saturating_sub(1));
     }
 
     /// Focus `window` and its column, as when the user clicks it; an
@@ -311,7 +339,7 @@ impl Strip {
     /// Focus the window below in the focused column, if there is one.
     pub fn focus_down(&mut self) {
         if let Some(column) = self.column_in_use() {
-            column.active = (column.active + 1).min(column.windows.len() - 1);
+            column.active = (column.active + 1).min(column.len() - 1);
         }
         self.uncover();
     }
@@ -321,35 +349,11 @@ impl Strip {
     /// column joins the bottom of the neighbouring column on that side.
     /// Focus follows the window.
     pub fn consume_or_expel(&mut self, left: bool) {
-        let Some(column) = self.column_in_use() else {
+        let Some(column) = self.column_in_use() else { return };
+        if let Some(window) = column.rows.remove(column.active) {
+            self.expel_window(window, left);
+        } else if !self.consume_focused(left) {
             return;
-        };
-        if column.windows.len() > 1 {
-            let window = column.windows.remove(column.active);
-            column.weights.remove(column.active);
-            column.active = column.active.min(column.windows.len() - 1);
-            let width = column.width;
-            let at = if left { self.focus } else { self.focus + 1 };
-            self.columns.insert(at, Column::single(window, width));
-            self.focus = at;
-        } else {
-            let Some(to) = (if left {
-                self.focus.checked_sub(1)
-            } else {
-                Some(self.focus + 1)
-            }) else {
-                return;
-            };
-            if !self.columns.get(to).is_some_and(|c| self.fits_another(c)) {
-                return;
-            }
-            let window = self.columns.remove(self.focus).windows[0];
-            let to = if left { to } else { self.focus };
-            let target = &mut self.columns[to];
-            target.windows.push(window);
-            target.weights = vec![1.0; target.windows.len()];
-            target.active = target.windows.len() - 1;
-            self.focus = to;
         }
         self.reveal_focus();
     }
@@ -385,9 +389,7 @@ impl Strip {
     /// last to the first.
     pub fn cycle_width(&mut self, presets: &Presets) {
         let (gap, room) = (self.gap, self.base());
-        let Some(column) = self.column_in_use() else {
-            return;
-        };
+        let Some(column) = self.column_in_use() else { return };
         let now = niri::share_of(column.width, gap, room);
         column.width = Width::Proportion(presets.after(now, true));
         column.extent = Extent::Own;
@@ -397,9 +399,7 @@ impl Strip {
     /// Give `window`'s column this width; an unknown window changes
     /// nothing.
     pub fn set_width(&mut self, window: WindowId, width: Width) {
-        let Some(at) = self.index_of(window) else {
-            return;
-        };
+        let Some(at) = self.index_of(window) else { return };
         self.columns[at].width = width;
         self.columns[at].extent = Extent::Own;
         self.reveal_focus();
@@ -408,9 +408,7 @@ impl Strip {
     /// Make the focused column fill the viewport, or give it back its
     /// width.
     pub fn toggle_full_width(&mut self) {
-        let Some(column) = self.column_in_use() else {
-            return;
-        };
+        let Some(column) = self.column_in_use() else { return };
         column.extent = if column.extent == Extent::Full {
             Extent::Own
         } else {
@@ -423,9 +421,7 @@ impl Strip {
     /// it: a window filling its screen keeps it. A width given later, or
     /// full width, ends it. An unknown window changes nothing.
     pub fn fill_edges(&mut self, window: WindowId) {
-        let Some(at) = self.index_of(window) else {
-            return;
-        };
+        let Some(at) = self.index_of(window) else { return };
         self.columns[at].extent = Extent::Edges;
         self.focus = at;
         self.reveal_focus();
@@ -444,7 +440,7 @@ impl Strip {
     /// Whether `column` has room for one more window at least a point
     /// tall, so stacked frames never overlap.
     fn fits_another(&self, column: &Column) -> bool {
-        self.row_height(column.windows.len() + 1) >= 1.0
+        self.row_height(column.len() + 1) >= 1.0
     }
 
     fn index_of(&self, window: WindowId) -> Option<usize> {
@@ -452,38 +448,33 @@ impl Strip {
     }
 }
 
-#[path = "strip_number.rs"]
-mod number;
-
 #[path = "strip_centre.rs"]
 mod centre;
+#[path = "strip_number.rs"]
+mod number;
+#[path = "strip_rows.rs"]
+mod rows;
 pub use centre::{Centre, Focused};
-
 #[path = "strip_loose.rs"]
 mod loose;
 pub(crate) use loose::{Group, Loose};
-
 #[path = "strip_moves.rs"]
 mod moves;
 #[path = "strip_panes.rs"]
 mod panes;
 pub(crate) use panes::hull;
+#[path = "strip_niri.rs"]
+mod niri;
 #[path = "strip_pin.rs"]
 mod pin;
 #[path = "strip_stack.rs"]
 mod stack;
-
-#[path = "strip_niri.rs"]
-mod niri;
 pub use niri::Presets;
-
-#[path = "strip_frames.rs"]
-mod frames;
-
 #[path = "strip_aside.rs"]
 mod aside;
+#[path = "strip_frames.rs"]
+mod frames;
 pub(crate) use aside::near;
-
 #[path = "strip_flat.rs"]
 pub(crate) mod flat;
 

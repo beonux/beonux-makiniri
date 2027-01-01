@@ -12,6 +12,11 @@ use crate::{
     act::Act,
     json::{Value, map},
 };
+use alloc::{
+    borrow::ToOwned,
+    format,
+    string::{String, ToString},
+};
 
 /// The longest name that a person is shown.
 pub(crate) const NAME: usize = 40;
@@ -67,37 +72,55 @@ impl Agent {
 
     /// Read one from the member `BeonuxAgent` of a request.
     pub(crate) fn read(value: &Value) -> Option<Self> {
-        match value.text() {
-            Some("Windows") => return Some(Self::Windows),
-            Some("End") => return Some(Self::End),
-            Some("Resume") => return Some(Self::Resume),
-            Some("Stop") => return Some(Self::Stop),
-            _ => {}
+        if let Some(word) = value.text() {
+            return read_word(word);
         }
         if let Some(ask) = value.get("Ask") {
-            let name = readable(ask.get("name")?.text()?, NAME);
-            let uses = ask.get("use").and_then(Value::truth).unwrap_or(false);
-            return (!name.is_empty()).then_some(Self::Ask { name, uses });
+            return read_ask(ask);
         }
         if let Some(see) = value.get("See") {
-            let window = see.get("window").filter(|w| **w != Value::Null);
-            return Some(Self::See {
-                window: window.map(|w| w.count().ok_or(())).transpose().ok()?,
-                largest: u32::try_from(see.get("largest")?.count()?).ok()?,
-            });
+            return read_see(see);
         }
         if let Some(answer) = value.get("Answer") {
-            return Some(Self::Answer {
-                serial: answer.get("serial")?.count()?,
-                yes: answer.get("yes")?.truth()?,
-                uses: answer.get("use").map_or(Some(false), Value::truth)?,
-            });
+            return read_answer(answer);
         }
         if let Some(terminal) = value.get("Terminal") {
             return terminal.get("window")?.count().map(Self::Terminal);
         }
         Act::read(value).map(Self::Act)
     }
+}
+
+fn read_word(word: &str) -> Option<Agent> {
+    match word {
+        "Windows" => Some(Agent::Windows),
+        "End" => Some(Agent::End),
+        "Resume" => Some(Agent::Resume),
+        "Stop" => Some(Agent::Stop),
+        _ => None,
+    }
+}
+
+fn read_ask(ask: &Value) -> Option<Agent> {
+    let name = readable(ask.get("name")?.text()?, NAME);
+    let uses = ask.get("use").and_then(Value::truth).unwrap_or(false);
+    (!name.is_empty()).then_some(Agent::Ask { name, uses })
+}
+
+fn read_see(see: &Value) -> Option<Agent> {
+    let window = see.get("window").filter(|w| **w != Value::Null);
+    Some(Agent::See {
+        window: window.map(|w| w.count().ok_or(())).transpose().ok()?,
+        largest: u32::try_from(see.get("largest")?.count()?).ok()?,
+    })
+}
+
+fn read_answer(answer: &Value) -> Option<Agent> {
+    Some(Agent::Answer {
+        serial: answer.get("serial")?.count()?,
+        yes: answer.get("yes")?.truth()?,
+        uses: answer.get("use").map_or(Some(false), Value::truth)?,
+    })
 }
 
 /// A name as a person can read it: on one line, not too long, and without
@@ -218,6 +241,7 @@ pub fn agent_windows(windows: &[(u64, String, String)]) -> String {
 mod tests {
     use super::{Agent, Asks, agent_changed, agent_picture, agent_state, agent_windows};
     use crate::Request;
+    use alloc::{format, string::String};
 
     fn read(line: &str) -> Option<Agent> {
         match Request::parse(&format!("{{\"BeonuxAgent\":{line}}}")) {

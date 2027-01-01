@@ -377,6 +377,31 @@ def choice(way):
     menu(way, Typed(way))
 
 
+def _open_popup(way, window, serial):
+    """Open a popup menu grabbed on `serial` and return its Wayland objects."""
+    place, surface, frame, popup = way.new(), way.new(), way.new(), way.new()
+    way.send(way.shell, 1, place)
+    way.send(place, 1, 90, 90)
+    way.send(place, 2, 100, 100, 1, 1)
+    way.send(way.compositor, 0, surface)
+    way.send(way.shell, 2, frame, surface)
+    way.send(frame, 2, popup, window, place)
+    way.send(popup, 1, way.seat, serial)
+    way.send(surface, 6)
+    way.windows[frame], way.sizes[popup] = (surface, popup), (90, 90)
+    print("open", flush=True)
+    return [popup, frame, surface]
+
+
+def _close_popup(way, menus, typed):
+    """Destroy the open popup menu and optionally open a follow-up window."""
+    for thing in menus:
+        way.send(thing, 0)
+    print("closed", flush=True)
+    if typed:
+        typed.windows.append(way.open())
+
+
 def menu(way, typed=None):
     """A click opens a menu, the next one closes it. Say each move."""
     pointer = way.new()
@@ -397,30 +422,39 @@ def menu(way, typed=None):
         if (sender, code) != (pointer, 3) or struct.unpack("<4I", body)[3] != 1:
             continue
         if menus:
-            for thing in menus:
-                way.send(thing, 0)
-            print("closed", flush=True)
-            if typed:
-                typed.windows.append(way.open())
-            continue
-        place, surface, frame, popup = way.new(), way.new(), way.new(), way.new()
-        way.send(way.shell, 1, place)
-        way.send(place, 1, 90, 90)
-        way.send(place, 2, 100, 100, 1, 1)
-        way.send(way.compositor, 0, surface)
-        way.send(way.shell, 2, frame, surface)
-        way.send(frame, 2, popup, window, place)
-        way.send(popup, 1, way.seat, struct.unpack_from("<I", body)[0])
-        way.send(surface, 6)
-        way.windows[frame], way.sizes[popup] = (surface, popup), (90, 90)
-        menus = [popup, frame, surface]
-        print("open", flush=True)
+            _close_popup(way, menus, typed)
+        else:
+            menus = _open_popup(way, window, struct.unpack_from("<I", body)[0])
 
 
 # What a window can ask for, by its number in xdg_toplevel.
 ASKS = {"title": 2, "app": 3, "wide": 9, "own": 10, "full": 11, "window": 12, "away": 13}
 EDGES = {"top": 1, "bottom": 2, "left": 4, "right": 8, "top-left": 5, "bottom-left": 6, "top-right": 9,
          "bottom-right": 10}  # fmt: skip
+
+
+def _read_asks(way, top, wish):
+    """Forward commands from stdin to the toplevel or queue drag/resize wishes."""
+    for line in sys.stdin:
+        word, _, more = line.strip().partition(" ")
+        if word in ASKS:
+            extra = [more] if more else ([0] if word == "full" else [])
+            way.send(top, ASKS[word], *extra)
+        else:
+            wish.append(word)
+
+
+def _send_grab(way, top, body, word):
+    """Start a drag or resize grab using the triggering input serial."""
+    serial = struct.unpack_from("<I", body)[0]
+    args = (5, way.seat, serial) if word == "drag" else (6, way.seat, serial, EDGES[word])
+    way.send(top, *args)
+
+
+def _print_states(body):
+    """Print maximized/fullscreen states from an xdg_toplevel configure body."""
+    states = struct.unpack(f"<{(len(body) - 12) // 4}I", body[12:])
+    print("states", *(n for n in states if n in (1, 2)), flush=True)
 
 
 def asks(way):
@@ -431,61 +465,33 @@ def asks(way):
     way.send(way.seat, 2 if finger else 0, pointer)
     way.open()
     (top,) = way.sizes
-
-    def read():
-        for line in sys.stdin:
-            word, _, more = line.strip().partition(" ")
-            if word in ASKS:
-                way.send(top, ASKS[word], *([more] if more else [0] if word == "full" else []))
-            else:
-                wish.append(word)
-
-    threading.Thread(target=read, daemon=True).start()
+    threading.Thread(target=_read_asks, args=(way, top, wish), daemon=True).start()
     while True:
         sender, code, body = way.next()
         way.draw(sender, code, body)
         if (sender, code) == (top, 0):
-            states = struct.unpack(f"<{(len(body) - 12) // 4}I", body[12:])
-            print("states", *(n for n in states if n in (1, 2)), flush=True)
+            _print_states(body)
         pressed = code == 0 if finger else code == 3 and struct.unpack("<4I", body)[3] == 1
         if sender == pointer and pressed and wish:
-            serial, word = struct.unpack_from("<I", body)[0], wish.pop()
-            way.send(top, *((5, way.seat, serial) if word == "drag" else (6, way.seat, serial, EDGES[word])))
+            _send_grab(way, top, body, wish.pop())
 
 
 def main():
     """Do what the first argument says."""
     way, what = Guest(), sys.argv[1]
-    if what == "frame":
-        way.open(frame=True)
-        way.until(0, 0)
-    elif what == "front":
-        front(way)
-    elif what in ("idle", "film"):
-        idle(way, what == "film")
-    elif what not in ("still", "inside"):
-        others = {
-            "scale": scale,
-            "pinch": pinch,
-            "shape": shape,
-            "bar": bar,
-            "dialog": dialog,
-            "menu": menu,
-            "pill": pill,
-            "agent": agent,
-            "tool": lambda way: agent(way, "beonux:tool"),
-            "keys": keys,
-            "cover": cover,
-            "touch": touch,
-            "presses": presses,
-            "asks": asks,
-            "fixed": fixed,
-            "late": late,
-            "choice": choice,
-        }
-        others[what](way)
-    else:
-        hold(way, what)
+    handlers = {
+        "frame": lambda w: (w.open(frame=True), w.until(0, 0)),
+        "front": front,
+        "idle": lambda w: idle(w, False),
+        "film": lambda w: idle(w, True),
+        "still": lambda w: hold(w, "still"),
+        "inside": lambda w: hold(w, "inside"),
+        "scale": scale, "pinch": pinch, "shape": shape, "bar": bar, "dialog": dialog,
+        "menu": menu, "pill": pill, "agent": agent, "tool": lambda w: agent(w, "beonux:tool"),
+        "keys": keys, "cover": cover, "touch": touch, "presses": presses,
+        "asks": asks, "fixed": fixed, "late": late, "choice": choice,
+    }  # fmt: skip
+    handlers[what](way)
 
 
 if __name__ == "__main__":

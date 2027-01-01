@@ -298,6 +298,10 @@ fn the_workspace_shown_before_is_one_step_back() {
     assert_eq!(l.focused(), Some(WindowId(1)), "where 2 left from");
     l.focus_workspace_previous();
     assert_eq!(l.focused(), Some(WindowId(2)), "and back");
+    check_previous_after_removals(&mut l);
+}
+
+fn check_previous_after_removals(l: &mut Layout) {
     // A workspace after the previous one goes: it is still found.
     l.close(WindowId(3)); // [1] [2] []
     l.focus_workspace_previous();

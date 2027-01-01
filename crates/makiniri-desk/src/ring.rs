@@ -178,21 +178,33 @@ pub const fn step_ms(status: Status) -> Option<u32> {
 #[must_use]
 pub fn ring(area: [i32; 4], radius: i32, status: Status, focused: bool, step: Option<u32>, ink: Ink) -> Vec<Line> {
     let radius = radius.min(area[2] / 2).min(area[3] / 2).max(0);
-    let frame = |off, wide, colour| frame(area, radius, off, wide, colour);
     match status {
         Status::Idle if focused => ink.lines(area, radius, 2, 1),
-        Status::Idle => frame(0, 1, QUIET),
-        Status::Streaming => {
-            let light = plain(light(area, radius, step.unwrap_or(0) % STEPS), ink.accent);
-            [vec![light], ink.lines(area, radius, 1, 2)].concat()
-        }
-        Status::Error => [frame(0, 2, RED), frame(2, 2, EDGE), frame(4, 2, RED)].concat(),
-        Status::AwaitingApproval => {
-            let wide = if step.is_some_and(|s| s % 2 == 1) { 3 } else { 5 };
-            let corners = corners(area, radius, wide, AMBER);
-            [corners, frame(0, 2, AMBER), frame(2, 4, EDGE)].concat()
-        }
+        Status::Idle => frame(area, radius, 0, 1, QUIET),
+        Status::Streaming => streaming_ring(area, radius, step, ink),
+        Status::Error => [
+            frame(area, radius, 0, 2, RED),
+            frame(area, radius, 2, 2, EDGE),
+            frame(area, radius, 4, 2, RED),
+        ]
+        .concat(),
+        Status::AwaitingApproval => approval_ring(area, radius, step),
     }
+}
+
+fn streaming_ring(area: [i32; 4], radius: i32, step: Option<u32>, ink: Ink) -> Vec<Line> {
+    let light = plain(light(area, radius, step.unwrap_or(0) % STEPS), ink.accent);
+    [vec![light], ink.lines(area, radius, 1, 2)].concat()
+}
+
+fn approval_ring(area: [i32; 4], radius: i32, step: Option<u32>) -> Vec<Line> {
+    let wide = if step.is_some_and(|s| s % 2 == 1) { 3 } else { 5 };
+    [
+        corners(area, radius, wide, AMBER),
+        frame(area, radius, 0, 2, AMBER),
+        frame(area, radius, 2, 4, EDGE),
+    ]
+    .concat()
 }
 
 /// The handle at the top of a window: a bar with round ends, in the accent
@@ -228,26 +240,37 @@ fn straight(area: [i32; 4], colour: [u8; 3]) -> Option<Line> {
 /// corners when they are round. They touch and do not overlap.
 fn frame([x, y, w, h]: [i32; 4], radius: i32, off: i32, wide: i32, colour: [u8; 3]) -> Vec<Line> {
     let out = off + wide;
-    let (left, top, across, down) = (x - out, y - out, w + 2 * out, h + 2 * out);
+    let outer = [x - out, y - out, w + 2 * out, h + 2 * out];
     // Square corners belong to the upper and the lower side.
     let (cut, side) = if radius > 0 {
         (radius + out, radius + out)
     } else {
         (0, wide)
     };
-    let mut all: Vec<Line> = [
-        [left + cut, top, across - 2 * cut, wide],
-        [left + cut, y + h + off, across - 2 * cut, wide],
-        [left, top + side, wide, down - 2 * side],
-        [x + w + off, top + side, wide, down - 2 * side],
-    ]
-    .into_iter()
-    .filter_map(|side| straight(side, colour))
-    .collect();
+    let mut all = frame_sides(outer, [x + w + off, y + h + off], cut, side, wide, colour);
     if radius > 0 {
-        all.extend(arcs([left, top, across, down], cut, wide, colour));
+        all.extend(arcs(outer, cut, wide, colour));
     }
     all
+}
+
+fn frame_sides(
+    [left, top, across, down]: [i32; 4],
+    [right_in, bot_in]: [i32; 2],
+    cut: i32,
+    side: i32,
+    wide: i32,
+    colour: [u8; 3],
+) -> Vec<Line> {
+    [
+        [left + cut, top, across - 2 * cut, wide],
+        [left + cut, bot_in, across - 2 * cut, wide],
+        [left, top + side, wide, down - 2 * side],
+        [right_in, top + side, wide, down - 2 * side],
+    ]
+    .into_iter()
+    .filter_map(|s| straight(s, colour))
+    .collect()
 }
 
 /// The four round corners of the frame whose outer edge is `frame`.
@@ -277,16 +300,7 @@ fn arcs(frame: [i32; 4], radius: i32, wide: i32, colour: [u8; 3]) -> impl Iterat
 fn corners([x, y, w, h]: [i32; 4], radius: i32, wide: i32, colour: [u8; 3]) -> Vec<Line> {
     let cut = if radius > 0 { radius + wide } else { 0 };
     let long = (w.min(h) * 146 / 1000).max(cut);
-    // Along a side: where the first piece starts, and where the last one.
-    let ends = |from: i32, size: i32| [from - wide + cut, from + size + wide - long];
-    let mut all = Vec::new();
-    for flat in ends(x, w) {
-        all.extend([y - wide, y + h].map(|top| [flat, top, long - cut, wide]));
-    }
-    for tall in ends(y, h) {
-        all.extend([x - wide, x + w].map(|left| [left, tall, wide, long - cut]));
-    }
-    let mut all: Vec<Line> = all.into_iter().filter_map(|r| straight(r, colour)).collect();
+    let mut all = corner_bars([x, y, w, h], cut, long, wide, colour);
     if cut > 0 {
         all.extend(arcs(
             [x - wide, y - wide, w + 2 * wide, h + 2 * wide],
@@ -296,6 +310,18 @@ fn corners([x, y, w, h]: [i32; 4], radius: i32, wide: i32, colour: [u8; 3]) -> V
         ));
     }
     all
+}
+
+fn corner_bars([x, y, w, h]: [i32; 4], cut: i32, long: i32, wide: i32, colour: [u8; 3]) -> Vec<Line> {
+    let span = long - cut;
+    let mut rects = Vec::with_capacity(8);
+    for flat in [x - wide + cut, x + w + wide - long] {
+        rects.extend([y - wide, y + h].map(|top| [flat, top, span, wide]));
+    }
+    for tall in [y - wide + cut, y + h + wide - long] {
+        rects.extend([x - wide, x + w].map(|left| [left, tall, wide, span]));
+    }
+    rects.into_iter().filter_map(|r| straight(r, colour)).collect()
 }
 
 /// The light on the upper side, between the corners, at place `step`.

@@ -28,13 +28,18 @@ fn in_order(windows: &mut [Placed], floats: impl Fn(WindowId) -> bool) {
     });
 }
 
+fn rect_apart(r: &Rect, s: &Rect) -> bool {
+    r.x + r.w <= s.x || s.x + s.w <= r.x || r.y + r.h <= s.y || s.y + s.h <= r.y
+}
+
 /// Whether every window is seen whole, and beside the others, when `half` is
 /// half of what is seen from the `middle` to the left and to the right.
 fn is_clear(windows: &[Placed], middle: f64, half: f64) -> bool {
-    let inside = |r: &Rect| r.x >= middle - half && r.x + r.w <= middle + half;
-    let apart = |r: &Rect, s: &Rect| r.x + r.w <= s.x || s.x + s.w <= r.x || r.y + r.h <= s.y || s.y + s.h <= r.y;
-    let beside = |at: usize| windows[at + 1..].iter().all(|(_, s)| apart(&windows[at].1, s));
-    (0..windows.len()).all(|at| inside(&windows[at].1) && beside(at))
+    let (low, high) = (middle - half, middle + half);
+    windows
+        .iter()
+        .enumerate()
+        .all(|(at, (_, r))| r.x >= low && r.x + r.w <= high && windows[at + 1..].iter().all(|(_, s)| rect_apart(r, s)))
 }
 
 /// The windows in a row around the middle of `[x, y]`, no wider than `room`,
@@ -111,14 +116,15 @@ impl Desk {
     pub(crate) fn step(&mut self, left: bool) {
         let (screen, all) = self.in_use();
         let before = self.layout.focused();
-        let now = all.iter().position(|window| Some(*window) == before);
-        let next = now.and_then(|n| if left { n.checked_sub(1) } else { Some(n + 1) });
-        if let Some(next) = next.and_then(|n| all.get(n)) {
-            return self.layout.focus(*next);
+        if let Some(next) = next_in_row(&all, before, left) {
+            return self.layout.focus(next);
         }
+        self.step_to_screen(&all, screen, before, left);
+    }
+
+    fn step_to_screen(&mut self, all: &[WindowId], screen: Option<u64>, before: Option<WindowId>, left: bool) {
         // The way to another screen starts at a column.
-        let column = all.iter().rfind(|window| !self.floats(window.0));
-        if let Some(window) = column {
+        if let Some(window) = all.iter().rfind(|window| !self.floats(window.0)) {
             self.layout.focus(*window);
         }
         self.layout.focus_column(left);
@@ -126,6 +132,12 @@ impl Desk {
             self.layout.focus(window);
         }
     }
+}
+
+fn next_in_row(all: &[WindowId], before: Option<WindowId>, left: bool) -> Option<WindowId> {
+    let now = all.iter().position(|window| Some(*window) == before);
+    let next = now.and_then(|n| if left { n.checked_sub(1) } else { Some(n + 1) });
+    next.and_then(|n| all.get(n)).copied()
 }
 
 #[cfg(test)]

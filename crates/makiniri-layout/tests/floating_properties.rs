@@ -49,6 +49,16 @@ fn area(x: f64, w: f64) -> Rect {
     }
 }
 
+fn arrange_strip(l: &mut Layout, window: WindowId, side: bool, kind: usize) {
+    match kind {
+        5 => l.switch_workspace(side),
+        6 => l.focus_column(side),
+        7 => l.current_mut().switch_layer(),
+        8 => l.current_mut().toggle_floating(window),
+        _ => l.current_mut().consume_or_expel(side),
+    }
+}
+
 struct World {
     layout: Layout,
     open: BTreeSet<u32>,
@@ -84,11 +94,7 @@ impl World {
             2 => l.focus(window),
             3 => l.move_to_workspace(side),
             4 => l.move_to_display(side),
-            5 => l.switch_workspace(side),
-            6 => l.focus_column(side),
-            7 => l.current_mut().switch_layer(),
-            8 => l.current_mut().toggle_floating(window),
-            _ => l.current_mut().consume_or_expel(side),
+            other => arrange_strip(l, window, side, other),
         }
     }
 

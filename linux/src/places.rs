@@ -36,26 +36,81 @@ fn overlap(one: Area, other: Area) -> bool {
     apart(one, other, 0).is_none() && apart(one, other, 1).is_none()
 }
 
+fn closest_step(areas: &[Area], there: &[usize], rest: &[usize]) -> Option<(Pair, usize)> {
+    rest.iter()
+        .enumerate()
+        .filter_map(|(place, &idx)| {
+            let best = there
+                .iter()
+                .filter_map(|&old| way(areas[old], areas[idx]))
+                .min_by_key(|(right, down)| right.abs() + down.abs())?;
+            Some((best, place))
+        })
+        .min_by_key(|((right, down), _)| right.abs() + down.abs())
+}
+
+fn has_no_overlaps(areas: &[Area]) -> bool {
+    (0..areas.len()).all(|at| areas[at + 1..].iter().all(|other| !overlap(areas[at], *other)))
+}
+
 /// The screens with the gaps between them closed; the first one stays. None
 /// when two lie over each other, or one has no straight way to the others.
 fn together(mut areas: Vec<Area>) -> Option<Vec<Area>> {
     let mut order: Vec<usize> = (0..areas.len()).collect();
-    order.sort_by_key(|at| (areas[*at][0], areas[*at][1]));
+    order.sort_by_key(|&at| (areas[at][0], areas[at][1]));
     for done in 1..order.len() {
-        let (there, rest) = order.split_at(done);
-        let near = |place: usize| {
-            let ways = there.iter().filter_map(|old| way(areas[*old], areas[rest[place]]));
-            ways.min_by_key(|(right, down)| right.abs() + down.abs())
-        };
-        let ways = (0..rest.len()).filter_map(|place| Some((near(place)?, place)));
-        let ((right, down), place) = ways.min_by_key(|((right, down), _)| right.abs() + down.abs())?;
-        order.swap(done, done + place);
-        let area = &mut areas[order[done]];
-        area[0] += right;
-        area[1] += down;
+        snap_next(&mut areas, &mut order, done)?;
     }
-    let clear = |at: usize| areas[at + 1..].iter().all(|other| !overlap(areas[at], *other));
-    (0..areas.len()).all(clear).then_some(areas)
+    has_no_overlaps(&areas).then_some(areas)
+}
+
+fn snap_next(areas: &mut [Area], order: &mut [usize], done: usize) -> Option<()> {
+    let (there, rest) = order.split_at(done);
+    let ((right, down), place) = closest_step(areas, there, rest)?;
+    order.swap(done, done + place);
+    let area = &mut areas[order[done]];
+    area[0] += right;
+    area[1] += down;
+    Some(())
+}
+
+fn initial_goals(sizes: &[Pair], wishes: &[Option<Pair>]) -> Vec<Pair> {
+    let mut next = 0;
+    sizes
+        .iter()
+        .zip(wishes)
+        .map(|(&(width, _), &wish)| {
+            let here = (next, 0);
+            next += width;
+            wish.unwrap_or(here)
+        })
+        .collect()
+}
+
+fn is_vertical(goals: &[Pair]) -> bool {
+    goals.iter().any(|w| w.1 != goals[0].1) && goals.iter().all(|w| w.0 == goals[0].0)
+}
+
+fn line_up(sizes: &[Pair], wishes: &[Option<Pair>], goals: &[Pair]) -> Vec<Pair> {
+    let column = is_vertical(goals);
+    let mut order: Vec<usize> = (0..sizes.len()).collect();
+    order.sort_by_key(|&at| (goals[at], wishes[at].is_none()));
+    place_in_line(sizes, &order, column)
+}
+
+fn place_in_line(sizes: &[Pair], order: &[usize], column: bool) -> Vec<Pair> {
+    let mut all = vec![(0, 0); sizes.len()];
+    let mut next = 0;
+    for &at in order {
+        let (place, step) = if column {
+            ((0, next), sizes[at].1)
+        } else {
+            ((next, 0), sizes[at].0)
+        };
+        all[at] = place;
+        next += step;
+    }
+    all
 }
 
 /// The corner of each screen, from its size and the place wished for it. One
@@ -63,25 +118,12 @@ fn together(mut areas: Vec<Area>) -> Option<Vec<Area>> {
 /// closed. Where that is not possible, they stand in a row, or in a column if
 /// that is what the places look like, in the order of the places.
 pub fn corners(sizes: &[Pair], wishes: &[Option<Pair>]) -> Vec<Pair> {
-    let row = sizes.iter().scan(0, |next, (width, _)| {
-        let here = (*next, 0);
-        *next += width;
-        Some(here)
-    });
-    let goals: Vec<Pair> = row.zip(wishes).map(|(here, wish)| wish.unwrap_or(here)).collect();
-    let areas = goals.iter().zip(sizes).map(|((x, y), (w, h))| [*x, *y, *w, *h]);
-    if let Some(areas) = together(areas.collect()) {
+    let goals = initial_goals(sizes, wishes);
+    let areas: Vec<Area> = goals.iter().zip(sizes).map(|(&(x, y), &(w, h))| [x, y, w, h]).collect();
+    if let Some(areas) = together(areas) {
         return areas.iter().map(|[x, y, ..]| (*x, *y)).collect();
     }
-    let column = goals.iter().any(|w| w.1 != goals[0].1) && goals.iter().all(|w| w.0 == goals[0].0);
-    let mut order: Vec<usize> = (0..sizes.len()).collect();
-    order.sort_by_key(|at| (goals[*at], wishes[*at].is_none()));
-    let (mut all, mut next) = (vec![(0, 0); sizes.len()], 0);
-    for at in order {
-        all[at] = if column { (0, next) } else { (next, 0) };
-        next += if column { sizes[at].1 } else { sizes[at].0 };
-    }
-    all
+    line_up(sizes, wishes, &goals)
 }
 
 #[cfg(test)]
@@ -149,14 +191,19 @@ mod tests {
         let mut seen = vec![0];
         let mut at = 0;
         while at < seen.len() {
-            for next in 0..areas.len() {
-                if !seen.contains(&next) && way(areas[seen[at]], areas[next]) == Some((0, 0)) {
-                    seen.push(next);
-                }
-            }
+            let from = areas[seen[at]];
+            add_touching(areas, from, &mut seen);
             at += 1;
         }
         seen.len() == areas.len()
+    }
+
+    fn add_touching(areas: &[Area], from: Area, seen: &mut Vec<usize>) {
+        for (next, &area) in areas.iter().enumerate() {
+            if !seen.contains(&next) && way(from, area) == Some((0, 0)) {
+                seen.push(next);
+            }
+        }
     }
 
     #[test]

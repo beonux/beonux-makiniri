@@ -84,17 +84,34 @@ impl Desk {
     pub(crate) fn zoomed_on(&self, at: usize) -> Option<Vec<(u32, [i32; 4])>> {
         let screen = self.screens.get(at).filter(|_| self.zoom.0.moves(self.zoom.1))?;
         if self.only.is_none() {
-            // Those that were put away come in from the right.
-            let right = screen.area[0] + screen.area[2];
-            let comes = |(id, to): (u32, [i32; 4])| (id, between([right, to[1], to[2], to[3]], to, self.far()));
-            let mut all = self.camera(screen, at, self.far());
-            all.extend(self.shelf_on(at).into_iter().map(comes));
-            return Some(all);
+            return Some(self.zoomed_overview(screen, at));
         }
+        Some(self.zoomed_app(at))
+    }
+
+    fn zoomed_overview(&self, screen: &Screen, at: usize) -> Vec<(u32, [i32; 4])> {
+        // Those that were put away come in from the right.
+        let right = screen.area[0] + screen.area[2];
+        let far = self.far();
+        let mut all = self.camera(screen, at, far);
+        all.extend(
+            self.shelf_on(at)
+                .into_iter()
+                .map(|(id, to)| (id, between([right, to[1], to[2], to[3]], to, far))),
+        );
+        all
+    }
+
+    fn zoomed_app(&self, at: usize) -> Vec<(u32, [i32; 4])> {
         let shown = self.shown_on(at);
-        let from = |id| shown.iter().find(|(other, _)| *other == id).map(|(_, area)| *area);
-        let way = |(id, to)| (id, between(from(id).unwrap_or(to), to, self.far()));
-        Some(self.tiles_on(at).into_iter().map(way).collect())
+        let far = self.far();
+        self.tiles_on(at)
+            .into_iter()
+            .map(|(id, to)| {
+                let from = shown.iter().find(|(other, _)| *other == id).map_or(to, |(_, a)| *a);
+                (id, between(from, to, far))
+            })
+            .collect()
     }
 
     /// Every window of screen `at` that is seen from so far. Those of a

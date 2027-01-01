@@ -130,8 +130,9 @@ impl Session {
     pub fn respond(&mut self, line: &str) -> &[u8] {
         let mut reply = std::mem::take(&mut self.reply);
         reply.clear();
-        let overview = line.split_whitespace().next() == Some("overview");
-        match Input::parse(line).and_then(|input| self.step(input)) {
+        let parsed = Input::parse(line);
+        let overview = matches!(&parsed, Ok(Input::Act(action, ..)) if action.name == "overview");
+        match parsed.and_then(|input| self.step(input)) {
             Ok(()) => {
                 if let Some(layout) = &self.layout {
                     render(layout, &mut reply, &mut self.tail, &mut self.watch, &mut self.parked);
@@ -173,31 +174,8 @@ impl Session {
     /// Why the input could not apply; the session is then unchanged.
     pub fn step(&mut self, input: Input<'_>) -> Result<(), String> {
         match input {
-            Input::Viewport(strip) => {
-                self.spare.extend(self.history.drain(..));
-                let kept = self.layout.as_ref().map(|l| (l.options(), l.names().to_vec()));
-                let (options, names) = kept.unwrap_or_default();
-                let layout = self.layout.insert(Layout::new(strip));
-                layout.set_options(options);
-                let names: Vec<&str> = names.iter().map(String::as_str).collect();
-                let _ = layout.set_names(&names); // accepted once already, so accepted again
-                self.parked.forget();
-            }
-            Input::Displays(displays) => {
-                let first = displays.first().map(|(_, s)| s.clone());
-                let layout = match (&mut self.layout, first) {
-                    (Some(layout), _) => layout,
-                    (empty, Some(strip)) => empty.insert(Layout::new(strip)),
-                    (None, None) => return Err("displays needs a display".into()),
-                };
-                layout.rearrange(displays)?;
-                // A new epoch: every window is planned again, so a frame
-                // read back under the old arrangement is never judged,
-                // and every hidden window is named again for its display.
-                self.spare.extend(self.history.drain(..));
-                self.watch.renew();
-                self.parked.forget();
-            }
+            Input::Viewport(strip) => self.reset_viewport(strip),
+            Input::Displays(displays) => return self.set_displays(displays),
             // The clock needs no layout: the platform may send it first.
             Input::Tick(now) => self.watch.tick(now),
             Input::Seen(window, frame, stamp) => return self.seen(window, frame, stamp),
@@ -207,6 +185,37 @@ impl Session {
             }
             Input::Act(action, run, args) => return self.act(action, run, &args),
         }
+        Ok(())
+    }
+
+    fn reset_viewport(&mut self, strip: Strip) {
+        self.spare.extend(self.history.drain(..));
+        let (options, names) = self
+            .layout
+            .as_ref()
+            .map(|l| (l.options(), l.names().to_vec()))
+            .unwrap_or_default();
+        let layout = self.layout.insert(Layout::new(strip));
+        layout.set_options(options);
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let _ = layout.set_names(&names); // accepted once already, so accepted again
+        self.parked.forget();
+    }
+
+    fn set_displays(&mut self, displays: Vec<(u64, Strip)>) -> Result<(), String> {
+        let first = displays.first().map(|(_, s)| s.clone());
+        let layout = match (&mut self.layout, first) {
+            (Some(layout), _) => layout,
+            (empty, Some(strip)) => empty.insert(Layout::new(strip)),
+            (None, None) => return Err("displays needs a display".into()),
+        };
+        layout.rearrange(displays)?;
+        // A new epoch: every window is planned again, so a frame
+        // read back under the old arrangement is never judged,
+        // and every hidden window is named again for its display.
+        self.spare.extend(self.history.drain(..));
+        self.watch.renew();
+        self.parked.forget();
         Ok(())
     }
 
@@ -248,6 +257,10 @@ impl Session {
         if moved && self.layout.as_mut().is_some_and(|l| l.fills(window, frame)) {
             return self.again(&format!("fill {}", window.0));
         }
+        self.apply_verdict(window, verdict)
+    }
+
+    fn apply_verdict(&mut self, window: WindowId, verdict: Verdict) -> Result<(), String> {
         match verdict {
             Verdict::Width(w) => self.again(&format!("width {} {w}", window.0)),
             Verdict::Height(h) => self.again(&format!("height {} {h}", window.0)),
@@ -309,12 +322,16 @@ pub(crate) fn open(layout: &mut Layout, args: &[&str]) -> Result<(), String> {
     let window = id(args)?;
     let on = display(args.get(1))?;
     let share = args.get(2).map(|a| number(Some(a), 0.05, 1.0)).transpose()?;
-    let held = layout.ids().any(|w| w == window) || layout.is_aside(window);
+    let held = share.is_some() && is_known(layout, window);
     layout.open(window, on)?;
     if let (false, Some(share), Some(strip)) = (held, share, layout.strip_of(window)) {
         strip.set_width(window, Width::Proportion(share));
     }
     Ok(())
+}
+
+fn is_known(layout: &Layout, window: WindowId) -> bool {
+    layout.ids().any(|w| w == window) || layout.is_aside(window)
 }
 
 /// The display a window opens on: 0 when none is named.
@@ -373,6 +390,11 @@ fn render(layout: &Layout, text: &mut Text, tail: &mut Tail, watch: &mut Watch, 
         hidden(text, parked, id, display);
     }
     parked.end();
+    render_tabs(layout, text);
+    render_status(layout, text, watch.revision());
+}
+
+fn render_tabs(layout: &Layout, text: &mut Text) {
     for (id, count, index) in layout.tabs() {
         text.push(b"tabs ");
         text.whole(u64::from(id.0));
@@ -382,6 +404,9 @@ fn render(layout: &Layout, text: &mut Text, tail: &mut Tail, watch: &mut Watch, 
         }
         text.put(b'\n');
     }
+}
+
+fn render_status(layout: &Layout, text: &mut Text, revision: u64) {
     let strip = layout.current();
     if let Some(at) = strip.focused_column() {
         text.push(b"column ");
@@ -401,7 +426,7 @@ fn render(layout: &Layout, text: &mut Text, tail: &mut Tail, watch: &mut Watch, 
     }
     text.put(b'\n');
     text.push(b"revision ");
-    text.whole(watch.revision());
+    text.whole(revision);
     text.put(b'\n');
     text.push(b"focus ");
     match layout.focused() {
@@ -454,3 +479,7 @@ pub fn run_script(input: &[u8]) -> Result<(), String> {
 #[cfg(test)]
 #[path = "protocol_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "protocol_more_tests.rs"]
+mod more_tests;

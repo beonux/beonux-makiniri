@@ -33,7 +33,6 @@ fn shares(from: usize, to: usize) -> Vec<Vec<(usize, f32)>> {
 }
 
 /// Make a picture of four bytes a pixel smaller.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a mean of bytes fits a byte
 pub fn shrink(pixels: &[u8], [wide, high]: [u32; 2], new: [u32; 2]) -> Vec<u8> {
     if [wide, high] == new {
         return pixels.to_vec();
@@ -41,25 +40,38 @@ pub fn shrink(pixels: &[u8], [wide, high]: [u32; 2], new: [u32; 2]) -> Vec<u8> {
     let (wide, high) = (wide as usize, high as usize);
     let across = shares(wide, new[0] as usize);
     let mut all = Vec::with_capacity(across.len() * new[1] as usize * 4);
+    let mut line = vec![0.0_f32; wide * 4];
     for rows in shares(high, new[1] as usize) {
-        let mut line = vec![0.0_f32; wide * 4];
-        for (row, share) in rows {
-            let bytes = pixels[row * wide * 4..].iter();
-            line.iter_mut()
-                .zip(bytes)
-                .for_each(|(sum, byte)| *sum += share * f32::from(*byte));
-        }
-        for places in &across {
-            let mean = |colour: usize| {
-                places
-                    .iter()
-                    .map(|(at, share)| share * line[at * 4 + colour])
-                    .sum::<f32>()
-            };
-            all.extend([0, 1, 2, 3].map(|colour| mean(colour).round() as u8));
-        }
+        blend_rows(pixels, wide * 4, &rows, &mut line);
+        write_row(&line, &across, &mut all);
     }
     all
+}
+
+/// Accumulate weighted source rows into `line`.
+fn blend_rows(pixels: &[u8], stride: usize, rows: &[(usize, f32)], line: &mut [f32]) {
+    line.fill(0.0);
+    for &(row, share) in rows {
+        let src = &pixels[row * stride..(row + 1) * stride];
+        for (sum, &byte) in line.iter_mut().zip(src) {
+            *sum += share * f32::from(byte);
+        }
+    }
+}
+
+/// Sample one output row across all four channels in a single pass.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a mean of bytes fits a byte
+fn write_row(line: &[f32], across: &[Vec<(usize, f32)>], out: &mut Vec<u8>) {
+    for places in across {
+        let mut rgba = [0.0_f32; 4];
+        for &(at, share) in places {
+            let base = at * 4;
+            for channel in 0..4 {
+                rgba[channel] += share * line[base + channel];
+            }
+        }
+        out.extend(rgba.map(|v| v.round() as u8));
+    }
 }
 
 #[cfg(test)]

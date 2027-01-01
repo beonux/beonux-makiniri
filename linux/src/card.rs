@@ -130,11 +130,19 @@ impl Wm {
     /// Find the card, start it and light its screens.
     pub fn open_card(&mut self) -> Result<(), Box<dyn Error>> {
         let seat = self.session.seat();
+        let (card, notifier) = self.init_card(&seat)?;
+        crate::ask::offer_card(&mut self.protocols.memory, &self.display, &card.renderer);
+        self.card = Some(card);
+        self.watch_card(&seat, notifier)?;
+        self.find_screens();
+        Ok(())
+    }
+
+    fn init_card(&mut self, seat: &str) -> Result<(Card, smithay::backend::drm::DrmDeviceNotifier), Box<dyn Error>> {
         let chosen = std::env::var_os("MAKINIRI_CARD").map(PathBuf::from);
-        let path = chosen.or(primary_gpu(&seat)?).ok_or("no graphics card on this seat")?;
+        let path = chosen.or(primary_gpu(seat)?).ok_or("no graphics card on this seat")?;
         let how = OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
-        let fd = self.session.open(&path, how)?;
-        let fd = DrmDeviceFd::new(DeviceFd::from(fd));
+        let fd = DrmDeviceFd::new(DeviceFd::from(self.session.open(&path, how)?));
         let (device, notifier) = DrmDevice::new(fd.clone(), true)?;
         let gbm = GbmDevice::new(fd)?;
         let mut renderer = renderer(&gbm)?;
@@ -144,25 +152,31 @@ impl Wm {
         let exporter = GbmFramebufferExporter::new(gbm.clone(), NodeFilter::None);
         let colours = [Fourcc::Xrgb8888, Fourcc::Argb8888];
         let manager = DrmOutputManager::new(device, allocator, exporter, Some(gbm), colours, formats);
-        crate::ask::offer_card(&mut self.protocols.memory, &self.display, &renderer);
-        self.card = Some(Card {
+        let card = Card {
             manager,
             renderer,
             shaders,
             heads: Vec::new(),
             active: true,
             asleep: false,
-        });
+        };
+        Ok((card, notifier))
+    }
+
+    fn watch_card(
+        &mut self,
+        seat: &str,
+        notifier: smithay::backend::drm::DrmDeviceNotifier,
+    ) -> Result<(), Box<dyn Error>> {
         self.events.insert_source(notifier, |event, meta, wm| match event {
             DrmEvent::VBlank(crtc) => wm.shown(crtc, meta.as_ref()),
             DrmEvent::Error(why) => eprintln!("makiniri: the graphics card: {why}"),
         })?;
-        self.events.insert_source(UdevBackend::new(&seat)?, |event, _, wm| {
+        self.events.insert_source(UdevBackend::new(seat)?, |event, _, wm| {
             if matches!(event, UdevEvent::Changed { .. }) {
                 wm.find_screens();
             }
         })?;
-        self.find_screens();
         Ok(())
     }
 
@@ -171,29 +185,8 @@ impl Wm {
         let Some(mut card) = self.card.take() else { return };
         let found = self.wanted(card.manager.device());
         let order: Vec<_> = found.iter().map(|(info, _)| info.handle()).collect();
-        let stays = |h: &Head| found.iter().any(|(info, _)| info.handle() == h.connector);
-        let (stay, gone) = std::mem::take(&mut card.heads).into_iter().partition(stays);
-        card.heads = stay;
-        for head in gone {
-            head.light.iter().for_each(Light::end);
-            for layer in layer_map_for_output(&head.output).layers() {
-                layer.layer_surface().send_close();
-            }
-            self.display.remove_global::<Self>(head.global);
-        }
-        for (info, crtc) in found {
-            if card.heads.iter().all(|h| h.connector != info.handle()) {
-                let lit = self.light(&mut card, &info, crtc);
-                if let Some(mut head) = kept(lit, format_args!("{} does not start", name(&info))) {
-                    if card.asleep {
-                        head.sleep();
-                    }
-                    card.heads.push(head);
-                    // What ran before may have left its night light.
-                    card.colour();
-                }
-            }
-        }
+        self.drop_gone_heads(&mut card, &found);
+        self.add_new_heads(&mut card, found);
         // In the order of the card, so that a screen returns to its place.
         card.heads.sort_by_key(|h| order.iter().position(|c| *c == h.connector));
         let outputs: Vec<_> = card.heads.iter().map(|h| h.output.clone()).collect();
@@ -205,6 +198,36 @@ impl Wm {
         self.card = Some(card);
         self.screens_changed();
         self.dirty = true;
+    }
+
+    fn drop_gone_heads(&mut self, card: &mut Card, found: &[(connector::Info, crtc::Handle)]) {
+        let stays = |h: &Head| found.iter().any(|(info, _)| info.handle() == h.connector);
+        let (stay, gone) = std::mem::take(&mut card.heads).into_iter().partition(stays);
+        card.heads = stay;
+        for head in gone {
+            head.light.iter().for_each(Light::end);
+            for layer in layer_map_for_output(&head.output).layers() {
+                layer.layer_surface().send_close();
+            }
+            self.display.remove_global::<Self>(head.global);
+        }
+    }
+
+    fn add_new_heads(&self, card: &mut Card, found: Vec<(connector::Info, crtc::Handle)>) {
+        for (info, crtc) in found {
+            if card.heads.iter().any(|h| h.connector == info.handle()) {
+                continue;
+            }
+            let lit = self.light(card, &info, crtc);
+            if let Some(mut head) = kept(lit, format_args!("{} does not start", name(&info))) {
+                if card.asleep {
+                    head.sleep();
+                }
+                card.heads.push(head);
+                // What ran before may have left its night light.
+                card.colour();
+            }
+        }
     }
 
     fn light(&self, card: &mut Card, info: &connector::Info, crtc: crtc::Handle) -> Result<Head, Box<dyn Error>> {

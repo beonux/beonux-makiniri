@@ -5,9 +5,10 @@
 //! and written back. A list or an object may be [`MAX_DEPTH`] deep, so a
 //! hostile line cannot exhaust the stack.
 
-use std::fmt::Write as _;
-use std::iter::Peekable;
-use std::str::CharIndices;
+use alloc::{borrow::ToOwned, string::String, vec::Vec};
+use core::fmt::Write as _;
+use core::iter::Peekable;
+use core::str::CharIndices;
 
 /// How deep lists and objects may nest.
 pub const MAX_DEPTH: usize = 32;
@@ -131,10 +132,10 @@ pub fn map<const N: usize>(members: [(&str, Value); N]) -> Value {
     Value::Map(members.map(|(name, value)| (name.to_owned(), value)).into())
 }
 
-impl std::fmt::Display for Value {
+impl core::fmt::Display for Value {
     /// On one line, without spaces.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut out = String::new();
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mut out = String::with_capacity(64);
         self.write(&mut out);
         f.write_str(&out)
     }
@@ -145,32 +146,42 @@ impl Value {
         match self {
             Self::Null => out.push_str("null"),
             Self::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-            Self::Whole(n) => out.push_str(&n.to_string()),
+            Self::Whole(n) => {
+                let _ = write!(out, "{n}");
+            }
             Self::Real(n) => {
                 // Writing to a String cannot fail.
                 let _ = write!(out, "{n:?}");
             }
             Self::Text(text) => quote(out, text),
-            Self::List(values) => {
-                out.push('[');
-                for (at, value) in values.iter().enumerate() {
-                    out.push_str(if at == 0 { "" } else { "," });
-                    value.write(out);
-                }
-                out.push(']');
-            }
-            Self::Map(members) => {
-                out.push('{');
-                for (at, (name, value)) in members.iter().enumerate() {
-                    out.push_str(if at == 0 { "" } else { "," });
-                    quote(out, name);
-                    out.push(':');
-                    value.write(out);
-                }
-                out.push('}');
-            }
+            Self::List(values) => write_list(out, values),
+            Self::Map(members) => write_map(out, members),
         }
     }
+}
+
+fn write_list(out: &mut String, values: &[Value]) {
+    out.push('[');
+    for (at, value) in values.iter().enumerate() {
+        if at > 0 {
+            out.push(',');
+        }
+        value.write(out);
+    }
+    out.push(']');
+}
+
+fn write_map(out: &mut String, members: &[(String, Value)]) {
+    out.push('{');
+    for (at, (name, value)) in members.iter().enumerate() {
+        if at > 0 {
+            out.push(',');
+        }
+        quote(out, name);
+        out.push(':');
+        value.write(out);
+    }
+    out.push('}');
 }
 
 /// `text` in quotes. Every control character is escaped, so a title can
@@ -285,16 +296,8 @@ impl Reader<'_> {
     /// `null`, `true`, `false` or a number.
     fn word(&mut self) -> Result<Value, &'static str> {
         let from = self.at();
-        let part = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.');
-        while self.rest.next_if(|(_, c)| part(*c)).is_some() {}
-        let to = self.at();
-        match &self.text[from..to] {
-            "null" => Ok(Value::Null),
-            "true" => Ok(Value::Bool(true)),
-            "false" => Ok(Value::Bool(false)),
-            word if is_number(word) => number(word),
-            _ => Err("not a value"),
-        }
+        while self.rest.next_if(|(_, c)| is_word_char(*c)).is_some() {}
+        parse_word(&self.text[from..self.at()])
     }
 
     /// Text in quotes; the opening one is next.
@@ -349,6 +352,20 @@ impl Reader<'_> {
             code = code * 16 + digit.ok_or("\\u needs four digits")?;
         }
         Ok(code)
+    }
+}
+
+fn is_word_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')
+}
+
+fn parse_word(word: &str) -> Result<Value, &'static str> {
+    match word {
+        "null" => Ok(Value::Null),
+        "true" => Ok(Value::Bool(true)),
+        "false" => Ok(Value::Bool(false)),
+        word if is_number(word) => number(word),
+        _ => Err("not a value"),
     }
 }
 

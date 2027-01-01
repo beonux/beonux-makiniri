@@ -39,9 +39,9 @@ pub struct Rings {
 
 impl Rings {
     fn set(&mut self, all: Vec<(u32, Vec<Line>)>) {
-        self.lines.retain(|id, _| all.iter().any(|(other, _)| other == id));
+        let mut previous = std::mem::take(&mut self.lines);
         for (id, lines) in all {
-            let kept = self.lines.entry(id).or_default();
+            let mut kept = previous.remove(&id).unwrap_or_default();
             kept.resize_with(lines.len(), Default::default);
             for (placed, line) in kept.iter_mut().zip(lines) {
                 let [x, y, w, h] = line.area;
@@ -54,6 +54,7 @@ impl Rings {
                     placed.straight.get_or_insert_default().update((w, h), colour);
                 }
             }
+            self.lines.insert(id, kept);
         }
     }
 

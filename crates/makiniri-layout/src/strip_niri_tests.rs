@@ -228,3 +228,24 @@ fn a_window_moves_up_and_down_its_column_keeping_its_height() {
     }
     Strip::new(SCREEN, 12.0).move_window(true);
 }
+
+#[test]
+fn a_parked_tabbed_or_stacked_column_reports_its_visible_windows() {
+    let mut s = Strip::new(SCREEN, 12.0);
+    s.open(WindowId(1));
+    s.open(WindowId(2));
+    s.consume_or_expel(true);
+    s.toggle_tabbed();
+    s.open(WindowId(3));
+    s.open(WindowId(4));
+    s.consume_or_expel(true);
+    for id in 5..12 {
+        s.open(WindowId(id));
+    }
+    let mut placed = Vec::new();
+    s.each_placed(|id, rect| placed.push((id, rect.is_some())));
+    assert!(placed.contains(&(WindowId(2), false)));
+    assert!(!placed.iter().any(|(id, _)| *id == WindowId(1)));
+    assert!(placed.contains(&(WindowId(3), false)));
+    assert!(placed.contains(&(WindowId(4), false)));
+}

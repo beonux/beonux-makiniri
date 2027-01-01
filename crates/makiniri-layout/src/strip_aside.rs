@@ -63,13 +63,7 @@ impl Strip {
     /// enough.
     pub(crate) fn put_back(&mut self, at: usize, column: Column, stood: Option<f64>) {
         let at = at.min(self.columns.len());
-        let width = self.column_width(&column) + self.gap;
-        let shifts = !self.columns.is_empty() && at <= self.focus;
-        self.columns.insert(at, column);
-        if shifts {
-            self.focus += 1;
-            self.view_x += width;
-        }
+        self.insert_column_at(at, column);
         if let Some(stood) = stood {
             self.focus = at;
             if self.stands_again(stood) {
@@ -77,6 +71,16 @@ impl Strip {
             }
         }
         self.reveal_focus();
+    }
+
+    fn insert_column_at(&mut self, at: usize, column: Column) {
+        let width = self.column_width(&column) + self.gap;
+        let shifts = !self.columns.is_empty() && at <= self.focus;
+        self.columns.insert(at, column);
+        if shifts {
+            self.focus += 1;
+            self.view_x += width;
+        }
     }
 
     /// Scroll so that the focused column is where it `stood`, if there is

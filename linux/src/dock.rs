@@ -106,19 +106,18 @@ impl Wm {
         if old == now && !new {
             return;
         }
-        if old.title != now.title {
-            handle.title(now.title.clone());
-        }
-        if old.app != now.app {
-            handle.app_id(now.app.clone());
-        }
-        if old.screen != now.screen {
-            self.tell_screen(handle, old.screen, |output| handle.output_leave(output));
-            self.tell_screen(handle, now.screen, |output| handle.output_enter(output));
-        }
+        tell_identity(handle, old, now);
+        self.tell_screen_move(handle, old.screen, now.screen);
         handle.state(states(now, handle.version()));
         handle.done();
         *old = now.clone();
+    }
+
+    fn tell_screen_move(&self, handle: &Handle, was: Option<usize>, now: Option<usize>) {
+        if was != now {
+            self.tell_screen(handle, was, |output| handle.output_leave(output));
+            self.tell_screen(handle, now, |output| handle.output_enter(output));
+        }
     }
 
     /// Say something of the screen at this place, by each name that the
@@ -152,6 +151,15 @@ impl Wm {
             _ => return,
         }
         self.dirty = true;
+    }
+}
+
+fn tell_identity(handle: &Handle, old: &Listed, now: &Listed) {
+    if old.title != now.title {
+        handle.title(now.title.clone());
+    }
+    if old.app != now.app {
+        handle.app_id(now.app.clone());
     }
 }
 

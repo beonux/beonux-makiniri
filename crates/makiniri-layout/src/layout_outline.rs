@@ -61,21 +61,32 @@ impl Layout {
     pub fn restore(&mut self, earlier: Self) {
         let now: Vec<WindowId> = self.ids().collect();
         let then: Vec<WindowId> = earlier.ids().collect();
-        let aside = std::mem::take(&mut self.aside);
-        let away = std::mem::take(&mut self.away);
-        let options = self.options;
-        let (names, before) = (std::mem::take(&mut self.names), self.before);
+        let kept = (
+            std::mem::take(&mut self.aside),
+            std::mem::take(&mut self.away),
+            self.options,
+            std::mem::take(&mut self.names),
+            self.before,
+        );
         *self = earlier;
-        (self.options, self.names, self.before) = (options, names, before);
-        then.iter()
-            .filter(|id| !now.contains(id))
-            .for_each(|id| self.close(*id));
-        for id in now.into_iter().filter(|id| !then.contains(id)) {
-            let display = self.focus;
-            self.displays[display].shown_mut().open(id);
-        }
+        (self.options, self.names, self.before) = (kept.2, kept.3, kept.4);
+        self.reconcile_windows(&now, &then);
         // Last, because closing a window forgets it here too.
-        (self.aside, self.away) = (aside, away);
+        (self.aside, self.away) = (kept.0, kept.1);
         self.tidy();
+    }
+
+    fn reconcile_windows(&mut self, now: &[WindowId], then: &[WindowId]) {
+        for &id in then {
+            if !now.contains(&id) {
+                self.close(id);
+            }
+        }
+        for &id in now {
+            if !then.contains(&id) {
+                let display = self.focus;
+                self.displays[display].shown_mut().open(id);
+            }
+        }
     }
 }

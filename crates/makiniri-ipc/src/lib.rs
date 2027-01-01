@@ -14,8 +14,11 @@
 //! in through an [`Inbox`], and lines come out into an [`Outbox`]. Both
 //! have a limit, because any program of the person can connect.
 
+#![no_std]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+
+extern crate alloc;
 
 mod act;
 mod agent;

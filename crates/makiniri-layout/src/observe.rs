@@ -191,7 +191,19 @@ impl Watch {
         each(&mut plan);
         let (same, mut changed) = (plan.same, plan.changed);
         let shown = std::mem::take(&mut self.shown);
-        let mut edits = 0;
+        changed |= self.apply_shown(same, &shown, next);
+        let len = same + shown.len();
+        if changed || !shown.is_empty() || len != self.ids.len() {
+            self.revision = next;
+        }
+        self.ids.truncate(len);
+        self.plans.truncate(len);
+        self.shown = shown;
+    }
+
+    #[inline]
+    fn apply_shown(&mut self, same: usize, shown: &[(u32, Rect)], next: u64) -> bool {
+        let (mut changed, mut edits) = (false, 0);
         for (n, &(id, rect)) in shown.iter().enumerate() {
             let at = same + n;
             if self.ids.get(at) != Some(&id) {
@@ -204,13 +216,7 @@ impl Watch {
             }
             changed |= replan(&mut self.plans[at], rect, next);
         }
-        let len = same + shown.len();
-        if changed || !shown.is_empty() || len != self.ids.len() {
-            self.revision = next;
-        }
-        self.ids.truncate(len);
-        self.plans.truncate(len);
-        self.shown = shown;
+        changed
     }
 
     /// Put the first of `rest`, the reply's windows from `at` on, at
@@ -219,8 +225,7 @@ impl Watch {
     /// or a move), or it is new.
     fn stand(&mut self, at: usize, rest: &[(u32, Rect)]) {
         let (id, frame) = rest[0];
-        let there = self.ids.get(at).copied();
-        if self.ids.get(at + 1) == Some(&id) && !rest.iter().any(|s| Some(s.0) == there) {
+        if self.is_gone_at(at, id, rest) {
             self.ids.remove(at);
             self.plans.remove(at);
         } else if let Some(off) = self.ids[at..].iter().position(|&i| i == id) {
@@ -230,6 +235,11 @@ impl Watch {
             self.ids.insert(at, id);
             self.plans.insert(at, Planned::new(frame, self.revision + 1));
         }
+    }
+
+    fn is_gone_at(&self, at: usize, next_id: u32, rest: &[(u32, Rect)]) -> bool {
+        let there = self.ids.get(at).copied();
+        self.ids.get(at + 1) == Some(&next_id) && !rest.iter().any(|s| Some(s.0) == there)
     }
 
     /// Take `rest`, the reply's windows from `at` on, by id.
@@ -273,15 +283,34 @@ impl Watch {
         if stamp.is_some_and(|stamp| stamp < p.revision) {
             return Verdict::Fine;
         }
-        let unchanged = (frame.w - p.before[0]).abs() <= NEAR && (frame.h - p.before[1]).abs() <= NEAR;
         let since = if p.waiting == NOT_WAITING { self.now } else { p.waiting };
-        let verdict = if near(frame, p.rect) {
-            Verdict::Fine
-        } else if unchanged && self.now < since.saturating_add(SETTLE_NS) {
-            Verdict::Wait
-        } else if let Some(other) = self.under(id, frame, p.rect) {
-            Verdict::Onto(other)
-        } else if self.now < p.keep_until {
+        let verdict = self.judge_seen(id, frame, p, since);
+        let p = &mut self.plans[at];
+        if verdict == Verdict::Wait {
+            p.waiting = since;
+        } else {
+            p.before = NONE;
+            p.snapped |= verdict == Verdict::Snap;
+        }
+        verdict
+    }
+
+    fn judge_seen(&self, id: WindowId, frame: Rect, p: Planned, since: u64) -> Verdict {
+        if near(frame, p.rect) {
+            return Verdict::Fine;
+        }
+        let unchanged = (frame.w - p.before[0]).abs() <= NEAR && (frame.h - p.before[1]).abs() <= NEAR;
+        if unchanged && self.now < since.saturating_add(SETTLE_NS) {
+            return Verdict::Wait;
+        }
+        if let Some(other) = self.under(id, frame, p.rect) {
+            return Verdict::Onto(other);
+        }
+        self.judge_stray(id, frame, p)
+    }
+
+    fn judge_stray(&self, id: WindowId, frame: Rect, p: Planned) -> Verdict {
+        if self.now < p.keep_until {
             Verdict::Snap
         } else if (frame.w - p.rect.w).abs() > NEAR {
             Verdict::Width(frame.w)
@@ -291,15 +320,7 @@ impl Watch {
             Verdict::Fine
         } else {
             Verdict::Snap
-        };
-        let p = &mut self.plans[at];
-        if verdict == Verdict::Wait {
-            p.waiting = since;
-        } else {
-            p.before = NONE;
-            p.snapped |= verdict == Verdict::Snap;
         }
-        verdict
     }
 
     /// Put window `id` back to its plan, size and all, whenever read back

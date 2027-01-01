@@ -19,6 +19,9 @@ repository = "https://github.com/beonux/beonux-makiniri"
 authors = ["Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>"]
 publish = false
 
+[profile.release]
+lto = "thin"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"

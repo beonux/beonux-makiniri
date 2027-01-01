@@ -135,6 +135,36 @@ mod tests {
         assert_eq!(terminals, Terminals::default());
     }
 
+    fn apply_event(terminals: &mut Terminals, open: &mut [bool; 2], code: u32, row: u32) {
+        let asked = terminals.asked();
+        match code {
+            0..=1 => apply_ask(terminals, asked, code, row),
+            2..=3 => apply_answer(terminals, open, asked, code == 3),
+            there => apply_keep(terminals, open, there),
+        }
+    }
+
+    fn apply_ask(terminals: &mut Terminals, asked: Option<u32>, window: u32, row: u32) {
+        let new = terminals.ask(window);
+        assert!(!new || asked.is_none(), "row {row}: one question at a time");
+        assert_eq!(terminals.asked(), asked.or(new.then_some(window)), "row {row}");
+    }
+
+    fn apply_answer(terminals: &mut Terminals, open: &mut [bool; 2], asked: Option<u32>, yes: bool) {
+        terminals.answer(yes);
+        for (window, is_open) in (0..).zip(open.iter_mut()) {
+            *is_open |= asked == Some(window) && yes;
+        }
+    }
+
+    fn apply_keep(terminals: &mut Terminals, open: &mut [bool; 2], there: u32) {
+        let is_there = |window: u32| (there >> window) & 1 == 1;
+        terminals.keep(is_there);
+        for (window, is_open) in (0..).zip(open.iter_mut()) {
+            *is_open &= is_there(window);
+        }
+    }
+
     /// What `proofs/` proves of the model, tried with the code: every row of
     /// four events about two windows.
     #[test]
@@ -142,27 +172,7 @@ mod tests {
         for row in 0..8_u32.pow(4) {
             let (mut terminals, mut open) = (Terminals::default(), [false; 2]);
             for at in 0..4 {
-                let asked = terminals.asked();
-                match row / 8_u32.pow(at) % 8 {
-                    window @ 0..=1 => {
-                        let new = terminals.ask(window);
-                        assert!(!new || asked.is_none(), "row {row}: one question at a time");
-                        assert_eq!(terminals.asked(), asked.or(new.then_some(window)), "row {row}");
-                    }
-                    yes @ 2..=3 => {
-                        terminals.answer(yes == 3);
-                        for (window, open) in (0..).zip(&mut open) {
-                            *open |= asked == Some(window) && yes == 3;
-                        }
-                    }
-                    there => {
-                        let is_there = |window: u32| (there >> window) & 1 == 1;
-                        terminals.keep(is_there);
-                        for (window, open) in (0..).zip(&mut open) {
-                            *open &= is_there(window);
-                        }
-                    }
-                }
+                apply_event(&mut terminals, &mut open, row / 8_u32.pow(at) % 8, row);
                 assert_eq!(
                     [0, 1].map(|window| terminals.may(window)),
                     open,

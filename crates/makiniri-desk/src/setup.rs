@@ -15,11 +15,17 @@ use crate::{
     cursor::is_name,
     hand::{After, chord},
 };
-use makiniri_ipc::{Shape, TURNS};
+use makiniri_ipc::Shape;
 use makiniri_layout::{
     actions, config,
     kdl::{self, Node, Value},
 };
+use read::{
+    bind_after, colour, does, has_bool_prop, in_shell, key_number, read_xkb, screen_shape, text_of, titled, words,
+};
+
+#[path = "setup_read.rs"]
+mod read;
 
 /// How deep one file may include another.
 const DEPTH: usize = 8;
@@ -173,37 +179,65 @@ impl Setup {
     /// What Linux alone reads.
     fn section(&mut self, node: &Node) {
         self.left.extend(self.veil.read(node));
+        if self.startup_section(node) || self.agent_section(node) {
+            return;
+        }
+        self.look_section(node);
+    }
+
+    fn startup_section(&mut self, node: &Node) -> bool {
         match node.name.as_str() {
             "binds" => node.children.iter().for_each(|b| self.bind(b)),
             "spawn-at-startup" => self.start.push(words(node)),
+            "spawn-sh-at-startup" => self.start.push(in_shell(node)),
+            "environment" => self
+                .env
+                .extend(node.children.iter().map(|n| (n.name.clone(), text_of(n)))),
+            _ => return false,
+        }
+        true
+    }
+
+    fn agent_section(&mut self, node: &Node) -> bool {
+        match node.name.as_str() {
             "spawn-agent" => self.agent = Some(words(node)).filter(|w| !w.is_empty()),
             "agents" => self.agents = Agents::read(node),
             "pictures-by" => self.pictures = Some(words(node)),
             "first-pill" => self.first_pill = node.args != [Value::Bool(false)],
-            "spawn-sh-at-startup" => self.start.push(in_shell(node)),
-            "environment" => {
-                let named = node.children.iter().map(|n| (n.name.clone(), text_of(n)));
-                self.env.extend(named);
-            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn look_section(&mut self, node: &Node) {
+        match node.name.as_str() {
             "cursor" => node.children.iter().for_each(|c| self.pointer(c)),
             "animations" => self.calm = node.children.iter().any(|c| c.name == "off"),
             "gestures" => self.corners.read(node),
             "output" => self.screen(node),
+            _ => self.style_section(node),
+        }
+    }
+
+    fn style_section(&mut self, node: &Node) {
+        match node.name.as_str() {
             "layout" => {
                 self.shadow(node);
                 self.look.ground = colour(node, "background-color").or(self.look.ground);
             }
             "overview" => self.look.card = colour(node, "backdrop-color").or(self.look.card),
-            "window-rule" => {
-                self.radius(node);
-                self.rules.read(node);
-                let told = node.children.iter().filter(|c| c.name == "tiled-state");
-                let left = told.map(|c| format!("line {}: window-rule: {TILED}", c.line));
-                self.left.extend(left);
-            }
+            "window-rule" => self.window_rule(node),
             "input" => node.children.iter().for_each(|d| self.device(d)),
             _ => {}
         }
+    }
+
+    fn window_rule(&mut self, node: &Node) {
+        self.radius(node);
+        self.rules.read(node);
+        let told = node.children.iter().filter(|c| c.name == "tiled-state");
+        self.left
+            .extend(told.map(|c| format!("line {}: window-rule: {TILED}", c.line)));
     }
 
     /// What the layout reads too, at the place of this node: a file that is
@@ -239,17 +273,8 @@ impl Setup {
     fn bind(&mut self, node: &Node) {
         match chord(&node.name).and_then(|(held, key)| Ok((held, key, does(node)?))) {
             Ok((held, key, does)) => {
-                let says = |name: &str, what| node.props.iter().any(|p| p == &(name.into(), Value::Bool(what)));
-                let locked = says("allow-when-locked", true);
-                let once = matches!(
-                    does,
-                    Does::Close | Does::Full | Does::Float | Does::Overview | Does::App | Does::Aside | Does::Quit
-                );
-                let after = match says("types-into", true) {
-                    true => After::Typing,
-                    false if once || says("repeat", false) => After::Nothing,
-                    false => After::Again,
-                };
+                let locked = has_bool_prop(node, "allow-when-locked", true);
+                let after = bind_after(node, &does);
                 self.binds.push(Bind {
                     held,
                     key,
@@ -297,15 +322,7 @@ impl Setup {
     fn screen(&mut self, node: &Node) {
         let Some(name) = text_of(node) else { return };
         for child in &node.children {
-            let shape = match (child.name.as_str(), child.args.first()) {
-                ("mode", Some(Value::Str(size))) => size_of(size).map(|s| Shape::Mode(Some(s))),
-                ("scale", Some(Value::Num(n))) if (0.5..=10.0).contains(n) => Some(Shape::Scale(Some(*n))),
-                ("transform", Some(Value::Str(turn))) => turn_of(turn).map(Shape::Turn),
-                ("off", None) => Some(Shape::On(false)),
-                ("position", None) => place_of(child).map(|at| Shape::Place(Some(at))),
-                _ => None,
-            };
-            match shape {
+            match screen_shape(child) {
                 Some(shape) => self.screens.push((name.clone(), shape)),
                 None => self
                     .left
@@ -335,25 +352,11 @@ impl Setup {
     #[allow(clippy::cast_possible_truncation)] // the range is checked first
     fn key_setting(&mut self, node: &Node) {
         let keyboard = &mut self.keyboard;
-        let number = |low: f64| match node.args.as_slice() {
-            [Value::Num(n)] if (low..=10_000.0).contains(n) => Some(*n as i32),
-            _ => None,
-        };
         match node.name.as_str() {
-            "repeat-delay" => keyboard.delay = number(1.0).unwrap_or(keyboard.delay),
-            "repeat-rate" => keyboard.rate = number(0.0).unwrap_or(keyboard.rate),
+            "repeat-delay" => keyboard.delay = key_number(node, 1.0).unwrap_or(keyboard.delay),
+            "repeat-rate" => keyboard.rate = key_number(node, 0.0).unwrap_or(keyboard.rate),
             "super-for-apps" => keyboard.hands = node.args != [Value::Bool(false)],
-            "xkb" => {
-                for child in &node.children {
-                    let value = text_of(child);
-                    match child.name.as_str() {
-                        "layout" => keyboard.layout = value.unwrap_or_default(),
-                        "variant" => keyboard.variant = value.unwrap_or_default(),
-                        "options" => keyboard.options = value,
-                        _ => {}
-                    }
-                }
-            }
+            "xkb" => read_xkb(keyboard, node),
             _ => {}
         }
     }
@@ -385,34 +388,6 @@ impl Setup {
     }
 }
 
-/// The words of `hotkey-overlay-title`.
-fn titled((name, value): &(String, Value)) -> Option<String> {
-    match value {
-        Value::Str(title) if name == "hotkey-overlay-title" => Some(title.clone()),
-        _ => None,
-    }
-}
-
-/// How a screen is turned, from niri's word: `90`, `flipped-90`.
-fn turn_of(word: &str) -> Option<u8> {
-    let at = TURNS
-        .iter()
-        .position(|t| t.to_ascii_lowercase() == word.replace('-', ""))?;
-    u8::try_from(at).ok()
-}
-
-/// Where a screen's corner is: `position x=1920 y=0`.
-#[allow(clippy::cast_possible_truncation)] // the range is checked
-fn place_of(node: &Node) -> Option<(i32, i32)> {
-    let at = |name: &str| {
-        node.props.iter().find_map(|(member, value)| match value {
-            Value::Num(n) if member == name && n.abs() <= 65_536.0 => Some(n.round() as i32),
-            _ => None,
-        })
-    };
-    Some((at("x")?, at("y")?))
-}
-
 /// The fuzz target's body: any bytes, read as a config file that includes
 /// empty ones, give one setup, the same each time.
 ///
@@ -423,72 +398,6 @@ pub fn check(data: &[u8]) -> Result<(), String> {
     let text = String::from_utf8_lossy(data).into_owned();
     let read = || Setup::read(&text, &|_| Some(String::new()));
     (read() == read()).then_some(()).ok_or("read two ways".into())
-}
-
-fn does(node: &Node) -> Result<Does, &'static str> {
-    let [action] = node.children.as_slice() else {
-        return Err("takes one action");
-    };
-    match action.name.as_str() {
-        "spawn" if text_of(action).is_some() => Ok(Does::Start(words(action))),
-        "spawn-sh" if text_of(action).is_some() => Ok(Does::Start(in_shell(action))),
-        "spawn" | "spawn-sh" => Err("names no program"),
-        "close-window" => Ok(Does::Close),
-        "minimize-window" => Ok(Does::Away),
-        "fullscreen-window" => Ok(Does::Full),
-        "toggle-window-floating" => Ok(Does::Float),
-        "toggle-overview" => Ok(Does::Overview),
-        "show-app-windows" => Ok(Does::App),
-        "show-desktop" => Ok(Does::Aside),
-        "quit" => Ok(Does::Quit),
-        _ => {
-            let words: Vec<String> = config::command(action)?.split(' ').map(str::to_owned).collect();
-            let ours = actions::is_command(&words[0]);
-            ours.then_some(Does::Command(words)).ok_or("not on Linux yet")
-        }
-    }
-}
-
-/// `1920x1080@60`: the size, and the rate when it is given.
-fn size_of(text: &str) -> Option<(i32, i32, Option<f64>)> {
-    let (size, rate) = text.split_once('@').map_or((text, None), |(s, r)| (s, Some(r)));
-    let (width, height) = size.split_once('x')?;
-    let rate = rate.map(str::parse).transpose().ok()?;
-    Some((width.parse().ok()?, height.parse().ok()?, rate))
-}
-
-fn text_of(node: &Node) -> Option<String> {
-    match node.args.first() {
-        Some(Value::Str(text)) => Some(text.clone()),
-        _ => None,
-    }
-}
-
-/// The colour that a section has under this name.
-fn colour(node: &Node, name: &str) -> Option<[u8; 3]> {
-    let named = node.children.iter().find(|c| c.name == name);
-    named.and_then(|c| colour_of(&text_of(c)?))
-}
-
-/// `#0d0d18` as red, green and blue.
-fn colour_of(text: &str) -> Option<[u8; 3]> {
-    let digits = text.strip_prefix('#').filter(|d| d.len() == 6 && !d.starts_with('+'))?;
-    let all = u32::from_str_radix(digits, 16).ok()?;
-    let [_, r, g, b] = all.to_be_bytes();
-    Some([r, g, b])
-}
-
-fn words(node: &Node) -> Vec<String> {
-    let texts = node.args.iter().filter_map(|a| match a {
-        Value::Str(text) => Some(text.clone()),
-        _ => None,
-    });
-    texts.collect()
-}
-
-fn in_shell(node: &Node) -> Vec<String> {
-    let line = text_of(node).unwrap_or_default();
-    vec!["sh".into(), "-c".into(), line]
 }
 
 #[cfg(test)]

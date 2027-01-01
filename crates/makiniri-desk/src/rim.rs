@@ -17,22 +17,45 @@ pub type Edges = (i32, i32);
 /// the point is on no window.
 fn held([left, top, wide, high]: [i32; 4], (x, y): (i32, i32), beside: bool) -> Option<Edges> {
     let (right, bottom) = (left + wide, top + high);
-    let near = |at: i32, edge: i32| (at - edge).abs() <= REACH;
-    let side = |low, high| {
-        let (to_low, to_high) = (near(x, low), near(x, high));
-        i32::from(to_high) - i32::from(to_low && !to_high)
-    };
-    let across = side(left, right);
-    if near(y, bottom) && across != 0 {
+    let across = side_of(x, left, right);
+    let at_bottom = (y - bottom).abs() <= REACH;
+    if at_bottom && across != 0 {
         return Some((across, 1));
     }
-    let level = beside && (top..bottom).contains(&y);
-    let below = beside && near(y, bottom) && (left..right).contains(&x);
-    match (across, level, below) {
-        (0, _, true) => Some((0, 1)),
-        (side, true, _) if side != 0 => Some((side, 0)),
-        _ => None,
+    if !beside {
+        return None;
     }
+    beside_edges((x, y), (left, right), (top, bottom), across, at_bottom)
+}
+
+fn side_of(x: i32, low: i32, high: i32) -> i32 {
+    let to_high = (x - high).abs() <= REACH;
+    let to_low = (x - low).abs() <= REACH;
+    i32::from(to_high) - i32::from(to_low && !to_high)
+}
+
+fn beside_edges(
+    (x, y): (i32, i32),
+    (left, right): (i32, i32),
+    (top, bottom): (i32, i32),
+    across: i32,
+    at_bottom: bool,
+) -> Option<Edges> {
+    if across == 0 && at_bottom && (left..right).contains(&x) {
+        Some((0, 1))
+    } else if across != 0 && (top..bottom).contains(&y) {
+        Some((across, 0))
+    } else {
+        None
+    }
+}
+
+fn contains([left, top, wide, high]: [i32; 4], x: i32, y: i32) -> bool {
+    (left..left + wide).contains(&x) && (top..top + high).contains(&y)
+}
+
+fn edge_distance([left, _, wide, _]: [i32; 4], x: i32) -> i32 {
+    (x - left).abs().min((x - left - wide).abs())
 }
 
 impl Desk {
@@ -42,19 +65,19 @@ impl Desk {
         let at = self.screen_at(x, y);
         let screen = self.screens().get(at).filter(|_| !self.in_overview())?;
         let shown = self.shown_on(at);
-        let on = |[left, top, wide, high]: [i32; 4]| (left..left + wide).contains(&x) && (top..top + high).contains(&y);
-        let front = shown.iter().rev().find(|(_, area)| on(*area));
-        // The nearest one, when two stand side by side.
-        let far = |[left, _, wide, _]: [i32; 4]| (x - left).abs().min((x - left - wide).abs());
-        let mut near: Vec<_> = shown
-            .iter()
-            .filter(|(id, _)| front.is_none_or(|(front, _)| front == id))
-            .collect();
-        near.sort_by_key(|(_, area)| far(*area));
-        near.into_iter()
-            .filter(|(_, area)| *area != screen.area)
-            .find_map(|(id, area)| Some((*id, held(*area, (x, y), front.is_none())?)))
+        nearest_rim(&shown, screen.area, (x, y))
     }
+}
+
+fn nearest_rim(shown: &[(u32, [i32; 4])], screen_area: [i32; 4], (x, y): (i32, i32)) -> Option<(u32, Edges)> {
+    let front = shown.iter().rev().find(|(_, area)| contains(*area, x, y));
+    let mut near: Vec<_> = shown
+        .iter()
+        .filter(|(id, area)| *area != screen_area && front.is_none_or(|(f, _)| f == id))
+        .collect();
+    near.sort_by_key(|(_, area)| edge_distance(*area, x));
+    near.into_iter()
+        .find_map(|(id, area)| Some((*id, held(*area, (x, y), front.is_none())?)))
 }
 
 #[cfg(test)]

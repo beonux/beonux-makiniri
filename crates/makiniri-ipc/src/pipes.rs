@@ -3,7 +3,7 @@
 
 //! The two ends of a connection, each with a limit.
 
-use std::collections::VecDeque;
+use alloc::{collections::VecDeque, string::String, vec::Vec};
 
 /// The longest line a program may send, in bytes.
 pub const MAX_LINE: usize = 64 * 1024;
@@ -82,6 +82,7 @@ impl Outbox {
 #[cfg(test)]
 mod tests {
     use super::{Full, Inbox, MAX_LINE, MAX_WAITING, Outbox};
+    use alloc::{string::String, vec, vec::Vec};
 
     #[test]
     fn lines_come_out_whole_however_they_arrive() {

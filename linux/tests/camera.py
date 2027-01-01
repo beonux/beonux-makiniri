@@ -51,6 +51,18 @@ def colours(file, width, height, stride):
     return seen
 
 
+def _wait_ready(way, frame, how):
+    """Wait for the frame copy to finish or fail; return True on success."""
+    while True:
+        code, _ = until(way, frame)
+        if code == 3:
+            print("failed", flush=True)
+            return False
+        # The first picture may be there before the second wish arrives, which ends the connection.
+        if code == 2 and how != "twice":
+            return True
+
+
 def main():
     """Ask, give the memory, wait, and say what is on it."""
     way = Wayland()
@@ -68,26 +80,17 @@ def main():
         return
     form, width, height, stride = struct.unpack("<IIII", body)
     assert until(way, frame)[0] == 6, "that is all of it"
-    if how == "small":
-        height -= 1
-    if how == "wide":
-        stride = longer(width)
+    height -= int(how == "small")
+    stride = longer(width) if how == "wide" else stride
     file, buffer = memory(way, shm, (width, height, stride), form)
     way.send(frame, 2 if how == "next" else 0, buffer)
     if how == "next":
         print("waits", flush=True)
     if how == "twice":
         way.send(frame, 0, buffer)
-    while True:
-        code, _ = until(way, frame)
-        if code == 3:
-            print("failed", flush=True)
-            return
-        # The first picture may be there before the second wish arrives, which ends the connection.
-        if code == 2 and how != "twice":
-            break
-    seen = colours(file, width, height, stride)
-    print(width, height, *sorted(seen), flush=True)
+    if _wait_ready(way, frame, how):
+        seen = colours(file, width, height, stride)
+        print(width, height, *sorted(seen), flush=True)
 
 
 if __name__ == "__main__":

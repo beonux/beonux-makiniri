@@ -43,18 +43,22 @@ impl<'a> Input<'a> {
         if let Some(run) = action.run {
             return Ok(Self::Act(action, run, args));
         }
-        match command {
-            "viewport" => viewport(&args).map(Self::Viewport),
-            "displays" => displays(&args).map(Self::Displays),
-            "tick" => args
-                .first()
-                .and_then(|n| n.parse().ok())
-                .map(Self::Tick)
-                .ok_or_else(|| "tick takes nanoseconds".into()),
-            "seen" => seen(&args),
-            // The registry's last command the session runs itself.
-            _ => Ok(Self::Undo),
-        }
+        parse_special(command, &args)
+    }
+}
+
+fn parse_special(command: &str, args: &[&str]) -> Result<Input<'static>, String> {
+    match command {
+        "viewport" => viewport(args).map(Input::Viewport),
+        "displays" => displays(args).map(Input::Displays),
+        "tick" => args
+            .first()
+            .and_then(|n| n.parse().ok())
+            .map(Input::Tick)
+            .ok_or_else(|| "tick takes nanoseconds".into()),
+        "seen" => seen(args),
+        // The registry's last command the session runs itself.
+        _ => Ok(Input::Undo),
     }
 }
 
@@ -75,19 +79,23 @@ fn displays(args: &[&str]) -> Result<Vec<(u64, Strip)>, String> {
 /// point wide and high.
 fn seen(args: &[&str]) -> Result<Input<'static>, String> {
     let window = id(args)?;
-    let at = |n: usize| number(args.get(n), -MAX_POINTS, MAX_POINTS);
-    let size = |n: usize| number(args.get(n), 1.0, MAX_POINTS);
-    let frame = Rect {
-        x: at(1)?,
-        y: at(2)?,
-        w: size(3)?,
-        h: size(4)?,
-    };
+    let frame = seen_rect(args)?;
     let stamp = args
         .get(5)
         .map(|r| r.parse::<u64>().map_err(|_| "no such revision"))
         .transpose()?;
     Ok(Input::Seen(window, frame, stamp))
+}
+
+fn seen_rect(args: &[&str]) -> Result<Rect, String> {
+    let at = |n: usize| number(args.get(n), -MAX_POINTS, MAX_POINTS);
+    let size = |n: usize| number(args.get(n), 1.0, MAX_POINTS);
+    Ok(Rect {
+        x: at(1)?,
+        y: at(2)?,
+        w: size(3)?,
+        h: size(4)?,
+    })
 }
 
 #[cfg(test)]

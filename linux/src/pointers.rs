@@ -85,21 +85,35 @@ fn find(folders: &[impl AsRef<Path>], theme: &str, names: &[&str]) -> Option<Vec
     let mut themes = vec![theme.to_owned()];
     let mut at = 0;
     while let Some(theme) = themes.get(at).cloned() {
-        for folder in folders.iter().map(|f| f.as_ref().join(&theme)) {
-            let mut files = names.iter().map(|name| folder.join("cursors").join(name));
-            if let Some(file) = files.find_map(|path| std::fs::read(path).ok()) {
-                return Some(file);
-            }
-            let index = std::fs::read_to_string(folder.join("index.theme")).unwrap_or_default();
-            for parent in cursor::parents(&index) {
-                if themes.len() < THEMES && !themes.contains(&parent) {
-                    themes.push(parent);
-                }
-            }
+        if let Some(file) = find_in_theme(folders, &theme, names, &mut themes) {
+            return Some(file);
         }
         at += 1;
         if at == themes.len() && !themes.iter().any(|t| t == LAST) {
             themes.push(LAST.to_owned());
+        }
+    }
+    None
+}
+
+fn find_in_theme(
+    folders: &[impl AsRef<Path>],
+    theme: &str,
+    names: &[&str],
+    themes: &mut Vec<String>,
+) -> Option<Vec<u8>> {
+    for folder in folders.iter().map(|f| f.as_ref().join(theme)) {
+        if let Some(file) = names
+            .iter()
+            .find_map(|name| std::fs::read(folder.join("cursors").join(name)).ok())
+        {
+            return Some(file);
+        }
+        let index = std::fs::read_to_string(folder.join("index.theme")).unwrap_or_default();
+        for parent in cursor::parents(&index) {
+            if themes.len() < THEMES && !themes.contains(&parent) {
+                themes.push(parent);
+            }
         }
     }
     None

@@ -73,25 +73,29 @@ impl Strip {
     pub(super) fn each_in_order(&self, park: bool, mut each: impl FnMut(WindowId, Rect, bool)) {
         let behind = self.loose.partition_point(|l| l.behind);
         if behind > 0 {
-            self.walk(park, |window, rect, away| {
-                if self.has_behind(window) {
-                    each(window, rect, away);
-                }
-            });
-            self.loose[..behind]
-                .iter()
-                .for_each(|l| each(l.window(), l.frame(), false));
+            self.walk_matching(park, true, &mut each);
+            each_loose_slice(&self.loose[..behind], &mut each);
         }
+        self.walk_matching(park, false, &mut each);
+        each_loose_slice(&self.loose[behind..], &mut each);
+    }
+
+    fn walk_matching(&self, park: bool, want_behind: bool, each: &mut impl FnMut(WindowId, Rect, bool)) {
         self.walk(park, |window, rect, away| {
-            if behind == 0 || !self.has_behind(window) {
+            if self.has_behind(window) == want_behind {
                 each(window, rect, away);
             }
         });
-        self.loose[behind..]
-            .iter()
-            .for_each(|l| each(l.window(), l.frame(), false));
     }
+}
 
+fn each_loose_slice(loose: &[super::Loose], each: &mut impl FnMut(WindowId, Rect, bool)) {
+    for l in loose {
+        each(l.window(), l.frame(), false);
+    }
+}
+
+impl Strip {
     /// What has the focus is seen, and those behind come first.
     pub(super) fn check_stack(&self) -> Result<(), String> {
         if !self.loose.is_sorted_by_key(|l| !l.behind) {

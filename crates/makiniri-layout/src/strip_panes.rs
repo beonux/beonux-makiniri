@@ -256,7 +256,7 @@ impl Strip {
         let owners: Vec<bool> = self.loose.iter().map(|l| goes(self.owner(l.window()))).collect();
         let (leaves, stays) = std::mem::take(&mut self.columns)
             .into_iter()
-            .partition(|c| goes(c.windows[0]));
+            .partition(|c| goes(c.windows()[0]));
         (out.columns, self.columns) = (leaves, stays);
         let mut owners = owners.into_iter();
         (out.loose, self.loose) = std::mem::take(&mut self.loose)
@@ -278,7 +278,7 @@ impl Strip {
                 w,
                 ..self.viewport
             };
-            column.windows.iter().for_each(|window| each(*window, frame));
+            column.windows().iter().for_each(|window| each(*window, frame));
             left += w + self.gap;
         }
     }

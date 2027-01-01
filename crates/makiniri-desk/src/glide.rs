@@ -85,26 +85,15 @@ impl Desk {
         let old = std::mem::take(&mut self.gliding);
         // The way between the desk and the overview is the overview's own.
         let zooms = self.glide_views(now, at_once || still);
-        let jump = at_once || still || self.lifted.is_some() || old.small != self.overview || zooms.0;
-        let mut ways = BTreeMap::new();
-        for (id, area, home) in self.all_drawn() {
-            let to = [area[0], area[1]];
-            let before = old.ways.get(&id).filter(|_| !jump).cloned();
-            let mut way = match before {
-                Some(way) if way.to == to && way.home == home => way,
-                Some(way) => way.turned(to, home, now),
-                None => self.rests(area, home),
-            };
-            if old.fresh.contains(&id) && !jump {
-                way.seen = Seen::Out;
-            }
-            let off = way.off(now);
-            let here = [to[0] + off[0], to[1] + off[1], area[2], area[3]];
-            way.seen = way.seen.next(now, self.room_of(&way, here), self.room_of(&way, area));
-            ways.insert(id, way);
-        }
-        let moves = |way: &Way| way.moves(now) || matches!(way.seen, Seen::Comes(_));
-        let any = ways.values().any(moves);
+        let jump = self.should_jump(at_once || still, old.small, zooms.0);
+        let ways: BTreeMap<u32, Way> = self
+            .all_drawn()
+            .into_iter()
+            .map(|(id, area, home)| (id, self.step_way(id, area, home, now, jump, &old)))
+            .collect();
+        let any = ways
+            .values()
+            .any(|way| way.moves(now) || matches!(way.seen, Seen::Comes(_)));
         self.gliding = Glide {
             ways,
             now,
@@ -113,6 +102,30 @@ impl Desk {
             ..old
         };
         any || zooms.0 || zooms.1
+    }
+
+    fn should_jump(&self, immediate: bool, was_small: bool, zooming: bool) -> bool {
+        immediate || self.lifted.is_some() || was_small != self.overview || zooming
+    }
+
+    fn step_way(&self, id: u32, area: [i32; 4], home: u64, now: u64, jump: bool, old: &Glide) -> Way {
+        let to = [area[0], area[1]];
+        let mut way = match old.ways.get(&id).filter(|_| !jump).cloned() {
+            Some(way) if way.to == to && way.home == home => way,
+            Some(way) => way.turned(to, home, now),
+            None => self.rests(area, home),
+        };
+        if old.fresh.contains(&id) && !jump {
+            way.seen = Seen::Out;
+        }
+        way.seen = self.next_seen(&way, area, now);
+        way
+    }
+
+    fn next_seen(&self, way: &Way, area: [i32; 4], now: u64) -> Seen {
+        let off = way.off(now);
+        let here = [way.to[0] + off[0], way.to[1] + off[1], area[2], area[3]];
+        way.seen.next(now, self.room_of(way, here), self.room_of(way, area))
     }
 
     /// The way of a window that is where it stays.
@@ -269,17 +282,21 @@ mod tests {
         desk.seen_on(at).iter().any(|(id, _)| *id == 1)
     }
 
+    fn place_of(desk: &Desk, at: usize) -> [i32; 4] {
+        desk.seen_on(at).into_iter().find(|(id, _)| *id == 1).unwrap().1
+    }
+
     #[test]
     fn a_window_that_goes_to_another_screen_is_seen_on_both() {
         let mut desk = crossing();
         assert!(desk.glide(1000, false));
-        let place = |desk: &Desk, at| desk.seen_on(at).into_iter().find(|(id, _)| *id == 1).unwrap().1;
         assert!(has(&desk, 0), "it begins where it was");
         let mut both = 0;
         for now in 1000..1000 + WINDOW {
             desk.glide(now, false);
-            if has(&desk, 0) && place(&desk, 1)[0] + place(&desk, 1)[2] > 1920 {
-                assert_eq!(place(&desk, 0), place(&desk, 1), "one window, one place");
+            let right = place_of(&desk, 1);
+            if has(&desk, 0) && right[0] + right[2] > 1920 {
+                assert_eq!(place_of(&desk, 0), right, "one window, one place");
                 both += 1;
             }
         }

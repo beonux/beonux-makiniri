@@ -135,22 +135,35 @@ pub fn check(data: &[u8]) -> Result<(), String> {
 pub fn read(nodes: &[Node]) -> Config {
     let mut config = Config::default();
     for node in nodes {
-        let name = node.name.as_str();
-        match name {
-            "layout" => node.children.iter().for_each(|child| layout(&mut config, child)),
-            "input" => input(&mut config, node),
-            "window-rule" => crate::config_rules::rule(&mut config, node),
-            "workspace" => workspace(&mut config, node),
-            "gestures" => gestures(&mut config, node),
-            "animations" => animations(&mut config, node),
-            "binds" => node
-                .children
-                .iter()
-                .for_each(|bind| crate::config_binds::bind(&mut config, bind)),
-            _ => config.ignored(node, name, top_reason(name)),
-        }
+        read_node(&mut config, node);
     }
     config
+}
+
+fn read_node(config: &mut Config, node: &Node) {
+    let name = node.name.as_str();
+    match name {
+        "layout" => read_layout(config, &node.children),
+        "input" => input(config, node),
+        "window-rule" => crate::config_rules::rule(config, node),
+        "workspace" => workspace(config, node),
+        "gestures" => gestures(config, node),
+        "animations" => animations(config, node),
+        "binds" => read_binds(config, &node.children),
+        _ => config.ignored(node, name, top_reason(name)),
+    }
+}
+
+fn read_layout(config: &mut Config, children: &[Node]) {
+    for child in children {
+        layout(config, child);
+    }
+}
+
+fn read_binds(config: &mut Config, children: &[Node]) {
+    for bind in children {
+        crate::config_binds::bind(config, bind);
+    }
 }
 
 /// Why a section is left that nobody knows, such as one that is misspelt.
@@ -183,32 +196,49 @@ fn layout(config: &mut Config, node: &Node) {
     let name = node.name.as_str();
     let path = format!("layout.{name}");
     match name {
-        "center-focused-column" => match first_str(node) {
-            Some(word @ ("never" | "always" | "on-overflow")) => {
-                config.applied(node, &path, format!("center-focused-column {word}"));
-            }
-            _ => config.ignored(node, &path, "takes \"never\", \"always\" or \"on-overflow\""),
-        },
+        "center-focused-column" => layout_choice(
+            config,
+            node,
+            &path,
+            "center-focused-column",
+            &["never", "always", "on-overflow"],
+            "takes \"never\", \"always\" or \"on-overflow\"",
+        ),
+        "default-column-display" => layout_choice(
+            config,
+            node,
+            &path,
+            "default-column-display",
+            &["normal", "tabbed"],
+            "takes \"normal\" or \"tabbed\"",
+        ),
         "always-center-single-column" | "row-across-screens" => flag(config, node, &path, name),
-        "gaps" => match first_number(node) {
-            Some(points) if (0.0..=200.0).contains(&points) => {
-                config.applied(node, &path, format!("gaps {points}"));
-            }
-            _ => config.ignored(node, &path, "takes a number of points from 0 to 200"),
-        },
+        "gaps" => layout_gaps(config, node, &path),
         "preset-column-widths" => presets(config, node, &path, "preset-widths"),
         "preset-window-heights" => presets(config, node, &path, "preset-heights"),
-        "default-column-display" => match first_str(node) {
-            Some(word @ ("normal" | "tabbed")) => {
-                config.applied(node, &path, format!("default-column-display {word}"));
-            }
-            _ => config.ignored(node, &path, "takes \"normal\" or \"tabbed\""),
-        },
-        "default-column-width" => match width(node) {
-            Some(share) => config.applied(node, &path, format!("default-width {share}")),
-            None => config.ignored(node, &path, WIDTH_REASON),
-        },
+        "default-column-width" => layout_width(config, node, &path),
         _ => config.ignored(node, &path, layout_reason(name)),
+    }
+}
+
+fn layout_choice(config: &mut Config, node: &Node, path: &str, key: &str, allowed: &[&str], reason: &'static str) {
+    match first_str(node) {
+        Some(word) if allowed.contains(&word) => config.applied(node, path, format!("{key} {word}")),
+        _ => config.ignored(node, path, reason),
+    }
+}
+
+fn layout_gaps(config: &mut Config, node: &Node, path: &str) {
+    match first_number(node) {
+        Some(points) if (0.0..=200.0).contains(&points) => config.applied(node, path, format!("gaps {points}")),
+        _ => config.ignored(node, path, "takes a number of points from 0 to 200"),
+    }
+}
+
+fn layout_width(config: &mut Config, node: &Node, path: &str) {
+    match width(node) {
+        Some(share) => config.applied(node, path, format!("default-width {share}")),
+        None => config.ignored(node, path, WIDTH_REASON),
     }
 }
 
@@ -285,28 +315,32 @@ fn flag(config: &mut Config, node: &Node, path: &str, name: &str) {
 /// niri's `gestures`: of them, only `hot-corners`, which is `off` or
 /// the corners that open the overview (top-left when none is named).
 fn gestures(config: &mut Config, node: &Node) {
-    const CORNERS: [&str; 4] = ["top-left", "top-right", "bottom-left", "bottom-right"];
     for child in &node.children {
         let path = format!("gestures.{}", child.name);
-        if child.name != "hot-corners" {
+        if child.name == "hot-corners" {
+            hot_corners(config, child, &path);
+        } else {
             config.ignored(child, &path, "not something Makiniri sets");
-            continue;
         }
-        let names: Vec<&str> = child.children.iter().map(|c| c.name.as_str()).collect();
-        let setting = match names.as_slice() {
-            [] => Some("top-left".to_owned()),
-            ["off"] => Some("off".to_owned()),
-            corners if corners.iter().all(|c| CORNERS.contains(c)) => Some(corners.join(" ")),
-            _ => None,
-        };
-        match setting {
-            Some(corners) => config.applied(child, &path, format!("hot-corners {corners}")),
-            None => config.ignored(
-                child,
-                &path,
-                "takes off, or top-left, top-right, bottom-left, bottom-right",
-            ),
-        }
+    }
+}
+
+fn hot_corners(config: &mut Config, child: &Node, path: &str) {
+    const CORNERS: [&str; 4] = ["top-left", "top-right", "bottom-left", "bottom-right"];
+    let names: Vec<&str> = child.children.iter().map(|c| c.name.as_str()).collect();
+    let setting = match names.as_slice() {
+        [] => Some("top-left".to_owned()),
+        ["off"] => Some("off".to_owned()),
+        corners if corners.iter().all(|c| CORNERS.contains(c)) => Some(corners.join(" ")),
+        _ => None,
+    };
+    match setting {
+        Some(corners) => config.applied(child, path, format!("hot-corners {corners}")),
+        None => config.ignored(
+            child,
+            path,
+            "takes off, or top-left, top-right, bottom-left, bottom-right",
+        ),
     }
 }
 

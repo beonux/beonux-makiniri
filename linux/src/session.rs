@@ -68,17 +68,26 @@ pub enum Call {
 impl Call {
     /// Read the words after the program's name.
     pub fn read(words: &[String]) -> Self {
-        let read = match words.split_first().map(|(first, more)| (first.as_str(), more)) {
-            Some(("msg", request)) => Ok(Self::Ask(request.to_vec())),
-            Some(("-V" | "--version", [])) => Ok(Self::Version),
-            Some(("validate", more)) => match options(more) {
-                Ok((config, false)) => Ok(Self::Validate(config)),
-                Ok(_) => Err(Self::Wrong),
-                Err(other) => Err(other),
-            },
-            _ => options(words).map(|(config, session)| Self::Run { config, session }),
+        let Some((first, more)) = words.split_first() else {
+            return Self::Run {
+                config: None,
+                session: false,
+            };
         };
-        read.unwrap_or_else(|other| other)
+        match first.as_str() {
+            "msg" => Self::Ask(more.to_vec()),
+            "-V" | "--version" if more.is_empty() => Self::Version,
+            "validate" => read_validate(more),
+            _ => options(words).map_or_else(|other| other, |(config, session)| Self::Run { config, session }),
+        }
+    }
+}
+
+fn read_validate(more: &[String]) -> Call {
+    match options(more) {
+        Ok((config, false)) => Call::Validate(config),
+        Ok(_) => Call::Wrong,
+        Err(other) => other,
     }
 }
 

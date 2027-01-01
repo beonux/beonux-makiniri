@@ -6,7 +6,7 @@
 //! costs a few allocations however many windows there are, where cloning
 //! a strip costs two per column; reading it back is rare.
 
-use super::{Column, Loose, Rect, Strip, Width, WindowId};
+use super::{Column, Loose, Rect, Rows, Strip, Width, WindowId};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct StripHead {
@@ -30,6 +30,34 @@ struct ColumnHead {
     rows: usize,
 }
 
+impl From<&Strip> for StripHead {
+    fn from(strip: &Strip) -> Self {
+        Self {
+            viewport: strip.viewport,
+            gap: strip.gap,
+            focus: strip.focus,
+            view_x: strip.view_x,
+            home: strip.home,
+            columns: strip.columns.len(),
+            loose: strip.loose.len(),
+            on_loose: strip.on_loose,
+            pin: strip.pin,
+        }
+    }
+}
+
+impl From<&Column> for ColumnHead {
+    fn from(column: &Column) -> Self {
+        Self {
+            active: column.active,
+            width: column.width,
+            extent: column.extent,
+            tabbed: column.tabbed,
+            rows: column.len(),
+        }
+    }
+}
+
 /// Strips in the order pushed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Flat {
@@ -50,28 +78,18 @@ impl Flat {
 
     /// Write `strip` after the ones already pushed.
     pub fn push(&mut self, strip: &Strip) {
-        self.strips.push(StripHead {
-            viewport: strip.viewport,
-            gap: strip.gap,
-            focus: strip.focus,
-            view_x: strip.view_x,
-            home: strip.home,
-            columns: strip.columns.len(),
-            loose: strip.loose.len(),
-            on_loose: strip.on_loose,
-            pin: strip.pin,
-        });
+        self.strips.push(StripHead::from(strip));
         self.loose.extend(&strip.loose);
+        self.columns.reserve(strip.columns.len());
+        self.rows.reserve(strip.columns.len());
         for column in &strip.columns {
-            self.columns.push(ColumnHead {
-                active: column.active,
-                width: column.width,
-                extent: column.extent,
-                tabbed: column.tabbed,
-                rows: column.windows.len(),
-            });
-            let rows = column.windows.iter().copied().zip(column.weights.iter().copied());
-            self.rows.extend(rows);
+            self.columns.push(ColumnHead::from(column));
+            match &column.rows {
+                Rows::One(w) => self.rows.push((*w, 1.0)),
+                Rows::Stack(windows, weights) => {
+                    self.rows.extend(windows.iter().copied().zip(weights.iter().copied()));
+                }
+            }
         }
     }
 
@@ -104,11 +122,10 @@ impl Flat {
                     .map(|c| {
                         let (windows, weights) = rows.by_ref().take(c.rows).copied().unzip();
                         Column {
-                            windows,
+                            rows: Rows::from_parts(windows, weights),
                             active: c.active,
                             width: c.width,
                             extent: c.extent,
-                            weights,
                             tabbed: c.tabbed,
                         }
                     })

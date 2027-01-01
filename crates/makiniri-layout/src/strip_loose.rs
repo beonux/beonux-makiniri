@@ -144,14 +144,14 @@ pub(crate) struct Group {
 impl Group {
     /// Every window of the group.
     pub(crate) fn ids(&self) -> impl Iterator<Item = WindowId> + '_ {
-        let tiled = self.column.iter().flat_map(|c| c.windows.iter().copied());
+        let tiled = self.column.iter().flat_map(|c| c.windows().iter().copied());
         tiled.chain(self.loose.iter().map(|l| l.window))
     }
 
     /// Forget `window`; its dialogs then belong to what it belonged to.
     pub(crate) fn forget(&mut self, window: WindowId) {
         forget(&mut self.loose, window);
-        self.column.take_if(|c| c.windows == [window]);
+        self.column.take_if(|c| c.windows() == [window]);
     }
 }
 
@@ -378,8 +378,8 @@ impl Strip {
             return self.take_group(window);
         }
         let column = self.take_focused();
-        let windows = column.iter().flat_map(|c| c.windows.clone());
-        let loose = windows.flat_map(|w| self.take_loose(w)).collect();
+        let windows: Vec<WindowId> = column.iter().flat_map(|c| c.windows().iter().copied()).collect();
+        let loose = windows.into_iter().flat_map(|w| self.take_loose(w)).collect();
         self.uncover();
         Group { column, loose }
     }

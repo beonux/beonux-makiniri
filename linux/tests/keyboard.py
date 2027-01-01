@@ -66,33 +66,39 @@ def opened(device):
     time.sleep(0.2)  # it reads what the device can do
 
 
+def _set_bits(device, request, codes):
+    """Enable a sequence of uinput capability bits."""
+    for code in codes:
+        fcntl.ioctl(device, request, code)
+
+
+def _setup_device(device, name, keys, axes, places, direct, lights, switches):
+    """Configure a virtual uinput device before creating it."""
+    _set_bits(device, UI_SET_EVBIT, (EV_KEY, EV_REL)[: 1 + bool(axes)])
+    _set_bits(device, UI_SET_KEYBIT, keys)
+    _set_bits(device, UI_SET_RELBIT, axes)
+    if lights:
+        fcntl.ioctl(device, UI_SET_EVBIT, EV_LED)
+        _set_bits(device, UI_SET_LEDBIT, lights)
+    if switches:
+        fcntl.ioctl(device, UI_SET_EVBIT, EV_SW)
+        _set_bits(device, UI_SET_SWBIT, switches)
+    if direct:
+        fcntl.ioctl(device, UI_SET_PROPBIT, 1)  # the fingers are on the picture
+    if places:
+        fcntl.ioctl(device, UI_SET_EVBIT, EV_ABS)
+        for axis in places:
+            fcntl.ioctl(device, UI_SET_ABSBIT, axis)
+            fcntl.ioctl(device, UI_ABS_SETUP, struct.pack("=HH6i", axis, 0, 0, 0, 4 if axis == SLOT else FAR, 0, 0, 0))
+    fcntl.ioctl(device, UI_DEV_SETUP, struct.pack("=4H80sI", 3, 1, 1, 1, name, 0))
+    fcntl.ioctl(device, UI_DEV_CREATE)
+
+
 @contextlib.contextmanager
 def plugged(name, keys, axes=(), places=(), direct=False, lights=(), switches=()):
     """Plug a device in, and give the function that sends its events."""
     with open("/dev/uinput", "wb", buffering=0) as device:
-        for kind in (EV_KEY, EV_REL)[: 1 + bool(axes)]:
-            fcntl.ioctl(device, UI_SET_EVBIT, kind)
-        for code in keys:
-            fcntl.ioctl(device, UI_SET_KEYBIT, code)
-        for axis in axes:
-            fcntl.ioctl(device, UI_SET_RELBIT, axis)
-        if lights:
-            fcntl.ioctl(device, UI_SET_EVBIT, EV_LED)
-        for light in lights:
-            fcntl.ioctl(device, UI_SET_LEDBIT, light)
-        if switches:
-            fcntl.ioctl(device, UI_SET_EVBIT, EV_SW)
-        for switch in switches:
-            fcntl.ioctl(device, UI_SET_SWBIT, switch)
-        if direct:
-            fcntl.ioctl(device, UI_SET_PROPBIT, 1)  # the fingers are on the picture
-        if places:
-            fcntl.ioctl(device, UI_SET_EVBIT, EV_ABS)
-        for axis in places:
-            fcntl.ioctl(device, UI_SET_ABSBIT, axis)
-            fcntl.ioctl(device, UI_ABS_SETUP, struct.pack("=HH6i", axis, 0, 0, 0, 4 if axis == SLOT else FAR, 0, 0, 0))
-        fcntl.ioctl(device, UI_DEV_SETUP, struct.pack("=4H80sI", 3, 1, 1, 1, name, 0))
-        fcntl.ioctl(device, UI_DEV_CREATE)
+        _setup_device(device, name, keys, axes, places, direct, lights, switches)
         opened(device)
 
         def send(kind, code, value):
@@ -176,104 +182,129 @@ SLOT, FINGER, ACROSS, DOWN, KIND = 47, 57, 53, 54, 55
 TOUCH, TOOLS = 0x14A, {1: 0x145, 2: 0x14D, 3: 0x14E, 4: 0x14F}
 
 
+def _glass_tap(send, right, down, seconds=0.05, to=None):
+    """Down, perhaps along to another place, and up."""
+    for step, (x, y) in enumerate([(right, down), to or (right, down)]):
+        number = ((EV_ABS, SLOT, 0), (EV_ABS, FINGER, 7), (EV_KEY, TOUCH, 1)) if not step else ()
+        where = [
+            (EV_ABS, axis, round(share * FAR))
+            for share, axes in ((x, (ACROSS, 0)), (y, (DOWN, 1)))
+            for axis in axes
+        ]
+        for event in (*number, *where, (EV_SYN, 0, 0)):
+            send(*event)
+        time.sleep(seconds)
+    for event in ((EV_ABS, FINGER, -1), (EV_KEY, TOUCH, 0), (EV_SYN, 0, 0)):
+        send(*event)
+
+
+def _glass_finger_step(send, at, step, steps, start, right, down):
+    """Emit one finger's position or lift for one step of a hand gesture."""
+    part = min(step, steps) / steps
+    send(EV_ABS, SLOT, at)
+    if step in (0, steps + 1):
+        send(EV_ABS, FINGER, 20 + at if not step else -1)
+    if step <= steps:
+        send(EV_ABS, ACROSS, round((start + at * 0.06 + right * part) * FAR))
+        send(EV_ABS, DOWN, round((0.5 + down * part) * FAR))
+    if not step:
+        # As with a real hand, they do not come at the same moment.
+        send(EV_KEY, TOUCH, 1)
+        send(EV_SYN, 0, 0)
+        time.sleep(0.02)
+
+
+def _glass_hand(send, fingers, right=0, down=0, steps=30, start=0.4):
+    """Fingers side by side, from `start`, over shares of the screen."""
+    for step in range(steps + 2):
+        for at in range(fingers):
+            _glass_finger_step(send, at, step, steps, start, right, down)
+        send(EV_KEY, TOUCH, int(step <= steps))
+        send(EV_SYN, 0, 0)
+        time.sleep(0.01)
+    time.sleep(0.4)
+
+
+def _glass_palm(send, right, down):
+    """A finger comes down, and turns out to be the side of the hand."""
+    for event in (
+        (EV_ABS, SLOT, 0), (EV_ABS, FINGER, 9), (EV_ABS, ACROSS, round(right * FAR)),
+        (EV_ABS, DOWN, round(down * FAR)), (EV_KEY, TOUCH, 1), (EV_SYN, 0, 0),
+    ):  # fmt: skip
+        send(*event)
+    time.sleep(0.1)
+    for event in ((EV_ABS, KIND, 2), (EV_SYN, 0, 0)):
+        send(*event)
+    time.sleep(0.1)
+    for event in ((EV_ABS, KIND, 0), (EV_ABS, FINGER, -1), (EV_KEY, TOUCH, 0), (EV_SYN, 0, 0)):
+        send(*event)
+
+
 @contextlib.contextmanager
 def glass():
     """Give the function that puts a finger on the screen, as shares of it."""
     with plugged(b"Beonux test glass", (TOUCH,), (), (0, 1, SLOT, FINGER, ACROSS, DOWN, KIND), direct=True) as send:
-
         def tap(right, down, seconds=0.05, to=None):
-            """Down, perhaps along to another place, and up."""
-            for step, (x, y) in enumerate([(right, down), to or (right, down)]):
-                number = ((EV_ABS, SLOT, 0), (EV_ABS, FINGER, 7), (EV_KEY, TOUCH, 1)) if not step else ()
-                where = [(kind, axis, round(share * FAR)) for share, axes in ((x, (ACROSS, 0)), (y, (DOWN, 1)))
-                         for kind, axis in ((EV_ABS, a) for a in axes)]  # fmt: skip
-                for event in (*number, *where, (EV_SYN, 0, 0)):
-                    send(*event)
-                time.sleep(seconds)
-            for event in ((EV_ABS, FINGER, -1), (EV_KEY, TOUCH, 0), (EV_SYN, 0, 0)):
-                send(*event)
+            _glass_tap(send, right, down, seconds, to)
 
-        def hand(fingers, right=0, down=0, steps=30, start=0.4):
-            """Fingers side by side, from `start`, over shares of the screen."""
-            for step in range(steps + 2):
-                part = min(step, steps) / steps
-                for at in range(fingers):
-                    send(EV_ABS, SLOT, at)
-                    if step in (0, steps + 1):
-                        send(EV_ABS, FINGER, 20 + at if not step else -1)
-                    if step <= steps:
-                        send(EV_ABS, ACROSS, round((start + at * 0.06 + right * part) * FAR))
-                        send(EV_ABS, DOWN, round((0.5 + down * part) * FAR))
-                    if not step:
-                        # As with a real hand, they do not come at the same moment.
-                        send(EV_KEY, TOUCH, 1)
-                        send(EV_SYN, 0, 0)
-                        time.sleep(0.02)
-                send(EV_KEY, TOUCH, int(step <= steps))
-                send(EV_SYN, 0, 0)
-                time.sleep(0.01)
-            time.sleep(0.4)
-
-        def palm(right, down):
-            """A finger comes down, and turns out to be the side of the hand."""
-            for event in ((EV_ABS, SLOT, 0), (EV_ABS, FINGER, 9), (EV_ABS, ACROSS, round(right * FAR)),
-                          (EV_ABS, DOWN, round(down * FAR)), (EV_KEY, TOUCH, 1), (EV_SYN, 0, 0)):  # fmt: skip
-                send(*event)
-            time.sleep(0.1)
-            for event in ((EV_ABS, KIND, 2), (EV_SYN, 0, 0)):
-                send(*event)
-            time.sleep(0.1)
-            for event in ((EV_ABS, KIND, 0), (EV_ABS, FINGER, -1), (EV_KEY, TOUCH, 0), (EV_SYN, 0, 0)):
-                send(*event)
-
-        tap.hand, tap.palm = hand, palm
+        tap.hand = lambda *args, **kwargs: _glass_hand(send, *args, **kwargs)
+        tap.palm = lambda right, down: _glass_palm(send, right, down)
         yield tap
+
+
+def _setup_touchpad(device):
+    """Configure a virtual multitouch pad of 100 by 80 mm."""
+    for request, codes in (
+        (UI_SET_EVBIT, (EV_KEY, EV_ABS)),
+        (UI_SET_KEYBIT, (0x110, 0x111, TOUCH, *TOOLS.values())),
+        (UI_SET_ABSBIT, (0, 1, SLOT, FINGER, ACROSS, DOWN)),
+        (UI_SET_PROPBIT, (0,)),
+    ):
+        _set_bits(device, request, codes)
+    for axis, most, fine in (
+        (0, 4000, 40), (1, 3200, 40), (SLOT, 4, 0), (FINGER, 65535, 0), (ACROSS, 4000, 40), (DOWN, 3200, 40),
+    ):  # fmt: skip
+        fcntl.ioctl(device, UI_ABS_SETUP, struct.pack("=HH6i", axis, 0, 0, 0, most, 0, 0, fine))
+    fcntl.ioctl(device, UI_DEV_SETUP, struct.pack("=4H80sI", 3, 1, 1, 1, b"Beonux test touchpad", 0))
+    fcntl.ioctl(device, UI_DEV_CREATE)
+    time.sleep(1)
+
+
+def _pad_places(ways, share):
+    """Interpolated finger positions at `share` along each stroke."""
+    for at, (start, end) in enumerate(ways):
+        here = [round(a + (b - a) * share) for a, b in zip(start, end)]
+        yield from ((EV_ABS, SLOT, at), (EV_ABS, ACROSS, here[0]), (EV_ABS, DOWN, here[1]))
+
+
+def _pad_move(send, ways, steps=30, rest=0.1):
+    """Each finger goes from one place to another, in tenths of a millimetre times four."""
+    for at in range(len(ways)):
+        send(
+            (EV_ABS, SLOT, at), (EV_ABS, FINGER, 100 + at), *list(_pad_places(ways[: at + 1], 0))[-2:],
+            (EV_KEY, TOUCH, 1), *((EV_KEY, tool, int(n == at + 1)) for n, tool in TOOLS.items()),
+        )
+    time.sleep(rest)
+    for step in range(1, steps + 1):
+        send(*_pad_places(ways, step / steps))
+    time.sleep(rest)
+    up = [event for at in range(len(ways)) for event in ((EV_ABS, SLOT, at), (EV_ABS, FINGER, -1))]
+    send(*up, (EV_KEY, TOUCH, 0), *((EV_KEY, tool, 0) for tool in TOOLS.values()))
+    time.sleep(0.4)
 
 
 @contextlib.contextmanager
 def touchpad():
     """Give the function that moves fingers over a pad of 100 by 80 mm."""
     with open("/dev/uinput", "wb", buffering=0) as device:
-        for request, codes in (
-            (UI_SET_EVBIT, (EV_KEY, EV_ABS)),
-            (UI_SET_KEYBIT, (0x110, 0x111, TOUCH, *TOOLS.values())),
-            (UI_SET_ABSBIT, (0, 1, SLOT, FINGER, ACROSS, DOWN)),
-            (UI_SET_PROPBIT, (0,)),
-        ):
-            for code in codes:
-                fcntl.ioctl(device, request, code)
-        for axis, most, fine in (
-            (0, 4000, 40), (1, 3200, 40), (SLOT, 4, 0), (FINGER, 65535, 0), (ACROSS, 4000, 40), (DOWN, 3200, 40),
-        ):  # fmt: skip
-            fcntl.ioctl(device, UI_ABS_SETUP, struct.pack("=HH6i", axis, 0, 0, 0, most, 0, 0, fine))
-        fcntl.ioctl(device, UI_DEV_SETUP, struct.pack("=4H80sI", 3, 1, 1, 1, b"Beonux test touchpad", 0))
-        fcntl.ioctl(device, UI_DEV_CREATE)
-        time.sleep(1)
+        _setup_touchpad(device)
 
         def send(*events):
             for kind, code, value in (*events, (EV_SYN, 0, 0)):
                 device.write(struct.pack("@llHHi", 0, 0, kind, code, value))
             time.sleep(0.01)
 
-        def places(ways, share):
-            for at, (start, end) in enumerate(ways):
-                here = [round(a + (b - a) * share) for a, b in zip(start, end)]
-                yield from ((EV_ABS, SLOT, at), (EV_ABS, ACROSS, here[0]), (EV_ABS, DOWN, here[1]))
-
-        def move(*ways, steps=30, rest=0.1):
-            """Each finger goes from one place to another, in tenths of a millimetre times four."""
-            for at in range(len(ways)):
-                send((EV_ABS, SLOT, at), (EV_ABS, FINGER, 100 + at), *list(places(ways[: at + 1], 0))[-2:],
-                     (EV_KEY, TOUCH, 1), *((EV_KEY, tool, int(n == at + 1)) for n, tool in TOOLS.items()))  # fmt: skip
-            time.sleep(rest)
-            for step in range(1, steps + 1):
-                send(*places(ways, step / steps))
-            time.sleep(rest)
-            up = [event for at in range(len(ways)) for event in ((EV_ABS, SLOT, at), (EV_ABS, FINGER, -1))]
-            send(*up, (EV_KEY, TOUCH, 0), *((EV_KEY, tool, 0) for tool in TOOLS.values()))
-            time.sleep(0.4)
-
         try:
-            yield move
+            yield lambda *ways, steps=30, rest=0.1: _pad_move(send, ways, steps, rest)
         finally:
             fcntl.ioctl(device, UI_DEV_DESTROY)

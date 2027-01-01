@@ -432,3 +432,28 @@ fn a_column_to_the_edges_covers_the_viewport_and_ends_with_a_width() {
         "an unknown window changes nothing"
     );
 }
+
+#[test]
+fn a_three_row_stack_on_a_shorter_screen_keeps_two_rows() {
+    let mut s = Strip::new(SCREEN, 12.0);
+    s.open(WindowId(1));
+    s.open(WindowId(2));
+    s.consume_or_expel(true);
+    s.open(WindowId(3));
+    s.consume_or_expel(true);
+    // Gap is 12: 2 rows need 3*12 + 2 = 38, 3 rows need 4*12 + 3 = 51.
+    s.reframe(
+        Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1200.0,
+            h: 44.0,
+        },
+        12.0,
+    );
+    assert_eq!((s.len(), s.windows()), (2, 3));
+    // Reframing back to full height keeps the surviving 2-row stack intact.
+    s.reframe(SCREEN, 12.0);
+    assert_eq!((s.len(), s.windows()), (2, 3));
+    s.check().unwrap();
+}

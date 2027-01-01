@@ -4,6 +4,13 @@
 use super::{Mark, Output, Pill, State, Window, Workspace, awake, chosen, failed, keys, text_wanted, touched, used};
 use crate::json::{Value, parse};
 use crate::{Action, Request};
+use alloc::{
+    borrow::ToOwned,
+    format,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 
 fn state() -> State {
     let output = Output {
@@ -99,6 +106,10 @@ fn the_shell_hears_how_the_work_in_a_window_stands() {
     assert_eq!(list(Value::Null), [Value::Null]);
     let line = r#"{"WindowActionChosen":{"id":8,"action":"approve"}}"#;
     assert_eq!(chosen(8, "approve"), line);
+}
+
+#[test]
+fn the_shell_hears_shortcuts_touch_and_awake_events() {
     let line = r#"{"BeonuxShortcutUsed":{"keys":"Super+C","title":null}}"#;
     assert_eq!(used("Super+C", None), line);
     let line = r#"{"BeonuxShortcutUsed":{"keys":"Super+Q","title":"Close"}}"#;
@@ -109,6 +120,10 @@ fn the_shell_hears_how_the_work_in_a_window_stands() {
     assert_eq!(awake(Some("org.beonux.Video")), film);
     assert_eq!(awake(None), r#"{"BeonuxAwake":{"app":null}}"#);
     assert_eq!(text_wanted(true), r#"{"BeonuxTextWanted":{"wanted":true}}"#);
+}
+
+#[test]
+fn the_shell_hears_keyboard_keys_and_off_desktop_errors() {
     let line = r#"{"Ok":{"BeonuxKeys":{"layout":"German","layouts":2,"keys":[{"code":16,"says":["q","","^",""],"waits":[false,false,true,false]}]}}}"#;
     assert_eq!(
         keys(

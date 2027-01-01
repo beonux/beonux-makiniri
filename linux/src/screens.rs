@@ -47,6 +47,15 @@ fn turn(output: &Output) -> u8 {
     at.and_then(|at| u8::try_from(at).ok()).unwrap_or(0)
 }
 
+type ModeWish = (i32, i32, Option<f64>);
+
+fn wayland_mode((w, h, refresh, _): (i32, i32, i32, bool)) -> Mode {
+    Mode {
+        size: (w, h).into(),
+        refresh,
+    }
+}
+
 /// The size, the turn and the scale of an output.
 fn state(output: &Output) -> (Option<Mode>, Transform, Scale) {
     (
@@ -117,8 +126,25 @@ impl Wm {
     /// else ours. The last wish counts. Its mode comes back.
     pub fn shape(&self, output: &Output, info: &connector::Info) -> Option<DrmMode> {
         let about = output.physical_properties();
+        let (size, scale, turn) = self.shape_wishes(&output.name(), &about);
+        let modes: Vec<_> = info.modes().iter().map(plain_mode).collect();
+        let best = plain::best_mode(&modes)?;
+        let at = size.and_then(|wish| plain::mode_like(&modes, wish)).unwrap_or(best);
+        let (w, h, ..) = modes[at];
+        let scale = scale.unwrap_or_else(|| plain::scale((w, h), (about.size.w, about.size.h)));
+        output.change_current_state(
+            Some(wayland_mode(modes[at])),
+            Some(turned(turn)),
+            Some(Scale::Fractional(scale)),
+            None,
+        );
+        output.set_preferred(wayland_mode(modes[best]));
+        info.modes().get(at).copied()
+    }
+
+    fn shape_wishes(&self, name: &str, about: &PhysicalProperties) -> (Option<ModeWish>, Option<f64>, u8) {
         let (mut size, mut scale, mut turn) = (None, None, 0);
-        for wish in self.wishes_for(&output.name(), &about) {
+        for wish in self.wishes_for(name, about) {
             match wish {
                 Shape::Mode(wish) => size = *wish,
                 Shape::Scale(wish) => scale = *wish,
@@ -126,23 +152,7 @@ impl Wm {
                 Shape::Place(_) | Shape::On(_) => {}
             }
         }
-        let modes: Vec<_> = info.modes().iter().map(plain_mode).collect();
-        let best = plain::best_mode(&modes)?;
-        let at = size.and_then(|wish| plain::mode_like(&modes, wish)).unwrap_or(best);
-        let wayland = |(w, h, refresh, _): (i32, i32, i32, bool)| Mode {
-            size: (w, h).into(),
-            refresh,
-        };
-        let (w, h, ..) = modes[at];
-        let scale = scale.unwrap_or_else(|| plain::scale((w, h), (about.size.w, about.size.h)));
-        output.change_current_state(
-            Some(wayland(modes[at])),
-            Some(turned(turn)),
-            Some(Scale::Fractional(scale)),
-            None,
-        );
-        output.set_preferred(wayland(modes[best]));
-        info.modes().get(at).copied()
+        (size, scale, turn)
     }
 
     /// Give every screen the size and scale that is wished for now.

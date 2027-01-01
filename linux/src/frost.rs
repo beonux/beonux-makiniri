@@ -86,6 +86,21 @@ fn parts(region: &RegionAttributes, size: Size<i32, Logical>) -> Vec<Rectangle<i
     parts
 }
 
+fn blur_parts(surface: &WlSurface, size: Size<i32, Logical>) -> Option<(Vec<Rectangle<i32, Logical>>, CommitCounter)> {
+    with_states(surface, |states| {
+        let mut state = states.cached_state.get::<BackgroundEffectSurfaceCachedState>();
+        let parts = parts(state.current().blur_region.as_ref()?, size);
+        let asked = states.data_map.get_or_insert_threadsafe(Asked::default);
+        let mut asked = asked.0.lock().ok()?;
+        let plain: Vec<_> = parts.iter().map(plain_of).collect();
+        if asked.0 != plain {
+            asked.0 = plain;
+            asked.1.increment();
+        }
+        Some((parts, asked.1))
+    })
+}
+
 impl Frost {
     /// What `surface`, drawn at `at`, asks for.
     pub fn behind(
@@ -95,18 +110,7 @@ impl Frost {
         corners: Option<Corners>,
     ) -> Option<Self> {
         let size = with_renderer_surface_state(surface, |state| state.surface_size())??;
-        let (parts, commit) = with_states(surface, |states| {
-            let mut state = states.cached_state.get::<BackgroundEffectSurfaceCachedState>();
-            let parts = parts(state.current().blur_region.as_ref()?, size);
-            let asked = states.data_map.get_or_insert_threadsafe(Asked::default);
-            let mut asked = asked.0.lock().ok()?;
-            let plain: Vec<_> = parts.iter().map(plain_of).collect();
-            if asked.0 != plain {
-                asked.0 = plain;
-                asked.1.increment();
-            }
-            Some((parts, asked.1))
-        })?;
+        let (parts, commit) = blur_parts(surface, size)?;
         let whole = parts.iter().copied().reduce(Rectangle::merge)?;
         let area: Rectangle<i32, Physical> = whole.to_physical_precise_round(scale);
         let seen = |part: &Rectangle<i32, Logical>| {

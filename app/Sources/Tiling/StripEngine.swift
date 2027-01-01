@@ -53,6 +53,7 @@ final class StripEngine {
     private let input = Pipe()
     private let output = Pipe()
     private var pending = Data()
+    private var readOffset = 0
     /// How long one command may take, the engine's start included on a
     /// slow, cold Mac; the model answers in microseconds.
     static let patience: UInt64 = 2_000_000_000
@@ -101,9 +102,9 @@ final class StripEngine {
         let words = line.split(separator: " ")
         guard let kind = words.first else { return }
         if kind == "frame", words.count == 6 {
-            let num = words.dropFirst().compactMap { Double($0) }
-            guard num.count == 5 else { return }
-            state.frames.append((Int(num[0]), CGRect(x: num[1], y: num[2], width: num[3], height: num[4])))
+            guard let id = Int(words[1]), let x = Double(words[2]), let y = Double(words[3]),
+                  let width = Double(words[4]), let height = Double(words[5]) else { return }
+            state.frames.append((id, CGRect(x: x, y: y, width: width, height: height)))
         } else if kind == "focus", words.count == 2 {
             state.focus = Int(words[1])
         } else if kind == "workspace", words.count == 4, let index = Int(words[1]), let count = Int(words[2]) {
@@ -134,9 +135,14 @@ final class StripEngine {
     /// `deadline` pass, when it is stopped (`hung`). One call per chunk
     /// the pipe delivers, so the depth stays small.
     private func readLine(by deadline: UInt64) -> String? {
-        if let end = pending.firstIndex(of: UInt8(ascii: "\n")) {
-            defer { pending.removeSubrange(...end) }
-            return String(bytes: pending[..<end], encoding: .utf8)
+        if let end = pending[readOffset...].firstIndex(of: UInt8(ascii: "\n")) {
+            let line = String(bytes: pending[readOffset..<end], encoding: .utf8)
+            readOffset = end + 1
+            if readOffset == pending.count {
+                pending.removeAll(keepingCapacity: true)
+                readOffset = 0
+            }
+            return line
         }
         guard Self.wait(output.fileHandleForReading.fileDescriptor, until: deadline) else {
             hung = true

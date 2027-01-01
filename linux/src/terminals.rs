@@ -116,16 +116,20 @@ fn has_terminal(pid: i32, has_window: &impl Fn(i32) -> bool) -> Option<bool> {
 /// What a window is, from what is known of it. Any program can call itself
 /// System Settings, so such a name opens nothing that holds a terminal.
 fn judge(is_secret: bool, is_persons: bool, is_named: bool, holds: impl FnOnce() -> Option<bool>) -> Kind {
-    if is_secret || is_persons && is_named {
+    if is_secret || (is_persons && is_named) {
         return Kind::Hidden;
     }
     if is_named {
         return Kind::Terminal;
     }
-    match holds() {
-        Some(false) if is_persons => Kind::Persons,
-        Some(false) => Kind::Open,
-        Some(true) if !is_persons => Kind::Terminal,
+    judge_held(is_persons, holds())
+}
+
+fn judge_held(is_persons: bool, held: Option<bool>) -> Kind {
+    match (held, is_persons) {
+        (Some(false), true) => Kind::Persons,
+        (Some(false), false) => Kind::Open,
+        (Some(true), false) => Kind::Terminal,
         _ => Kind::Hidden,
     }
 }
@@ -173,22 +177,33 @@ impl Wm {
     /// The agent would like to see this terminal, and to use it if it may use
     /// the desktop. It hears `asking` until the person has answered.
     pub fn agent_asks_terminal(&mut self, id: u64, window: u64) -> Result<(), No> {
-        let known = u32::try_from(window).ok().filter(|w| self.windows.contains_key(w));
-        let window = known.ok_or(("no_window", "there is no such window"))?;
-        let agents = &self.agents;
-        if agents.asker == id && agents.terminals.is_refused(window) {
+        let window = u32::try_from(window)
+            .ok()
+            .filter(|w| self.windows.contains_key(w))
+            .ok_or(("no_window", "there is no such window"))?;
+        if self.agents.asker == id && self.agents.terminals.is_refused(window) {
             return Err((
                 "no_terminal",
                 "the person did not allow this terminal. Do not ask again",
             ));
         }
         self.agent_may(id)?;
-        match self.kind_of(window) {
-            Kind::Open => return Ok(()),
-            Kind::Terminal if self.agents.terminals.may(window) => return Ok(()),
-            Kind::Terminal => {}
-            Kind::Persons | Kind::Hidden => return Err(("off_limits", "only a person uses this window")),
+        if !self.needs_terminal_question(window)? {
+            return Ok(());
         }
+        self.ask_for_terminal(window)
+    }
+
+    fn needs_terminal_question(&self, window: u32) -> Result<bool, No> {
+        match self.kind_of(window) {
+            Kind::Open => Ok(false),
+            Kind::Terminal if self.agents.terminals.may(window) => Ok(false),
+            Kind::Terminal => Ok(true),
+            Kind::Persons | Kind::Hidden => Err(("off_limits", "only a person uses this window")),
+        }
+    }
+
+    fn ask_for_terminal(&mut self, window: u32) -> Result<(), No> {
         if self.desk.in_overview() || self.desk.is_aside() {
             return Err(("no_window", "the person looks at all windows, or at the desktop"));
         }

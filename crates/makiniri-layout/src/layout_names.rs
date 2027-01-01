@@ -37,14 +37,7 @@ impl Layout {
     /// More than nine names, one repeated, or one that is a number.
     pub fn set_names(&mut self, words: &[&str]) -> Result<(), String> {
         valid(words)?;
-        let display = &mut self.displays[0];
-        let had = self.names.len();
-        for _ in had..words.len() {
-            let empty = display.workspaces[0].empty_like();
-            display.workspaces.insert(had, empty);
-            display.active += usize::from(display.active >= had);
-            display.previous = display.previous.map(|p| p + usize::from(p >= had));
-        }
+        insert_named_slots(&mut self.displays[0], self.names.len(), words.len());
         self.names = words.iter().map(|w| (*w).to_owned()).collect();
         self.tidy();
         Ok(())
@@ -70,17 +63,8 @@ impl Layout {
     /// # Errors
     /// Neither a number nor a name given.
     pub fn focus_workspace_word(&mut self, args: &[&str]) -> Result<(), String> {
-        // niri's focus-workspace N: past the last, the empty one at the end.
-        let (display, at) = match self.target(args)? {
-            Target::Number(number) => (
-                self.focus,
-                number.clamp(1, self.displays[self.focus].workspaces.len()) - 1,
-            ),
-            Target::Named(at) => (0, at),
-        };
-        // niri's workspace-auto-back-and-forth: the one shown asked for
-        // again goes back to the one shown before it.
-        if self.options.back_and_forth && display == self.focus && at == self.displays[display].active {
+        let (display, at) = self.resolve_workspace(args)?;
+        if self.is_back_and_forth(display, at) {
             self.focus_workspace_previous();
             return Ok(());
         }
@@ -88,6 +72,23 @@ impl Layout {
         self.displays[display].show(at);
         self.tidy();
         Ok(())
+    }
+
+    // niri's workspace-auto-back-and-forth: the one shown asked for
+    // again goes back to the one shown before it.
+    fn is_back_and_forth(&self, display: usize, at: usize) -> bool {
+        self.options.back_and_forth && display == self.focus && at == self.displays[display].active
+    }
+
+    fn resolve_workspace(&self, args: &[&str]) -> Result<(usize, usize), String> {
+        // niri's focus-workspace N: past the last, the empty one at the end.
+        Ok(match self.target(args)? {
+            Target::Number(number) => (
+                self.focus,
+                number.clamp(1, self.displays[self.focus].workspaces.len()) - 1,
+            ),
+            Target::Named(at) => (0, at),
+        })
     }
 
     /// `move-to-workspace N|NAME`: a named one may be on another display.
@@ -132,6 +133,15 @@ impl Layout {
             };
             named.map(Target::Named).ok_or(error + ", or a workspace's name")
         })
+    }
+}
+
+fn insert_named_slots(display: &mut super::Display, had: usize, want: usize) {
+    for _ in had..want {
+        let empty = display.workspaces[0].empty_like();
+        display.workspaces.insert(had, empty);
+        display.active += usize::from(display.active >= had);
+        display.previous = display.previous.map(|p| p + usize::from(p >= had));
     }
 }
 

@@ -99,22 +99,26 @@ impl Share {
     }
 
     fn tell(&mut self, window: &Listed) {
-        let Some(told) = self.told.get(&window.id) else {
-            let handle = self.list.new_toplevel_with_identifier::<Wm>(
-                window.title.as_str(),
-                window.app.as_str(),
-                // The number that `makiniri windows` gives. The shell finds the picture of a window by it, and it is never
-                // given again.
-                window.id.to_string(),
-            );
-            self.told.insert(window.id, handle);
+        if let Some(told) = self.told.get(&window.id) {
+            if told.title() != window.title || told.app_id() != window.app {
+                told.send_title(&window.title);
+                told.send_app_id(&window.app);
+                told.send_done();
+            }
             return;
-        };
-        if told.title() != window.title || told.app_id() != window.app {
-            told.send_title(&window.title);
-            told.send_app_id(&window.app);
-            told.send_done();
         }
+        self.register_window(window);
+    }
+
+    fn register_window(&mut self, window: &Listed) {
+        let handle = self.list.new_toplevel_with_identifier::<Wm>(
+            window.title.as_str(),
+            window.app.as_str(),
+            // The number that `makiniri windows` gives. The shell finds the picture of a window by it, and it is never
+            // given again.
+            window.id.to_string(),
+        );
+        self.told.insert(window.id, handle);
     }
 }
 
@@ -236,20 +240,20 @@ impl Wm {
             Of::Window(_) if hidden => None,
             // Black, so that the other side sees that something is kept back.
             Of::Window(id) if self.is_veiled(&self.setup.veil.shared, *id) => Some(Vec::new()),
-            Of::Window(id) => {
-                let window = self.windows.get(id)?;
-                let mut pieces = match self.desk.place_of(*id) {
-                    Some((_, [x, y, _, _])) if pointer => {
-                        self.pointer_pieces(&mut card.renderer, (x, y).into(), form.2)
-                    }
-                    _ => Vec::new(),
-                };
-                // A picture has no clear corners, so the window keeps its own.
-                let area = (Rectangle::from_size(window.geometry().size), 0);
-                pieces.extend(window_pieces(&mut card.renderer, &card.shaders, window, area, form.2));
-                Some(pieces)
-            }
+            Of::Window(id) => self.shared_window_pieces(card, *id, form, pointer),
         }
+    }
+
+    fn shared_window_pieces(&self, card: &mut Card, id: u32, form: Form, pointer: bool) -> Option<Vec<Piece>> {
+        let window = self.windows.get(&id)?;
+        let mut pieces = match self.desk.place_of(id) {
+            Some((_, [x, y, _, _])) if pointer => self.pointer_pieces(&mut card.renderer, (x, y).into(), form.2),
+            _ => Vec::new(),
+        };
+        // A picture has no clear corners, so the window keeps its own.
+        let area = (Rectangle::from_size(window.geometry().size), 0);
+        pieces.extend(window_pieces(&mut card.renderer, &card.shaders, window, area, form.2));
+        Some(pieces)
     }
 
     /// A window that is shared goes on drawing, also where nobody sees it.

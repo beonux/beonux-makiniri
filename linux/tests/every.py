@@ -68,35 +68,46 @@ def spans(numbers):
     return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in found)
 
 
-def main():
-    """Build, test, count."""
-    floor = float(sys.argv[1])
-    (program,), units = built("build"), built("test", "--no-run")
-    with tempfile.TemporaryDirectory() as folder:
-        os.chmod(folder, 0o777)  # the screen tests run as root
-        counts = f"LLVM_PROFILE_FILE={folder}/%p%c.profraw"
-        runs = [[unit, "-q"] for unit in units]
-        runs += [["sudo", "env", counts, sys.executable, str(test), program] for test in sorted(HERE.glob("*_test.py"))]
-        failed = []
-        for run in runs:
-            print("==", pathlib.Path(run[-2] if run[0] == "sudo" else run[0]).name, flush=True)
-            if subprocess.run(["env", counts, *run], cwd=HERE).returncode:
-                failed.append(run)
-        subprocess.run(["sudo", "chmod", "-R", "a+r", folder], check=True)
-        merged = f"{folder}/all.profdata"
-        raw = map(str, pathlib.Path(folder).glob("*.profraw"))
-        out(str(tools() / "llvm-profdata"), "merge", "-sparse", *raw, "-o", merged)
-        objects = [word for unit in units for word in ("-object", unit)]
-        report = [str(tools() / "llvm-cov"), "export", "-format=lcov", program, *objects, f"-instr-profile={merged}"]
-        files = ran(out(*report, str(HERE.parent / "src")))
+def run_suite(folder, program, units):
+    """Run unit and screen tests, returning failed commands and parsed coverage."""
+    counts = f"LLVM_PROFILE_FILE={folder}/%p%c.profraw"
+    runs = [[unit, "-q"] for unit in units]
+    runs += [["sudo", "env", counts, sys.executable, str(test), program] for test in sorted(HERE.glob("*_test.py"))]
+    failed = []
+    for run in runs:
+        print("==", pathlib.Path(run[-2] if run[0] == "sudo" else run[0]).name, flush=True)
+        if subprocess.run(["env", counts, *run], cwd=HERE).returncode:
+            failed.append(run)
+    subprocess.run(["sudo", "chmod", "-R", "a+r", folder], check=True)
+    merged = f"{folder}/all.profdata"
+    raw = map(str, pathlib.Path(folder).glob("*.profraw"))
+    out(str(tools() / "llvm-profdata"), "merge", "-sparse", *raw, "-o", merged)
+    objects = [word for unit in units for word in ("-object", unit)]
+    report = [str(tools() / "llvm-cov"), "export", "-format=lcov", program, *objects, f"-instr-profile={merged}"]
+    return failed, len(runs), ran(out(*report, str(HERE.parent / "src")))
+
+
+def report_coverage(files, floor):
+    """Print per-file coverage and return the overall covered percentage."""
     for name, lines in files.items():
         missed = [line for line, times in lines.items() if not times]
         print(f"{100 - 100 * len(missed) / len(lines):7.2f}%  {name}  not run: {spans(missed) or 'none'}")
     every = [times for lines in files.values() for times in lines.values()]
     share = 100 * sum(map(bool, every)) / len(every)
     print(f"[coverage] {share:.2f}% of {len(every)} lines, at least {floor}% needed")
+    return share
+
+
+def main():
+    """Build, test, count."""
+    floor = float(sys.argv[1])
+    (program,), units = built("build"), built("test", "--no-run")
+    with tempfile.TemporaryDirectory() as folder:
+        os.chmod(folder, 0o777)  # the screen tests run as root
+        failed, total, files = run_suite(folder, program, units)
+    share = report_coverage(files, floor)
     if failed or share < floor:
-        sys.exit(f"{len(failed)} of {len(runs)} test programs failed")
+        sys.exit(f"{len(failed)} of {total} test programs failed")
 
 
 if __name__ == "__main__":

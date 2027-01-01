@@ -95,43 +95,56 @@ impl Wm {
         let serial = SERIAL_COUNTER.next_serial();
         match event {
             InputEvent::GesturePinchBegin { event } => {
-                let (time, fingers) = (event.time(), event.fingers());
-                pointer.gesture_pinch_begin(self, &GesturePinchBeginEvent { serial, time, fingers });
+                let ev = GesturePinchBeginEvent {
+                    serial,
+                    time: event.time(),
+                    fingers: event.fingers(),
+                };
+                pointer.gesture_pinch_begin(self, &ev);
             }
             InputEvent::GesturePinchUpdate { event } => {
-                let update = GesturePinchUpdateEvent {
+                let ev = GesturePinchUpdateEvent {
                     time: event.time(),
                     delta: event.delta(),
                     scale: event.scale(),
                     rotation: event.rotation(),
                 };
-                pointer.gesture_pinch_update(self, &update);
+                pointer.gesture_pinch_update(self, &ev);
             }
             InputEvent::GesturePinchEnd { event } => {
-                let (time, cancelled) = (event.time(), event.cancelled());
-                pointer.gesture_pinch_end(
-                    self,
-                    &GesturePinchEndEvent {
-                        serial,
-                        time,
-                        cancelled,
-                    },
-                );
+                let ev = GesturePinchEndEvent {
+                    serial,
+                    time: event.time(),
+                    cancelled: event.cancelled(),
+                };
+                pointer.gesture_pinch_end(self, &ev);
             }
+            other => self.held_gesture(&pointer, serial, other),
+        }
+    }
+
+    fn held_gesture<B: InputBackend>(
+        &mut self,
+        pointer: &smithay::input::pointer::PointerHandle<Self>,
+        serial: smithay::utils::Serial,
+        event: InputEvent<B>,
+    ) {
+        match event {
             InputEvent::GestureHoldBegin { event } => {
-                let (time, fingers) = (event.time(), event.fingers());
-                pointer.gesture_hold_begin(self, &GestureHoldBeginEvent { serial, time, fingers });
+                let ev = GestureHoldBeginEvent {
+                    serial,
+                    time: event.time(),
+                    fingers: event.fingers(),
+                };
+                pointer.gesture_hold_begin(self, &ev);
             }
             InputEvent::GestureHoldEnd { event } => {
-                let (time, cancelled) = (event.time(), event.cancelled());
-                pointer.gesture_hold_end(
-                    self,
-                    &GestureHoldEndEvent {
-                        serial,
-                        time,
-                        cancelled,
-                    },
-                );
+                let ev = GestureHoldEndEvent {
+                    serial,
+                    time: event.time(),
+                    cancelled: event.cancelled(),
+                };
+                pointer.gesture_hold_end(self, &ev);
             }
             _ => {}
         }

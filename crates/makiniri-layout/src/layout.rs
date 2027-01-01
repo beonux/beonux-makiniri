@@ -133,7 +133,7 @@ impl Layout {
         let display = self.row_or(display)?;
         let target = &mut self.displays[display];
         let strip = target.shown_mut();
-        strip.open(window); // a column of its own, focused
+        strip.open_unchecked(window); // a column of its own, focused
         if tabbed {
             strip.toggle_tabbed();
         }
@@ -240,13 +240,31 @@ impl Layout {
         let beside = self.past_the_end(left);
         let pin = self.current().pinned().filter(|(_, side)| *side == left);
         let on_pin = pin.is_some_and(|(window, _)| self.focused() == Some(window));
-        if self.current().on_loose() && !(on_pin && beside.is_some()) {
-            self.current_mut().switch_layer();
+        if self.focus_loose_or_pin(beside, pin, on_pin, left) {
             return;
         }
-        if let Some((window, _)) = pin.filter(|_| !on_pin && self.current().at_end(left)) {
-            return self.current_mut().focus(window);
+        self.step_column(beside, on_pin, left);
+    }
+
+    fn focus_loose_or_pin(
+        &mut self,
+        beside: Option<usize>,
+        pin: Option<(WindowId, bool)>,
+        on_pin: bool,
+        left: bool,
+    ) -> bool {
+        if self.current().on_loose() && !(on_pin && beside.is_some()) {
+            self.current_mut().switch_layer();
+            return true;
         }
+        if let Some((window, _)) = pin.filter(|_| !on_pin && self.current().at_end(left)) {
+            self.current_mut().focus(window);
+            return true;
+        }
+        false
+    }
+
+    fn step_column(&mut self, beside: Option<usize>, on_pin: bool, left: bool) {
         match beside {
             Some(next) if on_pin || self.current().at_end(left) => self.enter(next, left),
             _ if left => self.current_mut().focus_left(),
@@ -371,24 +389,13 @@ impl Layout {
         if self.focus >= self.displays.len() {
             return Err(format!("focus on display {} of {}", self.focus, self.displays.len()));
         }
-        for (at, d) in self.displays.iter().enumerate() {
-            if d.active >= d.workspaces.len() {
-                return Err(format!(
-                    "display {at} shows workspace {} of {}",
-                    d.active,
-                    d.workspaces.len()
-                ));
-            }
-            if d.workspaces.last().is_some_and(|s| !s.is_empty()) {
-                return Err(format!("display {at} has no empty workspace last"));
-            }
-            let last = d.workspaces.len() - 1;
-            let kept = (0..last).find(|w| *w != d.active && d.workspaces[*w].is_empty());
-            if let Some(w) = kept {
-                return Err(format!("display {at} keeps empty workspace {w}"));
-            }
-            d.workspaces.iter().try_for_each(Strip::check)?;
+        for (at, display) in self.displays.iter().enumerate() {
+            check_display(at, display)?;
         }
+        self.check_unique_windows()
+    }
+
+    fn check_unique_windows(&self) -> Result<(), String> {
         let held = self
             .strips()
             .flat_map(Strip::ids)
@@ -426,6 +433,24 @@ impl Layout {
             (at + 1).min(len - 1)
         }
     }
+}
+
+fn check_display(at: usize, d: &Display) -> Result<(), String> {
+    if d.active >= d.workspaces.len() {
+        return Err(format!(
+            "display {at} shows workspace {} of {}",
+            d.active,
+            d.workspaces.len()
+        ));
+    }
+    if d.workspaces.last().is_some_and(|s| !s.is_empty()) {
+        return Err(format!("display {at} has no empty workspace last"));
+    }
+    let last = d.workspaces.len() - 1;
+    if let Some(w) = (0..last).find(|w| *w != d.active && d.workspaces[*w].is_empty()) {
+        return Err(format!("display {at} keeps empty workspace {w}"));
+    }
+    d.workspaces.iter().try_for_each(Strip::check)
 }
 
 #[path = "layout_aside.rs"]

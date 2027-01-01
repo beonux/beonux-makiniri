@@ -122,14 +122,17 @@ impl Strip {
         let Some(column) = self.column_in_use() else {
             return;
         };
+        let super::Rows::Stack(windows, weights) = &mut column.rows else {
+            return;
+        };
         let to = if up {
             column.active.checked_sub(1)
         } else {
-            Some(column.active + 1).filter(|row| *row < column.windows.len())
+            Some(column.active + 1).filter(|row| *row < windows.len())
         };
         if let Some(to) = to {
-            column.windows.swap(column.active, to);
-            column.weights.swap(column.active, to);
+            windows.swap(column.active, to);
+            weights.swap(column.active, to);
             column.active = to;
         }
     }
@@ -170,7 +173,7 @@ impl Strip {
     /// The windows a tabbed column keeps out of sight.
     pub fn tabbed_away(&self) -> impl Iterator<Item = WindowId> + '_ {
         self.columns.iter().filter(|c| c.tabbed).flat_map(|c| {
-            let rows = c.windows.iter().enumerate();
+            let rows = c.windows().iter().enumerate();
             rows.filter(move |(row, _)| *row != c.active).map(|(_, w)| *w)
         })
     }
@@ -182,38 +185,39 @@ impl Strip {
         let Some(column) = self.columns.get(self.focus).filter(|_| !self.on_loose()) else {
             return;
         };
-        let rows = column.windows.len();
-        let now = column.weights[column.active] / column.weights.iter().sum::<f64>();
+        let rows = column.len();
+        let weights = column.weights();
+        let now = weights[column.active] / weights.iter().sum::<f64>();
         let room = self.row_height(1) - self.gap * super::count(rows - 1);
         // A preset the other rows' least height kept from being met
         // exactly (a whole column leaves each other row a point) counts
         // as met, so the next press moves on from it.
         let met = presets.shares().iter().copied().find(|p| (p - now).abs() * room < 2.0);
         let next = presets.after(met.unwrap_or(now), true);
-        let window = column.windows[column.active];
+        let window = column.windows()[column.active];
         self.set_height(window, next * room);
     }
 
     /// niri's reset-window-height: every row in the focused column the
     /// same height again.
     pub fn reset_heights(&mut self) {
-        if let Some(column) = self.column_in_use() {
-            column.weights = vec![1.0; column.windows.len()];
+        if let Some(super::Rows::Stack(_, weights)) = self.column_in_use().map(|c| &mut c.rows) {
+            weights.fill(1.0);
         }
     }
 
     /// Each tabbed column of more than one window, as its window shown,
     /// how many tabs it has and the shown one's place, from 0.
     pub fn tab_bars(&self) -> impl Iterator<Item = (WindowId, usize, usize)> + '_ {
-        let tabbed = self.columns.iter().filter(|c| c.tabbed && c.windows.len() > 1);
-        tabbed.map(|c| (c.windows[c.active], c.windows.len(), c.active))
+        let tabbed = self.columns.iter().filter(|c| c.tabbed && c.len() > 1);
+        tabbed.map(|c| (c.windows()[c.active], c.len(), c.active))
     }
 
     /// Every window with its column's place from 0, column by column,
     /// top to bottom: what the overview draws.
     pub fn places(&self) -> impl Iterator<Item = (usize, WindowId)> + '_ {
         let columns = self.columns.iter().enumerate();
-        columns.flat_map(|(at, c)| c.windows.iter().map(move |w| (at, *w)))
+        columns.flat_map(|(at, c)| c.windows().iter().map(move |w| (at, *w)))
     }
 
     fn take_at_focus(&mut self) -> Option<super::Column> {

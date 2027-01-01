@@ -32,17 +32,24 @@ pub fn gate(run: &Run<'_>, budgets: &[perf::Budget], apps: &[String]) -> Result<
     let fixtures = launch_fixtures(run)?;
     let mut failures = Vec::new();
     for app in apps {
-        let glide = app_run(run, app, &fixtures, true)?;
-        let direct = app_run(run, app, &fixtures, false)?;
-        let found = perf::merge(&glide, &direct);
-        for budget in budgets.iter().filter(|b| &b.app == app) {
-            let summary = found.iter().find(|s| s.app == budget.app && s.kind == budget.kind);
-            println!("{}", perf::row(budget, summary));
-            failures.extend(perf::judge(budget, summary, perf::superseded(&direct, app)));
-        }
+        failures.extend(judge_app(run, app, &fixtures, budgets)?);
     }
     for pid in fixtures {
         quiet(Command::new("kill").arg(pid.to_string()));
+    }
+    Ok(failures)
+}
+
+fn judge_app(run: &Run<'_>, app: &str, fixtures: &[u32], budgets: &[perf::Budget]) -> Result<Vec<String>, String> {
+    let glide = app_run(run, app, fixtures, true)?;
+    let direct = app_run(run, app, fixtures, false)?;
+    let found = perf::merge(&glide, &direct);
+    let superseded = perf::superseded(&direct, app);
+    let mut failures = Vec::new();
+    for budget in budgets.iter().filter(|b| b.app == app) {
+        let summary = found.iter().find(|s| s.app == budget.app && s.kind == budget.kind);
+        println!("{}", perf::row(budget, summary));
+        failures.extend(perf::judge(budget, summary, superseded));
     }
     Ok(failures)
 }
@@ -73,33 +80,17 @@ fn app_run(run: &Run<'_>, app: &str, fixtures: &[u32], glide: bool) -> Result<St
         println!("{app}: no window on this Desktop; open one to measure it");
         return Ok(String::new());
     };
-    let dir = run.out.join("run");
-    let _ = std::fs::remove_dir_all(&dir); // a first run has none
-    let config = if glide { "" } else { "animations {\n    off\n}\n" };
-    let made = std::fs::create_dir_all(dir.join("config"));
-    at(
-        made.and_then(|()| std::fs::write(dir.join("config/config.kdl"), config)),
-        &dir,
-    )?;
+    let dir = prepare_run_dir(run.out, glide)?;
     let socket = dir.join("s.sock");
     let log = run
         .out
         .join(format!("{app}-{}.txt", if glide { "glide" } else { "direct" }));
-    let opened = std::fs::File::create(&log);
-    let (stdout, stderr) = at(opened.and_then(|f| f.try_clone().map(|g| (f, g))), &log)?;
+    let (stdout, stderr) = open_log(&log)?;
     let pids: Vec<String> = fixtures
         .iter()
         .chain([&pid])
         .flat_map(|p| ["--pid".to_owned(), p.to_string()])
         .collect();
-    let msg = |args: &[&str]| {
-        quiet(
-            Command::new(run.bin)
-                .arg("msg")
-                .args(args)
-                .env("MAKINIRI_SOCKET", &socket),
-        )
-    };
     let tiling = Command::new(run.bin)
         .args(["--tile", "--latency"])
         .args(&pids)
@@ -109,17 +100,44 @@ fn app_run(run: &Run<'_>, app: &str, fixtures: &[u32], glide: bool) -> Result<St
         .stdout(stdout)
         .stderr(stderr)
         .spawn();
-    let ran = tiling.map(|mut child| {
-        // Driven once it answers; if it never does, the report says so.
-        let _ = (0..run.patience).any(|_| {
-            sleep(Duration::from_millis(200));
-            msg(&["revision"])
-        });
-        drive(&msg, run.rounds, run.step);
-        quiet(Command::new("kill").args(["-INT", &child.id().to_string()]));
-        let _ = child.wait(); // ours and not yet waited on, so it cannot fail
-    });
+    let ran = tiling.map(|child| drive_child(run, &socket, child));
     at(ran.and_then(|()| std::fs::read_to_string(&log)), &log)
+}
+
+fn prepare_run_dir(out: &Path, glide: bool) -> Result<std::path::PathBuf, String> {
+    let dir = out.join("run");
+    let _ = std::fs::remove_dir_all(&dir); // a first run has none
+    let config = if glide { "" } else { "animations {\n    off\n}\n" };
+    let made = std::fs::create_dir_all(dir.join("config"));
+    at(
+        made.and_then(|()| std::fs::write(dir.join("config/config.kdl"), config)),
+        &dir,
+    )?;
+    Ok(dir)
+}
+
+fn open_log(log: &Path) -> Result<(std::fs::File, std::fs::File), String> {
+    let opened = std::fs::File::create(log);
+    at(opened.and_then(|f| f.try_clone().map(|g| (f, g))), log)
+}
+
+fn drive_child(run: &Run<'_>, socket: &Path, mut child: std::process::Child) {
+    let msg = |args: &[&str]| {
+        quiet(
+            Command::new(run.bin)
+                .arg("msg")
+                .args(args)
+                .env("MAKINIRI_SOCKET", socket),
+        )
+    };
+    // Driven once it answers; if it never does, the report says so.
+    let _ = (0..run.patience).any(|_| {
+        sleep(Duration::from_millis(200));
+        msg(&["revision"])
+    });
+    drive(&msg, run.rounds, run.step);
+    quiet(Command::new("kill").args(["-INT", &child.id().to_string()]));
+    let _ = child.wait(); // ours and not yet waited on, so it cannot fail
 }
 
 /// The fixed sequence: scrolls of the strip, a swap and back, a width

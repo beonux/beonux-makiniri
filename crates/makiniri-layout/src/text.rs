@@ -124,22 +124,12 @@ impl Text {
     }
 
     /// Append `whole` in decimal, two digits per division, last first.
-    fn long(&mut self, mut whole: u64) {
+    fn long(&mut self, whole: u64) {
         let len = digits(whole);
         self.room(len);
+        let start = self.at;
         self.at += len;
-        let mut end = self.at;
-        while whole >= 100 {
-            let pair = pair(whole % 100);
-            whole /= 100;
-            end -= 2;
-            self.bytes[end..end + 2].copy_from_slice(&pair);
-        }
-        if whole >= 10 {
-            self.bytes[end - 2..end].copy_from_slice(&pair(whole));
-        } else {
-            self.bytes[end - 1] = b'0' + u8::try_from(whole).unwrap_or(0);
-        }
+        write_digits(&mut self.bytes[start..self.at], whole);
     }
 
     /// Append `value` rounded to a whole point. Digits are written with
@@ -158,6 +148,21 @@ impl Text {
             self.put(b'-');
         }
         self.whole(whole_to_u64(n.abs()));
+    }
+}
+
+#[inline]
+fn write_digits(out: &mut [u8], mut whole: u64) {
+    let mut end = out.len();
+    while whole >= 100 {
+        end -= 2;
+        out[end..end + 2].copy_from_slice(&pair(whole % 100));
+        whole /= 100;
+    }
+    if whole >= 10 {
+        out[end - 2..end].copy_from_slice(&pair(whole));
+    } else {
+        out[end - 1] = b'0' + u8::try_from(whole).unwrap_or(0);
     }
 }
 

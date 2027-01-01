@@ -4,7 +4,7 @@
 //! The keyboard, the pointer, and who gets them.
 
 use crate::kept::kept;
-use crate::{bars::in_front, hand::Pressed, plain, wm::Wm};
+use crate::{hand::Pressed, plain, wm::Wm};
 use makiniri_desk::{
     Way,
     hand::After,
@@ -20,7 +20,6 @@ use smithay::{
         libinput::{LibinputInputBackend, LibinputSessionInterface},
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
     },
-    desktop::{WindowSurfaceType, layer_map_for_output},
     input::{
         keyboard::Keycode,
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
@@ -34,14 +33,12 @@ use smithay::{
         wayland_server::protocol::wl_surface::WlSurface,
     },
     utils::{Logical, Point, SERIAL_COUNTER},
-    wayland::shell::wlr_layer::Layer,
 };
 use std::{
     error::Error,
     time::{Duration, Instant},
 };
 
-/// A surface, and where its corner is.
 /// A surface, and where its corner is.
 pub type Under = (WlSurface, Point<f64, Logical>);
 
@@ -52,15 +49,26 @@ pub fn start(events: &LoopHandle<'static, Wm>) -> Result<LibSeatSession, Box<dyn
     devices
         .udev_assign_seat(&session.seat())
         .map_err(|()| "no input devices on this seat")?;
-    let plugged = LibinputInputBackend::new(devices.clone());
+    register_input(events, devices.clone())?;
+    register_session(events, notifier, devices)?;
+    Ok(session)
+}
+
+fn register_input(events: &LoopHandle<'static, Wm>, devices: Libinput) -> Result<(), Box<dyn Error>> {
+    let plugged = LibinputInputBackend::new(devices);
     events.insert_source(plugged, |event, (), wm| match event {
         InputEvent::DeviceAdded { device } => wm.plugged_in(device),
-        InputEvent::DeviceRemoved { device } => {
-            wm.pads.retain(|pad| *pad != device);
-            wm.boards.retain(|board| *board != device);
-        }
+        InputEvent::DeviceRemoved { device } => wm.unplugged(&device),
         event => wm.input(event),
     })?;
+    Ok(())
+}
+
+fn register_session(
+    events: &LoopHandle<'static, Wm>,
+    notifier: smithay::backend::session::libseat::LibSeatSessionNotifier,
+    mut devices: Libinput,
+) -> Result<(), Box<dyn Error>> {
     events.insert_source(notifier, move |event, (), wm| match event {
         SessionEvent::PauseSession => {
             devices.suspend();
@@ -71,11 +79,21 @@ pub fn start(events: &LoopHandle<'static, Wm>) -> Result<LibSeatSession, Box<dyn
             wm.resume();
         }
     })?;
-    Ok(session)
+    Ok(())
 }
 
 /// How long after the screens were lit nobody can see yet what is under the hand.
 const UNSEEN: Duration = Duration::from_millis(500);
+
+/// Keys handled directly in overview mode.
+const OVERVIEW_KEYS: &[(&str, Way)] = &[
+    ("Return", Way::Go),
+    ("KP_Enter", Way::Go),
+    ("Left", Way::Left),
+    ("Right", Way::Right),
+    ("Up", Way::Up),
+    ("Down", Way::Down),
+];
 
 /// Takes this one out of a list, and says whether it was there.
 pub fn is_taken<T: PartialEq>(from: &mut Vec<T>, one: &T) -> bool {
@@ -98,6 +116,11 @@ impl Wm {
             self.pads.push(device);
             self.set_pads();
         }
+    }
+
+    fn unplugged(&mut self, device: &Device) {
+        self.pads.retain(|pad| pad != device);
+        self.boards.retain(|board| board != device);
     }
 
     /// Every touchpad does what the config file says.
@@ -132,27 +155,31 @@ impl Wm {
     fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {
         self.person_used(&event);
         match event {
-            InputEvent::Keyboard { event } => {
-                self.with_finger(false);
-                let (key, state, time) = (event.key_code(), event.state(), event.time());
-                self.note_agent_key(key, state);
-                if !self.is_early(key, state, time) {
-                    self.key(key, state, time);
-                }
-            }
+            InputEvent::Keyboard { event } => self.keyboard_event::<B>(&event),
             InputEvent::PointerMotion { event } => {
                 self.with_finger(false);
                 self.pushed(event.delta(), event.delta_unaccel(), event.time());
             }
-            InputEvent::PointerMotionAbsolute { event } => {
-                if let Some([x, y, w, h]) = self.desk.screens().first().map(|s| s.area) {
-                    let at = event.position_transformed((w, h).into()) + Point::from((x, y)).to_f64();
-                    self.moved(at, event.time());
-                }
-            }
+            InputEvent::PointerMotionAbsolute { event } => self.pointer_abs::<B>(&event),
             InputEvent::PointerButton { event } => self.button::<B>(&event),
             InputEvent::PointerAxis { event } => self.turned::<B>(&event),
             other => self.fingers(other),
+        }
+    }
+
+    fn keyboard_event<B: InputBackend>(&mut self, event: &B::KeyboardKeyEvent) {
+        self.with_finger(false);
+        let (key, state, time) = (event.key_code(), event.state(), event.time());
+        self.note_agent_key(key, state);
+        if !self.is_early(key, state, time) {
+            self.key(key, state, time);
+        }
+    }
+
+    fn pointer_abs<B: InputBackend>(&mut self, event: &B::PointerMotionAbsoluteEvent) {
+        if let Some([x, y, w, h]) = self.desk.screens().first().map(|s| s.area) {
+            let at = event.position_transformed((w, h).into()) + Point::from((x, y)).to_f64();
+            self.moved(at, event.time());
         }
     }
 
@@ -176,12 +203,18 @@ impl Wm {
         if down && pressed.is_some() {
             self.ours.keys.push(code);
         }
+        if let Some(pressed) = pressed {
+            self.handle_pressed(pressed);
+        }
+    }
+
+    fn handle_pressed(&mut self, pressed: Pressed) {
         match pressed {
-            Some(Pressed::Console(n)) => {
+            Pressed::Console(n) => {
                 kept(self.session.change_vt(n.cast_signed()), "no other session");
             }
-            Some(Pressed::Offer(id, name)) => self.choose(id, name),
-            Some(Pressed::Does(does, after)) => {
+            Pressed::Offer(id, name) => self.choose(id, name),
+            Pressed::Does(does, after) => {
                 self.carry(&does);
                 match after {
                     After::Again => self.hold_key(does),
@@ -189,11 +222,11 @@ impl Wm {
                     After::Nothing => {}
                 }
             }
-            Some(Pressed::See(way)) => {
+            Pressed::See(way) => {
                 self.dirty = true;
                 self.desk.steer(way);
             }
-            Some(Pressed::LetGo | Pressed::Hand(_)) | None => {}
+            Pressed::LetGo | Pressed::Hand(_) => {}
         }
     }
 
@@ -273,35 +306,62 @@ impl Wm {
     }
 
     fn button<B: InputBackend>(&mut self, event: &B::PointerButtonEvent) {
-        let pointer = self.mouse.clone();
-        let is_down = event.state() == ButtonState::Pressed;
-        if self.is_unheard(event.button_code(), is_down) {
+        let (code, state, time) = (event.button_code(), event.state(), event.time());
+        let is_down = state == ButtonState::Pressed;
+        if self.is_unheard(code, is_down) {
             return;
         }
+        let pointer = self.mouse.clone();
+        let at = pointer.current_location();
+        self.before_button(&pointer, code, at, time, is_down);
+        self.send_button(&pointer, code, state, time);
+        self.after_button(code, state, at, time, is_down);
+    }
+
+    fn before_button(
+        &mut self,
+        pointer: &smithay::input::pointer::PointerHandle<Self>,
+        code: u32,
+        at: Point<f64, Logical>,
+        time: InputTime,
+        is_down: bool,
+    ) {
         if is_down && !pointer.is_grabbed() {
-            self.comes_down(event.button_code(), pointer.current_location(), event.time());
+            self.comes_down(code, at, time);
         }
-        self.note_press(pointer.current_location(), is_down);
+        self.note_press(at, is_down);
         if !is_down {
             self.end_typing();
         }
-        let (serial, time) = (SERIAL_COUNTER.next_serial(), event.time());
+    }
+
+    fn after_button(&mut self, code: u32, state: ButtonState, at: Point<f64, Logical>, time: InputTime, is_down: bool) {
+        if self.leaves_handle(code, state) {
+            self.moved(at, time); // it is over a program again
+        }
+        if !is_down {
+            self.end_drag(time);
+        }
+    }
+
+    fn send_button(
+        &mut self,
+        pointer: &smithay::input::pointer::PointerHandle<Self>,
+        button: u32,
+        state: ButtonState,
+        time: InputTime,
+    ) {
+        let serial = SERIAL_COUNTER.next_serial();
         pointer.button(
             self,
             &ButtonEvent {
-                button: event.button_code(),
-                state: event.state(),
+                button,
+                state,
                 serial,
                 time,
             },
         );
         pointer.frame(self);
-        if self.leaves_handle(event.button_code(), event.state()) {
-            self.moved(pointer.current_location(), time); // it is over a program again
-        }
-        if !is_down {
-            self.end_drag(time);
-        }
     }
 
     /// A press that no menu or program holds already.
@@ -324,58 +384,16 @@ impl Wm {
     /// that lies over it, such as a search, reads the keys.
     pub fn in_overview(&self, held: Held, key: &str) -> Option<Way> {
         let sees = self.desk.in_overview() || self.desk.is_aside();
-        if held != Held::default() || !sees || self.locked.state.hides() {
+        if held != Held::default() || !sees || self.locked.state.hides() || self.bar_with_keys().is_some() {
             return None;
         }
-        let way = match key {
-            "Escape" => Way::Leave,
-            _ if self.desk.is_aside() => return None,
-            "Return" | "KP_Enter" => Way::Go,
-            "Left" => Way::Left,
-            "Right" => Way::Right,
-            "Up" => Way::Up,
-            "Down" => Way::Down,
-            _ => return None,
-        };
-        self.bar_with_keys().is_none().then_some(way)
-    }
-
-    /// A click gives the focus, unless the screen is locked.
-    pub fn clicked(&mut self, at: Point<f64, Logical>) {
-        if self.locked.state.hides() {
-            return;
+        if key == "Escape" {
+            return Some(Way::Leave);
         }
-        let under = self.under(at);
-        #[allow(clippy::cast_possible_truncation)] // a screen's units fit an i32
-        let (x, y) = (at.x as i32, at.y as i32);
-        if self.desk.is_piece(x, y) {
-            self.desk.set_aside(false);
-            self.dirty = true;
-            return self.give_focus();
+        if self.desk.is_aside() {
+            return None;
         }
-        if under.is_none() && self.desk.in_overview() {
-            self.desk.pick(x, y);
-            self.dirty = true;
-            return self.give_focus();
-        }
-        let Some((surface, _)) = under else { return };
-        let root = crate::windows::root(&surface);
-        if let Some(id) = self.window_of(&root) {
-            self.bar = None;
-            self.desk.focus(id);
-        } else {
-            self.shell_used = Some(Instant::now());
-            // A menu that takes no keys leaves them where they are: a
-            // program that loses them during a click drops the click.
-            if self.takes_keys(&root) {
-                self.bar = Some(root);
-            } else if self.gives_keys_back(&root) {
-                self.bar = None;
-                self.desk.use_screen_at(x, y);
-            }
-        }
-        self.dirty = true;
-        self.give_focus();
+        OVERVIEW_KEYS.iter().find(|(name, _)| *name == key).map(|(_, way)| *way)
     }
 
     fn turned<B: InputBackend>(&mut self, event: &B::PointerAxisEvent) {
@@ -385,111 +403,41 @@ impl Wm {
     }
 
     /// The app below hears of the wheel or of two fingers.
-    #[allow(clippy::cast_possible_truncation)] // a wheel's steps fit an i32
     fn scrolled<B: InputBackend>(&mut self, event: &B::PointerAxisEvent) {
         let pointer = self.mouse.clone();
         let mut frame = AxisFrame::new(event.time()).source(event.source());
         for axis in [Axis::Horizontal, Axis::Vertical] {
-            let steps = event.amount_v120(axis);
-            let amount = event.amount(axis).or(steps.map(|s| s * 15.0 / 120.0));
-            match amount {
-                Some(amount) if amount != 0.0 => {
-                    frame = frame
-                        .relative_direction(axis, event.relative_direction(axis))
-                        .value(axis, amount);
-                    if let Some(steps) = steps {
-                        frame = frame.v120(axis, steps as i32);
-                    }
-                }
-                Some(_) if event.source() == AxisSource::Finger => frame = frame.stop(axis),
-                _ => {}
-            }
+            frame = apply_axis::<B>(frame, event, axis);
         }
         pointer.axis(self, frame);
         pointer.frame(self);
     }
+}
 
-    /// The surface at a point, front to back. While the screen is locked,
-    /// only the lock's.
-    pub fn under(&self, at: Point<f64, Logical>) -> Option<Under> {
-        let output = self.output_at(at.into())?;
-        let corner = output.current_location();
-        if self.locked.state.hides() {
-            let surface = self.lock_surface(&output)?.wl_surface();
-            let from = at - corner.to_f64();
-            let kind = WindowSurfaceType::ALL;
-            let found = smithay::desktop::utils::under_from_surface_tree(surface, from, (0, 0), kind);
-            return found.map(|(s, p)| (s, (p + corner).to_f64()));
-        }
-        let bar = |layer| {
-            let map = layer_map_for_output(&output);
-            in_front(&map, layer).into_iter().find_map(|l| {
-                let place = map.layer_geometry(&l)?.loc + corner;
-                let (surface, p) = l.surface_under(at - place.to_f64(), WindowSurfaceType::ALL)?;
-                Some((surface, (p + place).to_f64()))
-            })
-        };
-        let window = |kind| {
-            self.windows_on(&output)
-                .into_iter()
-                .rev()
-                .find_map(|(id, [x, y, _, _])| {
-                    let window = self.windows.get(&id)?;
-                    let place = Point::from((x, y)) - window.geometry().loc;
-                    let (surface, p) = window.surface_under(at - place.to_f64(), kind)?;
-                    Some((surface, (p + place).to_f64()))
-                })
-        };
-        let front = bar(Layer::Overlay).or_else(|| bar(Layer::Top).filter(|_| !self.is_full(&output)));
-        if self.desk.in_overview() {
-            return front;
-        }
-        if self.desk.is_aside() {
-            return front.or_else(|| bar(Layer::Bottom)).or_else(|| bar(Layer::Background));
-        }
-        front
-            .or_else(|| window(WindowSurfaceType::POPUP | WindowSurfaceType::SUBSURFACE))
-            .or_else(|| window(WindowSurfaceType::ALL))
-            .or_else(|| bar(Layer::Bottom))
-            .or_else(|| bar(Layer::Background))
+#[allow(clippy::cast_possible_truncation)] // a wheel's steps fit an i32
+fn apply_axis<B: InputBackend>(frame: AxisFrame, event: &B::PointerAxisEvent, axis: Axis) -> AxisFrame {
+    let steps = event.amount_v120(axis);
+    let amount = event.amount(axis).or_else(|| steps.map(|s| s * 15.0 / 120.0));
+    match amount {
+        Some(amount) if amount != 0.0 => set_axis_value::<B>(frame, event, axis, amount, steps),
+        Some(_) if event.source() == AxisSource::Finger => frame.stop(axis),
+        _ => frame,
     }
+}
 
-    /// A shortcut or a new window takes the keys out of a panel. A window that
-    /// closes behind one does not: the next letter is meant for the panel.
-    fn leave_panel(&mut self) {
-        let has = self.desk.focused();
-        let had = std::mem::replace(&mut self.had_focus, has);
-        if has.is_some() && has != had && had.is_none_or(|id| self.windows.contains_key(&id)) {
-            self.bar = None;
-        }
-    }
-
-    /// The keyboard goes to the lock, else to a bar that takes it, else to
-    /// the window with the focus.
-    pub fn give_focus(&mut self) {
-        self.leave_panel();
-        let keyboard = self.keyboard.clone();
-        let locked = self.locked.state.hides();
-        let to = if locked {
-            let outputs = self.outputs();
-            outputs
-                .iter()
-                .find_map(|o| self.lock_surface(o))
-                .map(|s| s.wl_surface().clone())
-        } else {
-            self.bar_with_keys().or_else(|| {
-                if self.desk.in_overview() || self.desk.is_aside() {
-                    return None;
-                }
-                let window = self.windows.get(&self.desk.focused()?)?;
-                Some(window.toplevel()?.wl_surface().clone())
-            })
-        };
-        // An open menu keeps the keys whatever is said here. One that was closed
-        // must hear it: it would give the next key to the window below it, and
-        // that may be the first letter of a password.
-        if keyboard.current_focus() != to || keyboard.is_grabbed() {
-            keyboard.set_focus(self, to, SERIAL_COUNTER.next_serial());
-        }
+#[allow(clippy::cast_possible_truncation)] // a wheel's steps fit an i32
+fn set_axis_value<B: InputBackend>(
+    frame: AxisFrame,
+    event: &B::PointerAxisEvent,
+    axis: Axis,
+    amount: f64,
+    steps: Option<f64>,
+) -> AxisFrame {
+    let frame = frame
+        .relative_direction(axis, event.relative_direction(axis))
+        .value(axis, amount);
+    match steps {
+        Some(steps) => frame.v120(axis, steps as i32),
+        None => frame,
     }
 }

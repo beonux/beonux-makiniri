@@ -141,15 +141,8 @@ impl Cursor {
         let mut nodes = Vec::new();
         loop {
             self.skip_between_nodes()?;
-            match self.peek() {
-                None if closing => return self.fail("a `{` is never closed"),
-                None => return Ok(nodes),
-                Some('}') if closing => {
-                    self.bump();
-                    return Ok(nodes);
-                }
-                Some('}') => return self.fail("a `}` closes nothing"),
-                _ => {}
+            if self.at_block_end(closing)? {
+                return Ok(nodes);
             }
             let dropped = self.slashdash()?;
             let node = self.node(depth)?;
@@ -159,17 +152,33 @@ impl Cursor {
         }
     }
 
-    /// Whitespace, newlines, `;` and comments between nodes.
-    fn skip_between_nodes(&mut self) -> Result<(), KdlError> {
-        loop {
-            match self.peek() {
-                Some(c) if c.is_whitespace() || c == ';' => {
-                    self.bump();
-                }
-                Some('/') if self.peek_at(1) == Some('/') => self.skip_line(),
-                Some('/') if self.peek_at(1) == Some('*') => self.skip_block_comment()?,
-                _ => return Ok(()),
+    fn at_block_end(&mut self, closing: bool) -> Result<bool, KdlError> {
+        match self.peek() {
+            None if closing => self.fail("a `{` is never closed"),
+            None => Ok(true),
+            Some('}') if closing => {
+                self.bump();
+                Ok(true)
             }
+            Some('}') => self.fail("a `}` closes nothing"),
+            _ => Ok(false),
+        }
+    }
+
+    fn skip_between_nodes(&mut self) -> Result<(), KdlError> {
+        while self.skip_one_between()? {}
+        Ok(())
+    }
+
+    fn skip_one_between(&mut self) -> Result<bool, KdlError> {
+        match self.peek() {
+            Some(c) if c.is_whitespace() || c == ';' => Ok(self.bump().is_some()),
+            Some('/') if self.peek_at(1) == Some('/') => {
+                self.skip_line();
+                Ok(true)
+            }
+            Some('/') if self.peek_at(1) == Some('*') => self.skip_block_comment().map(|()| true),
+            _ => Ok(false),
         }
     }
 
@@ -212,15 +221,16 @@ impl Cursor {
 
     /// Spaces inside a node: blanks, `/* */`, and `\` line continuations.
     fn skip_inline(&mut self) -> Result<(), KdlError> {
-        loop {
-            match self.peek() {
-                Some(c) if c != '\n' && c.is_whitespace() => {
-                    self.bump();
-                }
-                Some('/') if self.peek_at(1) == Some('*') => self.skip_block_comment()?,
-                Some('\\') => self.continue_line()?,
-                _ => return Ok(()),
-            }
+        while self.skip_one_inline()? {}
+        Ok(())
+    }
+
+    fn skip_one_inline(&mut self) -> Result<bool, KdlError> {
+        match self.peek() {
+            Some(c) if c != '\n' && c.is_whitespace() => Ok(self.bump().is_some()),
+            Some('/') if self.peek_at(1) == Some('*') => self.skip_block_comment().map(|()| true),
+            Some('\\') => self.continue_line().map(|()| true),
+            _ => Ok(false),
         }
     }
 
@@ -254,22 +264,26 @@ impl Cursor {
             children: Vec::new(),
             line,
         };
-        loop {
-            self.skip_inline()?;
-            if self.at_node_end() {
-                return Ok(node);
-            }
-            let dropped = self.slashdash()?;
-            if self.peek() == Some('{') {
-                self.bump();
-                let children = self.nodes(depth + 1, true)?;
-                if !dropped {
-                    node.children = children;
-                }
-                continue;
-            }
-            self.entry(&mut node, dropped)?;
+        while self.node_part(&mut node, depth)? {}
+        Ok(node)
+    }
+
+    fn node_part(&mut self, node: &mut Node, depth: usize) -> Result<bool, KdlError> {
+        self.skip_inline()?;
+        if self.at_node_end() {
+            return Ok(false);
         }
+        let dropped = self.slashdash()?;
+        if self.peek() == Some('{') {
+            self.bump();
+            let children = self.nodes(depth + 1, true)?;
+            if !dropped {
+                node.children = children;
+            }
+        } else {
+            self.entry(node, dropped)?;
+        }
+        Ok(true)
     }
 
     /// The node ends here: end of input, newline, `;`, `}` (left for the
@@ -340,14 +354,24 @@ impl Cursor {
     fn value(&mut self) -> Result<Value, KdlError> {
         match self.peek() {
             Some('"') => self.quoted().map(Value::Str),
-            Some('#') if self.peek_at(1).is_some_and(|c| c == '"' || c == '#') => self.raw(1).map(Value::Str),
-            Some('#') => self.keyword(),
+            Some('#') => self.hash_value(),
             Some('r') if matches!(self.peek_at(1), Some('"' | '#')) => self.raw(1).map(Value::Str),
-            Some(c) if c.is_ascii_digit() => self.number(),
-            Some('+' | '-') if self.peek_at(1).is_some_and(|c| c.is_ascii_digit()) => self.number(),
+            Some(c) if self.starts_number(c) => self.number(),
             Some(c) if !ends_word(c) => Ok(Self::bare(self.word())),
             _ => self.fail("expected a value"),
         }
+    }
+
+    fn hash_value(&mut self) -> Result<Value, KdlError> {
+        if matches!(self.peek_at(1), Some('"' | '#')) {
+            self.raw(1).map(Value::Str)
+        } else {
+            self.keyword()
+        }
+    }
+
+    fn starts_number(&self, c: char) -> bool {
+        c.is_ascii_digit() || (matches!(c, '+' | '-') && self.peek_at(1).is_some_and(|n| n.is_ascii_digit()))
     }
 
     fn word(&mut self) -> String {
@@ -443,14 +467,10 @@ impl Cursor {
     /// A raw string: `r#"…"#` (KDL 1) or `#"…"#` (KDL 2), any number of
     /// `#`, or `r"…"`; `skip` is how many characters come before the `#`s.
     fn raw(&mut self, skip: usize) -> Result<String, KdlError> {
-        if self.peek() == Some('#') {
-            return self.raw_hashes(0);
+        if self.peek() != Some('#') {
+            self.pos += skip;
         }
-        self.pos += skip;
-        self.raw_hashes(0)
-    }
-
-    fn raw_hashes(&mut self, mut hashes: usize) -> Result<String, KdlError> {
+        let mut hashes = 0;
         while self.peek() == Some('#') {
             self.bump();
             hashes += 1;

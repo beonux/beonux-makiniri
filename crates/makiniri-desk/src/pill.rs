@@ -55,6 +55,18 @@ const fn height(rows: i32) -> i32 {
     SPACE + rows * (TARGET + SPACE)
 }
 
+fn on_area([left, top, w, h]: [i32; 4], (x, y): (i32, i32), over: i32) -> bool {
+    (left..left + w).contains(&x) && (top - over..top + h).contains(&y)
+}
+
+fn front_window(drawn: &[(u32, [i32; 4])], pt: (i32, i32), above: i32) -> Option<(u32, [i32; 4])> {
+    drawn
+        .iter()
+        .rfind(|(_, area)| on_area(*area, pt, 0))
+        .or_else(|| drawn.iter().rfind(|(_, area)| on_area(*area, pt, above)))
+        .copied()
+}
+
 impl Desk {
     /// Super is held, or no longer.
     pub fn hold_pill(&mut self, held: bool) {
@@ -140,13 +152,9 @@ impl Desk {
     pub fn handle_at(&self, x: i32, y: i32, finger: bool) -> Option<u32> {
         let [wide, above, below] = if finger { FINGER_ROOM } else { ROOM };
         let at = self.screen_at(x, y);
-        let on = |[left, top, w, h]: [i32; 4], over: i32| {
-            (left..left + w).contains(&x) && (top - over..top + h).contains(&y)
-        };
         // The front window counts, also where another lies below it.
         let drawn = self.with_handle(at, self.drawn_on(at));
-        let inside = drawn.iter().rfind(|(_, area)| on(*area, 0));
-        let (id, [left, top, w, _]) = *inside.or_else(|| drawn.iter().rfind(|(_, area)| on(*area, above)))?;
+        let (id, [left, top, w, _]) = front_window(&drawn, (x, y), above)?;
         let near = (x - left - w / 2).abs() <= wide / 2 && (top - above..top + below).contains(&y);
         near.then_some(id)
     }

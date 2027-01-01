@@ -13,58 +13,90 @@
 //! - MD031 and MD040: a fence is closed, and names its language.
 //! - MD047: the file ends with exactly one newline.
 
+/// Running state while scanning a Markdown file line by line.
+struct Scan<'a> {
+    path: &'a str,
+    fence: Option<&'static str>,
+    blanks: usize,
+    level: usize,
+    found: Vec<String>,
+}
+
+impl Scan<'_> {
+    fn note(&mut self, line: usize, rule: &str, what: &str) {
+        self.found.push(format!("{}:{line}: {rule} {what}", self.path));
+    }
+
+    fn line(&mut self, number: usize, line: &str, is_last: bool) {
+        let trimmed = line.trim_start();
+        if self.in_fence(number, trimmed) {
+            return;
+        }
+        if line.trim_end() != line {
+            self.note(number, "MD009", "trailing whitespace");
+        }
+        if line.contains('\t') {
+            self.note(number, "MD010", "a tab");
+        }
+        self.blanks = if line.trim().is_empty() { self.blanks + 1 } else { 0 };
+        if self.blanks == 2 && !is_last {
+            self.note(number, "MD012", "two blank lines in a row");
+        }
+        self.check_heading(number, line);
+    }
+
+    fn in_fence(&mut self, number: usize, trimmed: &str) -> bool {
+        if let Some(open) = self.fence {
+            if trimmed.starts_with(open) {
+                self.fence = None;
+            }
+            self.blanks = 0;
+            return true;
+        }
+        let Some(open) = ["```", "~~~"].into_iter().find(|f| trimmed.starts_with(f)) else {
+            return false;
+        };
+        if trimmed.trim_end() == open {
+            self.note(number, "MD040", "a fence names its language");
+        }
+        self.fence = Some(open);
+        self.blanks = 0;
+        true
+    }
+
+    fn check_heading(&mut self, number: usize, line: &str) {
+        if let Some(depth) = heading(line) {
+            if self.level > 0 && depth > self.level + 1 {
+                self.note(number, "MD001", "a heading skips a level");
+            }
+            self.level = depth;
+        } else if line.starts_with('#') {
+            self.note(number, "MD018", "a line starting `#` that is not a heading");
+        }
+    }
+}
+
 /// The findings in `text`, the file at `path`.
 #[must_use]
 pub fn check(path: &str, text: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    let mut note = |line: usize, rule: &str, what: &str| found.push(format!("{path}:{line}: {rule} {what}"));
-    let mut fence: Option<&str> = None;
-    let (mut blanks, mut level) = (0, 0);
     let lines: Vec<&str> = text.split('\n').collect();
+    let mut scan = Scan {
+        path,
+        fence: None,
+        blanks: 0,
+        level: 0,
+        found: Vec::new(),
+    };
     for (index, line) in lines.iter().enumerate() {
-        let number = index + 1;
-        let trimmed = line.trim_start();
-        if let Some(open) = fence {
-            if trimmed.starts_with(open) {
-                fence = None;
-            }
-            blanks = 0;
-            continue;
-        }
-        if let Some(open) = ["```", "~~~"].into_iter().find(|f| trimmed.starts_with(f)) {
-            if trimmed.trim_end() == open {
-                note(number, "MD040", "a fence names its language");
-            }
-            fence = Some(open);
-            blanks = 0;
-            continue;
-        }
-        if line.trim_end() != *line {
-            note(number, "MD009", "trailing whitespace");
-        }
-        if line.contains('\t') {
-            note(number, "MD010", "a tab");
-        }
-        blanks = if line.trim().is_empty() { blanks + 1 } else { 0 };
-        if blanks == 2 && number < lines.len() {
-            note(number, "MD012", "two blank lines in a row");
-        }
-        if let Some(depth) = heading(line) {
-            if level > 0 && depth > level + 1 {
-                note(number, "MD001", "a heading skips a level");
-            }
-            level = depth;
-        } else if line.starts_with('#') {
-            note(number, "MD018", "a line starting `#` that is not a heading");
-        }
+        scan.line(index + 1, line, index + 1 == lines.len());
     }
-    if fence.is_some() {
-        note(lines.len(), "MD031", "a fence is never closed");
+    if scan.fence.is_some() {
+        scan.note(lines.len(), "MD031", "a fence is never closed");
     }
     if !text.ends_with('\n') || text.ends_with("\n\n") {
-        note(lines.len(), "MD047", "end with exactly one newline");
+        scan.note(lines.len(), "MD047", "end with exactly one newline");
     }
-    found
+    scan.found
 }
 
 /// The level of an ATX heading: one to six `#` and a space.

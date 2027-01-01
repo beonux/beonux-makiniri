@@ -181,6 +181,20 @@ class TypingTests(Trial):
         self.tap(0.5, 0.05)
         self.assertNotIn(True, told(), "nor one on the keyboard itself")
 
+    def _written_text(self, field):
+        """The text that the field got, and what waits in it."""
+        self.app.look(0.2)
+        said = [
+            (code, body[4 : 4 + struct.unpack("<I", body[:4])[0] - 1].decode())
+            for sender, code, body in self.app.heard
+            if sender == field and code in (2, 3) and body[:4] != bytes(4)
+        ]
+        return [text for code, text in said if code == 3], [text for code, text in said if code == 2]
+
+    def _heard_key_codes(self):
+        """Key codes delivered to `self.keys` since the last clear."""
+        return [struct.unpack("<4I", body)[2] for sender, code, body in self.app.heard if (sender, code) == (self.keys, 3)]
+
     def test_an_accent_and_a_letter_write_one_sign(self):
         """GTK drops the first of the two keys, and waits for the window manager to write (^ and e gave e on image 235)."""
         manager = self.app.bind("zwp_text_input_manager_v3")
@@ -188,17 +202,6 @@ class TypingTests(Trial):
         self.app.send(manager, 1, field, self.app.seat)
         self.app.look(0.2)
         self.assertIsNotNone(self.app.last_of(field, 0), "the app hears that somebody writes")
-
-        def written():
-            """The text that the field got, and what waits in it."""
-            self.app.look(0.2)
-            said = [
-                (code, body[4 : 4 + struct.unpack("<I", body[:4])[0] - 1].decode())
-                for sender, code, body in self.app.heard
-                if sender == field and code in (2, 3) and body[:4] != bytes(4)
-            ]
-            return [text for code, text in said if code == 3], [text for code, text in said if code == 2]
-
         with keyboard() as press:
             press("grave")
             press("e")
@@ -215,13 +218,12 @@ class TypingTests(Trial):
                 self.app.heard.clear()
                 for key in keys:
                     press(key)
-                self.assertEqual(written(), (text, waits), keys)
-                got = [struct.unpack("<4I", body)[2] for sender, code, body in self.app.heard if (sender, code) == (self.keys, 3)]
-                self.assertEqual(got, passed, keys)
+                self.assertEqual(self._written_text(field), (text, waits), keys)
+                self.assertEqual(self._heard_key_codes(), passed, keys)
             self.tap(0.5, 0.02)
             self.app.heard.clear()
             self.assertEqual([self.types(CARET), self.types(LETTER_E)], [{"Ok": "Handled"}] * 2)
-            self.assertEqual(written(), (["ê"], ["^"]), "on the screen as well")
+            self.assertEqual(self._written_text(field), (["ê"], ["^"]), "on the screen as well")
 
     def test_a_tap_beside_the_field_does_not_open_the_keyboard(self):
         """On image 235 a tap on a row of System Settings opened it, as the search field was in use."""

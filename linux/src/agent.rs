@@ -197,22 +197,29 @@ impl Wm {
                 self.end_agent("stopped");
                 handled()
             }
-            Agent::End => {
-                if self.agents.asker == id {
-                    self.end_agent("gone");
-                }
-                handled()
-            }
-            Agent::Terminal(window) => {
-                let said = self.agent_asks_terminal(id, window);
-                said.map_or_else(|(word, why)| no(word, why), |()| handled())
-            }
-            Agent::Windows | Agent::See { .. } | Agent::Act(_) => match (self.agent_may(id), asked) {
-                (Err((word, why)), _) => no(word, why),
-                (Ok(()), Agent::See { window, largest }) => self.agent_sees(window, largest),
-                (Ok(()), Agent::Act(act)) => self.agent_acts(&act).unwrap_or_else(|(word, why)| no(word, why)),
-                (Ok(()), _) => self.agent_windows(),
-            },
+            Agent::End => self.agent_ended(id),
+            Agent::Terminal(window) => self
+                .agent_asks_terminal(id, window)
+                .map_or_else(|(word, why)| no(word, why), |()| handled()),
+            other => self.agent_uses(id, other),
+        }
+    }
+
+    fn agent_ended(&mut self, id: u64) -> String {
+        if self.agents.asker == id {
+            self.end_agent("gone");
+        }
+        handled()
+    }
+
+    fn agent_uses(&mut self, id: u64, asked: Agent) -> String {
+        if let Err((word, why)) = self.agent_may(id) {
+            return no(word, why);
+        }
+        match asked {
+            Agent::See { window, largest } => self.agent_sees(window, largest),
+            Agent::Act(act) => self.agent_acts(&act).unwrap_or_else(|(word, why)| no(word, why)),
+            _ => self.agent_windows(),
         }
     }
 

@@ -5,7 +5,29 @@
 //! in it, whether the focus is at an end, and moving a whole column (its
 //! windows, width and row heights) from one strip to another.
 
-use super::{Column, Rect, Strip, WindowId, count};
+use super::{Column, Rect, Rows, Strip, WindowId, count};
+
+fn shrink_column(column: &mut Column, fit: usize, room: f64) -> Option<Vec<WindowId>> {
+    let Rows::Stack(windows, weights) = &mut column.rows else {
+        return None;
+    };
+    if fit == windows.len() {
+        let total: f64 = weights.iter().sum();
+        if weights.iter().any(|w| room * w / total < 1.0) {
+            weights.fill(1.0);
+        }
+        return None;
+    }
+    let out = windows.split_off(fit);
+    if fit == 1 {
+        column.rows = Rows::One(windows[0]);
+    } else {
+        weights.truncate(fit);
+        weights.fill(1.0);
+    }
+    column.active = column.active.min(fit - 1);
+    Some(out)
+}
 
 impl Strip {
     /// The gap around columns.
@@ -23,7 +45,7 @@ impl Strip {
     /// Every window, column by column, top to bottom, then the floating
     /// ones, bottom to top.
     pub fn ids(&self) -> impl Iterator<Item = WindowId> + '_ {
-        let tiled = self.columns.iter().flat_map(|c| c.windows.iter().copied());
+        let tiled = self.columns.iter().flat_map(|c| c.windows().iter().copied());
         tiled.chain(self.loose_ids())
     }
 
@@ -49,9 +71,10 @@ impl Strip {
 
     /// Swap the focused column with its right neighbour; focus follows it.
     pub fn move_right(&mut self) {
-        if self.focus + 1 < self.columns.len() && !self.on_loose() {
-            self.columns.swap(self.focus, self.focus + 1);
-            self.focus += 1;
+        let next = self.focus + 1;
+        if next < self.columns.len() && !self.on_loose() {
+            self.columns.swap(self.focus, next);
+            self.focus = next;
         }
         self.reveal_focus();
     }
@@ -64,7 +87,7 @@ impl Strip {
             .columns
             .get(other.focus)
             .filter(|_| !other.on_loose())
-            .is_none_or(|c| self.row_height(c.windows.len()) >= 1.0)
+            .is_none_or(|c| self.row_height(c.len()) >= 1.0)
     }
 
     /// Take the focused column out; the focus moves to the column that
@@ -108,27 +131,22 @@ impl Strip {
     fn fit_rows(&mut self) {
         let mut at = 0;
         while at < self.columns.len() {
-            let rows = self.columns[at].windows.len();
-            let fit = (1..=rows).rev().find(|n| self.row_height(*n) >= 1.0).unwrap_or(1);
-            let room = self.row_height(1) - self.gap * count(rows - 1);
-            let column = &mut self.columns[at];
-            if fit == rows {
-                let total: f64 = column.weights.iter().sum();
-                if column.weights.iter().any(|w| room * w / total < 1.0) {
-                    column.weights = vec![1.0; rows];
-                }
-                at += 1;
-                continue;
-            }
-            let out = column.windows.split_off(fit);
-            column.weights = vec![1.0; fit];
-            column.active = column.active.min(fit - 1);
-            let width = column.width;
-            for (n, window) in out.into_iter().enumerate() {
-                self.columns.insert(at + 1 + n, Column::single(window, width));
-            }
-            at += 1 + rows - fit;
+            at += self.fit_column(at);
         }
+    }
+
+    fn fit_column(&mut self, at: usize) -> usize {
+        let rows = self.columns[at].len();
+        let fit = (1..=rows).rev().find(|n| self.row_height(*n) >= 1.0).unwrap_or(1);
+        let room = self.row_height(1) - self.gap * count(rows - 1);
+        let Some(out) = shrink_column(&mut self.columns[at], fit, room) else {
+            return 1;
+        };
+        let width = self.columns[at].width;
+        for (n, window) in out.into_iter().enumerate() {
+            self.columns.insert(at + 1 + n, Column::single(window, width));
+        }
+        1 + rows - fit
     }
 
     /// The key of the display this workspace belongs on, while it is on
@@ -154,6 +172,35 @@ impl Strip {
         self.columns
             .iter()
             .enumerate()
-            .find_map(|(at, c)| c.windows.iter().position(|w| *w == window).map(|row| (at, row)))
+            .find_map(|(at, c)| c.windows().iter().position(|w| *w == window).map(|row| (at, row)))
+    }
+
+    pub(super) fn expel_window(&mut self, window: WindowId, left: bool) {
+        let column = &mut self.columns[self.focus];
+        column.active = column.active.min(column.len() - 1);
+        let width = column.width;
+        let at = if left { self.focus } else { self.focus + 1 };
+        self.columns.insert(at, Column::single(window, width));
+        self.focus = at;
+    }
+
+    pub(super) fn consume_focused(&mut self, left: bool) -> bool {
+        let Some(to) = (if left {
+            self.focus.checked_sub(1)
+        } else {
+            Some(self.focus + 1)
+        }) else {
+            return false;
+        };
+        if !self.columns.get(to).is_some_and(|c| self.fits_another(c)) {
+            return false;
+        }
+        let window = self.columns.remove(self.focus).windows()[0];
+        let to = if left { to } else { self.focus };
+        let target = &mut self.columns[to];
+        target.rows.push(window);
+        target.active = target.len() - 1;
+        self.focus = to;
+        true
     }
 }

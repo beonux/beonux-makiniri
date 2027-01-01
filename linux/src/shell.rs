@@ -75,16 +75,28 @@ impl Asker {
     /// The whole lines that arrived; none left to come is an error.
     fn read(&mut self) -> Result<Vec<String>, ErrorKind> {
         let (mut lines, mut bytes) = (Vec::new(), [0; 4096]);
-        loop {
-            match self.stream.read(&mut bytes) {
-                Ok(0) if lines.is_empty() => return Err(ErrorKind::UnexpectedEof),
-                Ok(0) => return Ok(lines),
-                Ok(n) => lines.extend(self.inbox.push(&bytes[..n]).map_err(|_| ErrorKind::OutOfMemory)?),
-                Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(lines),
-                Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                Err(e) => return Err(e.kind()),
+        while self.read_chunk(&mut bytes, &mut lines)? {}
+        Ok(lines)
+    }
+
+    fn read_chunk(&mut self, bytes: &mut [u8; 4096], lines: &mut Vec<String>) -> Result<bool, ErrorKind> {
+        match self.stream.read(bytes) {
+            Ok(0) if lines.is_empty() => Err(ErrorKind::UnexpectedEof),
+            Ok(0) => Ok(false),
+            Ok(n) => {
+                lines.extend(self.inbox.push(&bytes[..n]).map_err(|_| ErrorKind::OutOfMemory)?);
+                Ok(true)
             }
+            Err(e) => read_err(e.kind()),
         }
+    }
+}
+
+fn read_err(kind: ErrorKind) -> Result<bool, ErrorKind> {
+    match kind {
+        ErrorKind::WouldBlock => Ok(false),
+        ErrorKind::Interrupted => Ok(true),
+        other => Err(other),
     }
 }
 
@@ -306,31 +318,42 @@ impl Wm {
         match effect {
             Effect::Quit => self.running = false,
             Effect::Reload => self.reload(),
-            Effect::Shoot(id, path, pointer) => {
-                let done = self.shoot(*id, path, *pointer);
-                if kept(done, format_args!("no picture of window {id}")).is_some() {
-                    self.tell_all(&shot(path));
-                }
-            }
+            Effect::Shoot(id, path, pointer) => self.shoot_and_tell(*id, path, *pointer),
             Effect::ShapeScreen(name, shape) => {
                 self.wishes.push((name.clone(), *shape));
                 self.shape_screens();
             }
             Effect::Screens(on) => self.light_screens(*on),
             Effect::Close(ids) => self.ask_to_close(ids),
+            other => self.carry_out_shell(other),
+        }
+    }
+
+    fn carry_out_shell(&mut self, effect: &Effect) {
+        match effect {
             Effect::Keyboard(Key::Type { code, level, ctrl }) => self.type_key(*code, *level, *ctrl),
             Effect::Keyboard(Key::NextLayout) => self.next_layout(),
-            Effect::Agent(id) => {
-                let words = self.setup.agent.clone().unwrap_or_default();
-                if let Some(pid) = self.programs.start(&words) {
-                    self.desk.agent_started(pid, *id);
-                }
-            }
+            Effect::Agent(id) => self.start_agent_beside(*id),
             Effect::Tell(id, name) => self.tell_choice(*id, name),
             Effect::Commit { lead, close } => {
                 self.tell_choice(*lead, "commit");
                 self.ask_to_close(close);
             }
+            _ => {}
+        }
+    }
+
+    fn shoot_and_tell(&mut self, id: u32, path: &str, pointer: bool) {
+        let done = self.shoot(id, path, pointer);
+        if kept(done, format_args!("no picture of window {id}")).is_some() {
+            self.tell_all(&shot(path));
+        }
+    }
+
+    fn start_agent_beside(&mut self, id: u32) {
+        let words = self.setup.agent.clone().unwrap_or_default();
+        if let Some(pid) = self.programs.start(&words) {
+            self.desk.agent_started(pid, id);
         }
     }
 

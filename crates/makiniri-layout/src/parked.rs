@@ -35,8 +35,13 @@ impl Parked {
 
     /// Record that window `id` is hidden on `display`; true when the
     /// reply must say so, as it was not hidden there in the last reply.
+    #[inline]
     pub(crate) fn name(&mut self, id: u32, display: usize) -> bool {
         self.next.push((id, display));
+        if self.last.get(self.at) == Some(&(id, display)) {
+            self.at += 1;
+            return false;
+        }
         let end = self.last.len().min(self.at + AHEAD);
         match self.last[self.at.min(end)..end]
             .iter()

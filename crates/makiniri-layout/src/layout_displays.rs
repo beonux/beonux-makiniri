@@ -27,15 +27,7 @@ impl Layout {
         self.leave_row();
         let old: Vec<u64> = self.displays.iter().map(|d| d.key).collect();
         let focus_key = old[self.focus];
-        let mut gone = std::mem::take(&mut self.displays);
-        for (key, strip) in displays {
-            let kept = gone.iter().position(|d| d.key == key).map(|at| gone.remove(at));
-            let mut display = kept.unwrap_or_else(|| Display::new(strip.clone(), key));
-            for workspace in &mut display.workspaces {
-                workspace.reframe(strip.viewport(), strip.gap());
-            }
-            self.displays.push(display);
-        }
+        let gone = self.rebuild_displays(displays);
         let keys: Vec<u64> = self.displays.iter().map(|d| d.key).collect();
         self.rehome(gone, &keys);
         self.remap_aside(&old);
@@ -45,6 +37,19 @@ impl Layout {
             self.focus(window);
         }
         Ok(())
+    }
+
+    fn rebuild_displays(&mut self, displays: Vec<(u64, Strip)>) -> Vec<Display> {
+        let mut gone = std::mem::take(&mut self.displays);
+        for (key, strip) in displays {
+            let kept = gone.iter().position(|d| d.key == key).map(|at| gone.remove(at));
+            let mut display = kept.unwrap_or_else(|| Display::new(strip.clone(), key));
+            for workspace in &mut display.workspaces {
+                workspace.reframe(strip.viewport(), strip.gap());
+            }
+            self.displays.push(display);
+        }
+        gone
     }
 
     /// The workspaces of the displays that are `gone` go to the first one,
@@ -106,19 +111,20 @@ impl Display {
     /// shown before is still known, unless it goes or is the one shown now.
     fn release(&mut self, goes: impl Fn(u64) -> bool) -> Vec<Strip> {
         let leaves = |s: &Strip| !s.is_empty() && s.home().is_some_and(&goes);
-        let before = self.workspaces[..self.active].iter().filter(|s| leaves(s)).count();
+        let before = count_leaving(&self.workspaces[..self.active], leaves);
         let out_shown = leaves(&self.workspaces[self.active]);
-        let previous = self.previous.filter(|p| !leaves(&self.workspaces[*p]));
-        let previous = previous.map(|p| p - self.workspaces[..p].iter().filter(|s| leaves(s)).count());
+        let previous = self.previous_after_release(leaves);
         let (out, kept) = std::mem::take(&mut self.workspaces).into_iter().partition(leaves);
         self.workspaces = kept;
-        self.active = (self.active - before).min(self.workspaces.len() - 1);
-        if out_shown && self.workspaces[self.active].is_empty() {
-            let last = self.workspaces[..self.active].iter().rposition(|s| !s.is_empty());
-            self.active = last.unwrap_or(self.active);
-        }
+        self.active = adjusted_active(&self.workspaces, self.active - before, out_shown);
         self.previous = previous.filter(|p| *p != self.active);
         out
+    }
+
+    fn previous_after_release(&self, leaves: impl Fn(&Strip) -> bool) -> Option<usize> {
+        self.previous
+            .filter(|&p| !leaves(&self.workspaces[p]))
+            .map(|p| p - count_leaving(&self.workspaces[..p], leaves))
     }
 
     /// Take `strip` in, before the empty workspace last, filling this
@@ -139,6 +145,22 @@ impl Display {
         if shown_empty {
             self.active = at;
         }
+    }
+}
+
+fn count_leaving(strips: &[Strip], leaves: impl Fn(&Strip) -> bool) -> usize {
+    strips.iter().filter(|s| leaves(s)).count()
+}
+
+fn adjusted_active(workspaces: &[Strip], base: usize, out_shown: bool) -> usize {
+    let active = base.min(workspaces.len() - 1);
+    if out_shown && workspaces[active].is_empty() {
+        workspaces[..active]
+            .iter()
+            .rposition(|s| !s.is_empty())
+            .unwrap_or(active)
+    } else {
+        active
     }
 }
 

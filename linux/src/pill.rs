@@ -97,25 +97,28 @@ impl Wm {
         let bar = over.and_then(|surface| self.bar_name(surface));
         let hidden = self.locked.state.hides() || bar.as_ref().is_some_and(|name| name != NAME);
         let edge = self.desk.edge_at(x, y, finger).filter(|_| !hidden);
-        let on_it = !hidden && (bar.is_some() || self.desk.on_pill(x, y));
-        if edge.is_none() && !on_it {
+        if edge.is_none() && (hidden || (bar.is_none() && !self.desk.on_pill(x, y))) {
             self.desk.near_pill(None);
         }
-        if edge == self.clocks.edge {
-            return;
+        if edge != self.clocks.edge {
+            self.arm_pill_edge(edge, finger);
         }
+    }
+
+    fn arm_pill_edge(&mut self, edge: Option<u32>, finger: bool) {
         self.clocks.edge = edge;
         self.clocks.rest.take().into_iter().for_each(|t| self.events.remove(t));
-        if edge.is_some() {
-            self.clocks.rest = self.after(if finger { PRESS } else { REST }, |wm| {
-                let was_there = wm.desk.pill().is_some();
-                wm.clocks.rest = None;
-                wm.desk.near_pill(wm.clocks.edge);
-                // A press that was on its way to the window meets the pill now, and chose nothing on it.
-                let here = wm.mouse.current_location();
-                wm.hands.opened = (!was_there).then(|| (Instant::now(), here)).or(wm.hands.opened);
-            });
+        if edge.is_none() {
+            return;
         }
+        self.clocks.rest = self.after(if finger { PRESS } else { REST }, |wm| {
+            let was_there = wm.desk.pill().is_some();
+            wm.clocks.rest = None;
+            wm.desk.near_pill(wm.clocks.edge);
+            // A press that was on its way to the window meets the pill now, and chose nothing on it.
+            let here = wm.mouse.current_location();
+            wm.hands.opened = (!was_there).then(|| (Instant::now(), here)).or(wm.hands.opened);
+        });
     }
 
     /// A button or a finger goes down or up here, and whoever counts presses

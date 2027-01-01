@@ -116,9 +116,12 @@ impl Wm {
         if !down {
             return FilterResult::Forward;
         }
+        self.meant_down(held, key)
+    }
+
+    fn meant_down(&mut self, held: ModifiersState, key: &KeysymHandle<'_>) -> FilterResult<Pressed> {
         // Before all else: no app may keep a person from stopping an agent.
-        let escapes = key.modified_sym() == Keysym::Escape && held.logo && held.alt;
-        if escapes && self.stops_agent() {
+        if key.modified_sym() == Keysym::Escape && held.logo && held.alt && self.stops_agent() {
             return FilterResult::Intercept(Pressed::LetGo);
         }
         let raw = self.wants_all_keys();
@@ -126,8 +129,7 @@ impl Wm {
             return FilterResult::Intercept(Pressed::Offer(id, name));
         }
         // Ctrl, Alt and a function key: another session, even when locked.
-        let first = keysyms::KEY_XF86Switch_VT_1;
-        if let Some(n @ ..12) = key.modified_sym().raw().checked_sub(first) {
+        if let Some(n @ ..12) = key.modified_sym().raw().checked_sub(keysyms::KEY_XF86Switch_VT_1) {
             return FilterResult::Intercept(Pressed::Console(n + 1));
         }
         let name = name_of(key.raw_latin_sym_or_raw_current_sym().unwrap_or(key.modified_sym()));
@@ -246,33 +248,27 @@ impl Wm {
     /// Do what a key asks.
     pub fn carry(&mut self, does: &Does) {
         self.dirty = true;
-        let action = match does {
+        match does {
             Does::Start(words) => {
                 self.programs.start(words);
-                return;
             }
             Does::Command(words) => {
                 let words: Vec<&str> = words.iter().map(String::as_str).collect();
                 // At the end of the strip there is no next column: no fault.
                 let _ = self.desk.command(&words);
-                return;
             }
             Does::Away => {
                 if let Some(id) = self.desk.focused() {
                     self.desk.put_away(id);
                 }
-                return;
             }
-            Does::Close => Action::CloseWindow(None),
-            Does::Full => Action::Full(None),
-            Does::Float => Action::Float(None),
-            Does::Overview => Action::Overview(None),
-            Does::App => Action::ShowApp(None),
-            Does::Aside => Action::ShowDesktop,
-            Does::Quit => Action::Quit,
-        };
-        if let Ok(Some(effect)) = self.desk.act(&action) {
-            self.carry_out(&effect);
+            other => {
+                if let Some(action) = does_action(other)
+                    && let Ok(Some(effect)) = self.desk.act(&action)
+                {
+                    self.carry_out(&effect);
+                }
+            }
         }
     }
 
@@ -308,6 +304,19 @@ impl Wm {
             surface.modifiers(&seat, self, state, SERIAL_COUNTER.next_serial());
         }
     }
+}
+
+fn does_action(does: &Does) -> Option<Action> {
+    Some(match does {
+        Does::Close => Action::CloseWindow(None),
+        Does::Full => Action::Full(None),
+        Does::Float => Action::Float(None),
+        Does::Overview => Action::Overview(None),
+        Does::App => Action::ShowApp(None),
+        Does::Aside => Action::ShowDesktop,
+        Does::Quit => Action::Quit,
+        Does::Start(_) | Does::Command(_) | Does::Away => return None,
+    })
 }
 
 impl KeyboardShortcutsInhibitHandler for Wm {

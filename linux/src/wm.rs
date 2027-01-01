@@ -181,12 +181,21 @@ pub struct Wm {
 }
 
 /// The programs that will be started, with what the config file tells them all.
-fn programs(setup: &Setup) -> Programs {
+fn start_session(
+    setup: &Setup,
+    display: Display<Wm>,
+    events: &LoopHandle<'static, Wm>,
+) -> Result<(Programs, Shell, Pointers), Box<dyn Error>> {
     let mut programs = Programs::default();
     for (name, value) in &setup.env {
         programs.tell(name, value.as_deref());
     }
-    programs
+    programs.tell("WAYLAND_DISPLAY", Some(&listen(display, events)?));
+    let shell = Shell::listen(events)?;
+    programs.tell("NIRI_SOCKET", Some(&shell.path.display().to_string()));
+    programs.tell("XDG_SESSION_TYPE", Some("wayland"));
+    let pointers = Pointers::start(setup, &mut programs);
+    Ok((programs, shell, pointers))
 }
 
 impl Wm {
@@ -202,12 +211,7 @@ impl Wm {
         // GTK leaves the accents to them: see `accents`.
         seat.text_input().set_compositor_input_method(true);
         let session = crate::input::start(events)?;
-        let mut programs = programs(&setup);
-        programs.tell("WAYLAND_DISPLAY", Some(&listen(display, events)?));
-        let shell = Shell::listen(events)?;
-        programs.tell("NIRI_SOCKET", Some(&shell.path.display().to_string()));
-        programs.tell("XDG_SESSION_TYPE", Some("wayland"));
-        let pointers = Pointers::start(&setup, &mut programs);
+        let (programs, shell, pointers) = start_session(&setup, display, events)?;
         let mut wm = Self {
             idle: Idle::new(&handle, events),
             agents: Agents::default(),

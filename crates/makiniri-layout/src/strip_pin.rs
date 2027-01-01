@@ -68,19 +68,23 @@ impl Strip {
     /// changes when there is no room for both.
     pub fn pin(&mut self, window: WindowId) {
         let window = self.owner(window);
-        let (whole, gap) = (self.viewport(), self.gap);
-        let frame = self.frames().into_iter().find(|(w, _)| *w == window);
-        let Some((_, frame)) = frame else { return };
-        let left = frame.x + frame.w / 2.0 < whole.x + whole.w / 2.0;
-        if self.pin.is_some_and(|p| p.window == window) || split(whole, gap, frame.w, left).is_none() {
+        let Some((pin, wide)) = self.pin_target(window) else {
             return;
-        }
+        };
         self.unpin();
         if !self.floats(window) {
             self.toggle_floating(window);
         }
-        self.place_pin(Pin { window, left, whole }, frame.w);
+        self.place_pin(pin, wide);
         self.focus(window);
+    }
+
+    fn pin_target(&self, window: WindowId) -> Option<(Pin, f64)> {
+        let (whole, gap) = (self.viewport(), self.gap);
+        let (_, frame) = self.frames().into_iter().find(|(w, _)| *w == window)?;
+        let left = frame.x + frame.w / 2.0 < whole.x + whole.w / 2.0;
+        let can_pin = !self.pin.is_some_and(|p| p.window == window) && split(whole, gap, frame.w, left).is_some();
+        can_pin.then_some((Pin { window, left, whole }, frame.w))
     }
 
     /// Put the pinned window back among the columns.

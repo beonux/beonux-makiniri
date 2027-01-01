@@ -182,17 +182,29 @@ impl Seeded {
     }
 }
 
+fn fresh_id(order: &[u32], rng: &mut Seeded) -> u32 {
+    loop {
+        let id = u32::try_from(rng.below(60)).unwrap_or(0);
+        if !order.contains(&id) {
+            return id;
+        }
+    }
+}
+
+fn replace_order(order: &mut Vec<u32>, rng: &mut Seeded) {
+    let count = rng.below(30);
+    order.clear();
+    for _ in 0..count {
+        let id = fresh_id(order, rng);
+        order.push(id);
+    }
+}
+
 /// The next reply's order: the last one with a window swapped, closed,
 /// opened, moved to an end, or every window replaced (another
 /// workspace), or unchanged; ids are drawn from 0 to 59.
 fn reorder(order: &mut Vec<u32>, rng: &mut Seeded) {
     let len = order.len();
-    let fresh = |order: &Vec<u32>, rng: &mut Seeded| loop {
-        let id = u32::try_from(rng.below(60)).unwrap_or(0);
-        if !order.contains(&id) {
-            break id;
-        }
-    };
     match rng.below(8) {
         0 if len > 1 => {
             let at = rng.below(len - 1);
@@ -202,26 +214,55 @@ fn reorder(order: &mut Vec<u32>, rng: &mut Seeded) {
             order.remove(rng.below(len));
         }
         2 if len < 40 => {
-            let id = fresh(order, rng);
+            let id = fresh_id(order, rng);
             order.insert(rng.below(len + 1), id);
         }
-        3 if len > 0 => {
-            let id = order.remove(rng.below(len));
-            order.push(id);
-        }
-        4 if len > 0 => {
-            let id = order.remove(rng.below(len));
-            order.insert(0, id);
-        }
-        5 => {
-            let count = rng.below(30);
-            order.clear();
-            for _ in 0..count {
-                let id = fresh(order, rng);
-                order.push(id);
-            }
-        }
+        choice => reorder_more(order, rng, choice),
+    }
+}
+
+fn reorder_more(order: &mut Vec<u32>, rng: &mut Seeded, choice: usize) {
+    match choice {
+        3..=4 if !order.is_empty() => move_to_end(order, rng),
+        5 => replace_order(order, rng),
         _ => {}
+    }
+}
+
+fn move_to_end(order: &mut Vec<u32>, rng: &mut Seeded) {
+    let id = order.remove(rng.below(order.len()));
+    if rng.below(2) == 0 {
+        order.push(id);
+    } else {
+        order.insert(0, id);
+    }
+}
+
+fn mutate_rects(rects: &mut [Rect; 60], rng: &mut Seeded) {
+    match rng.below(3) {
+        0 => rects.iter_mut().for_each(|r| r.x += 10.0),
+        1 => rects[rng.below(60)].w += 50.0,
+        _ => {}
+    }
+}
+
+fn mark_one_read_back(
+    watch: &mut Watch,
+    map: &mut std::collections::HashMap<u32, Planned>,
+    order: &[u32],
+    rng: &mut Seeded,
+    step: u64,
+) {
+    if let Some(&id) = order.get(rng.below(order.len().max(1))) {
+        let at = watch.ids.iter().position(|&i| i == id).unwrap_or(0);
+        let entry = map.get_mut(&id).map(|p| {
+            p.waiting = step;
+            p.snapped = true;
+            bits(p)
+        });
+        watch.plans[at].waiting = step;
+        watch.plans[at].snapped = true;
+        assert_eq!(entry, Some(bits(&watch.plans[at])));
     }
 }
 
@@ -238,12 +279,7 @@ fn the_watch_holds_what_a_map_of_every_window_would() {
     }; 60];
     for step in 0..5000 {
         reorder(&mut order, &mut rng);
-        // Scroll every window, or resize one, or leave them.
-        match rng.below(3) {
-            0 => rects.iter_mut().for_each(|r| r.x += 10.0),
-            1 => rects[rng.below(60)].w += 50.0,
-            _ => {}
-        }
+        mutate_rects(&mut rects, &mut rng);
         let shown: Vec<(u32, Rect)> = order.iter().map(|&id| (id, rects[id as usize])).collect();
         watch.sync(|plan| shown.iter().for_each(|&(id, r)| plan.plan(WindowId(id), r)));
         reference(&mut map, &shown, watch.revision());
@@ -251,18 +287,7 @@ fn the_watch_holds_what_a_map_of_every_window_would() {
         for (id, plan) in watch.ids.iter().zip(&watch.plans) {
             assert_eq!(bits(plan), bits(&map[id]), "step {step}, window {id}");
         }
-        // A frame read back between replies: waited on, or put back.
-        if let Some(&id) = order.get(rng.below(order.len().max(1))) {
-            let at = watch.ids.iter().position(|&i| i == id).unwrap_or(0);
-            let entry = map.get_mut(&id).map(|p| {
-                p.waiting = step;
-                p.snapped = true;
-                bits(p)
-            });
-            watch.plans[at].waiting = step;
-            watch.plans[at].snapped = true;
-            assert_eq!(entry, Some(bits(&watch.plans[at])));
-        }
+        mark_one_read_back(&mut watch, &mut map, &order, &mut rng, step);
     }
 }
 

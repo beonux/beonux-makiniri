@@ -83,14 +83,19 @@ pub fn turn(times: &[u32], ms: u64) -> (usize, Option<u64>) {
     if times.len() < 2 || round == 0 {
         return (0, None);
     }
-    let now = ms % round;
+    find_turn(times, ms % round)
+}
+
+fn find_turn(times: &[u32], now: u64) -> (usize, Option<u64>) {
     let mut end = 0;
-    let ends = times.iter().map(|t| {
-        end += u64::from(*t);
-        end
-    });
-    let next = ends.enumerate().find(|(_, end)| now < *end);
-    next.map_or((0, None), |(at, end)| (at, Some(end - now)))
+    times
+        .iter()
+        .enumerate()
+        .find_map(|(at, &time)| {
+            end += u64::from(time);
+            (now < end).then(|| (at, Some(end - now)))
+        })
+        .unwrap_or((0, None))
 }
 
 /// The themes that a theme's `index.theme` names for what it lacks.

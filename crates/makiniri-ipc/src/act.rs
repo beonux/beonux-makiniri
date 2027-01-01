@@ -6,6 +6,7 @@
 //! that it can only act on what it has seen.
 
 use crate::json::Value;
+use alloc::{borrow::ToOwned, string::String};
 
 /// The longest text in one request. A person who touches something waits no
 /// longer than for these letters.
@@ -70,34 +71,53 @@ impl Act {
     /// Read one from what the member `BeonuxAgent` of a request holds.
     pub(crate) fn read(value: &Value) -> Option<Self> {
         if let Some(click) = value.get("Click") {
-            let button = match click.get("button").map_or(Some("left"), Value::text)? {
-                "left" => Button::Left,
-                "right" => Button::Right,
-                "middle" => Button::Middle,
-                _ => return None,
-            };
-            let count = click.get("count").map_or(Some(1), Value::count)?;
-            let count = u32::try_from(count).ok().filter(|n| (1..=3).contains(n))?;
-            let at = spot(click)?;
-            return Some(Self::Click { at, button, count });
+            return read_click(click);
         }
         if let Some(scroll) = value.get("Scroll") {
-            let at = spot(scroll)?;
-            let (down, right) = (steps(scroll, "down")?, steps(scroll, "right")?);
-            return ((down, right) != (0, 0)).then_some(Self::Scroll { at, down, right });
+            return read_scroll(scroll);
         }
         if let Some(text) = value.get("Type") {
-            let text = text.get("text")?.text()?;
-            let plain = |c: char| !c.is_control() || matches!(c, '\n' | '\t');
-            let fits = (1..=TEXT).contains(&text.chars().count()) && text.chars().all(plain);
-            return fits.then(|| Self::Type(text.to_owned()));
+            return read_type(text);
         }
         if let Some(press) = value.get("Press") {
-            let keys = press.get("keys")?.text()?;
-            return (1..=CHORD).contains(&keys.len()).then(|| Self::Press(keys.to_owned()));
+            return read_press(press);
         }
         Some(Self::Focus(value.get("Focus")?.get("window")?.count()?))
     }
+}
+
+fn read_click(click: &Value) -> Option<Act> {
+    let button = match click.get("button").map_or(Some("left"), Value::text)? {
+        "left" => Button::Left,
+        "right" => Button::Right,
+        "middle" => Button::Middle,
+        _ => return None,
+    };
+    let count = click.get("count").map_or(Some(1), Value::count)?;
+    let count = u32::try_from(count).ok().filter(|n| (1..=3).contains(n))?;
+    Some(Act::Click {
+        at: spot(click)?,
+        button,
+        count,
+    })
+}
+
+fn read_scroll(scroll: &Value) -> Option<Act> {
+    let at = spot(scroll)?;
+    let (down, right) = (steps(scroll, "down")?, steps(scroll, "right")?);
+    ((down, right) != (0, 0)).then_some(Act::Scroll { at, down, right })
+}
+
+fn read_type(text: &Value) -> Option<Act> {
+    let text = text.get("text")?.text()?;
+    let plain = |c: char| !c.is_control() || matches!(c, '\n' | '\t');
+    let fits = (1..=TEXT).contains(&text.chars().count()) && text.chars().all(plain);
+    fits.then(|| Act::Type(text.to_owned()))
+}
+
+fn read_press(press: &Value) -> Option<Act> {
+    let keys = press.get("keys")?.text()?;
+    (1..=CHORD).contains(&keys.len()).then(|| Act::Press(keys.to_owned()))
 }
 
 fn spot(value: &Value) -> Option<Spot> {
@@ -113,13 +133,15 @@ fn spot(value: &Value) -> Option<Spot> {
 fn steps(value: &Value, name: &str) -> Option<i32> {
     let steps = value.get(name).map_or(Some(0.0), Value::number)?;
     #[allow(clippy::cast_possible_truncation)] // it is whole and at most 20
-    (steps.abs() <= STEPS && steps.fract() == 0.0).then_some(steps as i32)
+    let whole = steps as i32;
+    ((-STEPS..=STEPS).contains(&steps) && (f64::from(whole) - steps) == 0.0).then_some(whole)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Act, Button, Spot};
     use crate::{Agent, Request};
+    use alloc::format;
 
     fn read(line: &str) -> Option<Act> {
         match Request::parse(&format!("{{\"BeonuxAgent\":{line}}}")) {

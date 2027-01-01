@@ -21,6 +21,18 @@ the middle run counts.
 Measured on 2026-12-29 with a MacBook Pro (Apple M1 Pro), macOS 27.3 and
 Rust 1.101.0. The budget is 12 µs for the p95 at 200 windows.
 
+| Windows | p50 | p95 | p99 |
+| ---: | ---: | ---: | ---: |
+| 10 | 0.44 µs | 0.52 µs | 0.55 µs |
+| 50 | 1.06 µs | 1.18 µs | 1.23 µs |
+| 200 | 2.00 µs | 2.15 µs | 2.32 µs |
+| 500 | 2.03 µs | 3.83 µs | 5.06 µs |
+
+Measured on 2027-01-01 on Linux x86_64 (GEEKOM A9, Rust 1.100.1) with thin
+LTO, inline single-window columns and allocation-free frame traversal
+(down from 2.90 µs p95 at 200 windows and 5.29 µs p95 at 500 windows on
+the same host before those changes).
+
 ## What is not measured yet
 
 - How fast macOS applies a frame after the model has decided it.

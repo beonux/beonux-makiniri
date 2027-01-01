@@ -7,70 +7,110 @@ use crate::Layout;
 use crate::actions::{Action, Run, height, option, share, width};
 use crate::protocol::{id, number, open, viewport};
 
+macro_rules! session {
+    ($name:expr, $usage:expr, $summary:expr) => {
+        Action {
+            name: $name,
+            usage: $usage,
+            summary: $summary,
+            undoable: false,
+            niri: None,
+            run: None,
+        }
+    };
+}
+
+macro_rules! view {
+    ($name:expr, $summary:expr, $niri:expr, $run:expr) => {
+        Action {
+            name: $name,
+            usage: "",
+            summary: $summary,
+            undoable: false,
+            niri: Some($niri),
+            run: Some(Run::Plain($run)),
+        }
+    };
+}
+
+macro_rules! edit {
+    ($name:expr, $summary:expr, $niri:expr, $run:expr) => {
+        Action {
+            name: $name,
+            usage: "",
+            summary: $summary,
+            undoable: true,
+            niri: Some($niri),
+            run: Some(Run::Plain($run)),
+        }
+    };
+}
+
+macro_rules! words {
+    ($name:expr, $usage:expr, $summary:expr, $undoable:expr, $niri:expr, $run:expr) => {
+        Action {
+            name: $name,
+            usage: $usage,
+            summary: $summary,
+            undoable: $undoable,
+            niri: $niri,
+            run: Some(Run::Words($run)),
+        }
+    };
+}
+
 /// Every command, in the order `--help` and `docs/PARITY.md` list them.
 pub const ACTIONS: &[Action] = &[
-    Action {
-        name: "viewport",
-        usage: "X Y W H GAP",
-        summary: "Start again on one display: its usable area and the gap between columns",
-        undoable: false,
-        niri: None,
-        run: None,
-    },
-    Action {
-        name: "display",
-        usage: "X Y W H GAP",
-        summary: "Add a display right of the last",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(|l, a| l.add_display(viewport(a)?))),
-    },
-    Action {
-        name: "displays",
-        usage: "KEY X Y W H GAP ...",
-        summary: "Every display at once, each by the platform's key: workspaces stay with their display",
-        undoable: false,
-        niri: None,
-        run: None,
-    },
+    session!(
+        "viewport",
+        "X Y W H GAP",
+        "Start again on one display: its usable area and the gap between columns"
+    ),
+    words!(
+        "display",
+        "X Y W H GAP",
+        "Add a display right of the last",
+        false,
+        None,
+        |l, a| l.add_display(viewport(a)?)
+    ),
+    session!(
+        "displays",
+        "KEY X Y W H GAP ...",
+        "Every display at once, each by the platform's key: workspaces stay with their display"
+    ),
     option(
         "center-focused-column",
         "never|always|on-overflow",
         "niri's layout option: when the focused column is centred",
         |l, a| l.centre_focused(only(a)),
     ),
-    Action {
-        name: "focus-previous",
-        usage: "",
-        summary: "Focus the window focused before, wherever it is",
-        undoable: false,
-        niri: Some("focus-window-previous"),
-        run: Some(Run::Plain(Layout::focus_previous)),
-    },
-    Action {
-        name: "move-left-or-to-display-left",
-        usage: "",
-        summary: "Move the column left, or at the end to the display on the left",
-        undoable: true,
-        niri: Some("move-column-left-or-to-monitor-left"),
-        run: Some(Run::Plain(|l| l.move_or_to_display(true))),
-    },
-    Action {
-        name: "move-right-or-to-display-right",
-        usage: "",
-        summary: "Move the column right, or at the end to the display on the right",
-        undoable: true,
-        niri: Some("move-column-right-or-to-monitor-right"),
-        run: Some(Run::Plain(|l| l.move_or_to_display(false))),
-    },
-    Action {
-        name: "workspace-names",
-        usage: "[NAME...]",
-        summary: "niri's named workspaces: name the first display's top workspaces",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(Layout::set_names)),
-    },
+    view!(
+        "focus-previous",
+        "Focus the window focused before, wherever it is",
+        "focus-window-previous",
+        Layout::focus_previous
+    ),
+    edit!(
+        "move-left-or-to-display-left",
+        "Move the column left, or at the end to the display on the left",
+        "move-column-left-or-to-monitor-left",
+        |l| l.move_or_to_display(true)
+    ),
+    edit!(
+        "move-right-or-to-display-right",
+        "Move the column right, or at the end to the display on the right",
+        "move-column-right-or-to-monitor-right",
+        |l| l.move_or_to_display(false)
+    ),
+    words!(
+        "workspace-names",
+        "[NAME...]",
+        "niri's named workspaces: name the first display's top workspaces",
+        false,
+        None,
+        Layout::set_names
+    ),
     option(
         "preset-widths",
         "[SHARE...]",
@@ -107,427 +147,332 @@ pub const ACTIONS: &[Action] = &[
         "niri's layout option: a column alone on its workspace is centred",
         |l, a| l.centre_single(only(a)),
     ),
-    Action {
-        name: "open",
-        usage: "ID [D [SHARE]]",
-        summary: "Tile a window, right of the focus, on display D, at SHARE of the screen",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(open)),
-    },
-    Action {
-        name: "close",
-        usage: "ID",
-        summary: "Let a window go (it stays open, where it is)",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(|l, a| id(a).map(|v| l.close(v)))),
-    },
-    Action {
-        name: "away",
-        usage: "ID",
-        summary: "Set aside a window on another macOS Desktop, keeping its place",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(|l, a| id(a).map(|v| l.set_aside(v)))),
-    },
-    Action {
-        name: "back",
-        usage: "ID",
-        summary: "Put a window set aside back in its place",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(|l, a| id(a).map(|v| l.put_back(v)))),
-    },
-    Action {
-        name: "overview",
-        usage: "",
-        summary: "Every window's place, changing nothing",
-        undoable: false,
-        niri: Some("toggle-overview"),
-        run: Some(Run::Plain(|_| ())),
-    },
-    Action {
-        name: "focus",
-        usage: "ID",
-        summary: "Focus a window, showing its workspace and display",
-        undoable: false,
-        niri: None,
-        run: Some(Run::Words(|l, a| id(a).map(|v| l.focus(v)))),
-    },
-    Action {
-        name: "bring",
-        usage: "ID",
-        summary: "Bring a window to the shown workspace and focus it",
-        undoable: true,
-        niri: None,
-        run: Some(Run::Words(|l, a| id(a).map(|v| l.bring(v)))),
-    },
-    Action {
-        name: "fill",
-        usage: "ID",
-        summary: "Give a window's column its whole screen, edge to edge (a window filling its screen)",
-        undoable: true,
-        niri: None,
-        run: Some(Run::Words(|l, a| id(a).map(|v| l.fill(v)))),
-    },
-    Action {
-        name: "move-onto",
-        usage: "ID OTHER",
-        summary: "Move a window's column to where another window's column is (a window put on its place)",
-        undoable: true,
-        niri: None,
-        run: Some(Run::Words(|l, a| {
+    words!(
+        "open",
+        "ID [D [SHARE]]",
+        "Tile a window, right of the focus, on display D, at SHARE of the screen",
+        false,
+        None,
+        open
+    ),
+    words!(
+        "close",
+        "ID",
+        "Let a window go (it stays open, where it is)",
+        false,
+        None,
+        |l, a| id(a).map(|v| l.close(v))
+    ),
+    words!(
+        "away",
+        "ID",
+        "Set aside a window on another macOS Desktop, keeping its place",
+        false,
+        None,
+        |l, a| id(a).map(|v| l.set_aside(v))
+    ),
+    words!(
+        "back",
+        "ID",
+        "Put a window set aside back in its place",
+        false,
+        None,
+        |l, a| id(a).map(|v| l.put_back(v))
+    ),
+    view!(
+        "overview",
+        "Every window's place, changing nothing",
+        "toggle-overview",
+        |_| ()
+    ),
+    words!(
+        "focus",
+        "ID",
+        "Focus a window, showing its workspace and display",
+        false,
+        None,
+        |l, a| id(a).map(|v| l.focus(v))
+    ),
+    words!(
+        "bring",
+        "ID",
+        "Bring a window to the shown workspace and focus it",
+        true,
+        None,
+        |l, a| id(a).map(|v| l.bring(v))
+    ),
+    words!(
+        "fill",
+        "ID",
+        "Give a window's column its whole screen, edge to edge (a window filling its screen)",
+        true,
+        None,
+        |l, a| id(a).map(|v| l.fill(v))
+    ),
+    words!(
+        "move-onto",
+        "ID OTHER",
+        "Move a window's column to where another window's column is (a window put on its place)",
+        true,
+        None,
+        |l, a| {
             let other = id(a.get(1..).unwrap_or_default())?;
             id(a).map(|window| l.move_onto(window, other))
-        })),
-    },
-    Action {
-        name: "tick",
-        usage: "NS",
-        summary: "The platform's clock, in nanoseconds, sent before frames read back",
-        undoable: false,
-        niri: None,
-        run: None,
-    },
-    Action {
-        name: "seen",
-        usage: "ID X Y W H",
-        summary: "A frame read back: a size not yet taken waits, another is kept, a stray is put back once",
-        undoable: false,
-        niri: None,
-        run: None,
-    },
-    Action {
-        name: "undo",
-        usage: "",
-        summary: "Take back the last change to the layout's shape",
-        undoable: false,
-        niri: None,
-        run: None,
-    },
-    Action {
-        name: "focus-left",
-        usage: "",
-        summary: "Focus the column on the left, or the display beside",
-        undoable: false,
-        niri: Some("focus-column-left"),
-        run: Some(Run::Plain(|l| l.focus_column(true))),
-    },
-    Action {
-        name: "focus-right",
-        usage: "",
-        summary: "Focus the column on the right, or the display beside",
-        undoable: false,
-        niri: Some("focus-column-right"),
-        run: Some(Run::Plain(|l| l.focus_column(false))),
-    },
-    Action {
-        name: "focus-up",
-        usage: "",
-        summary: "Focus the window above in the column",
-        undoable: false,
-        niri: Some("focus-window-up"),
-        run: Some(Run::Plain(|l| l.current_mut().focus_up())),
-    },
-    Action {
-        name: "focus-down",
-        usage: "",
-        summary: "Focus the window below in the column",
-        undoable: false,
-        niri: Some("focus-window-down"),
-        run: Some(Run::Plain(|l| l.current_mut().focus_down())),
-    },
-    Action {
-        name: "focus-first",
-        usage: "",
-        summary: "Focus the first column",
-        undoable: false,
-        niri: Some("focus-column-first"),
-        run: Some(Run::Plain(|l| l.current_mut().focus_first())),
-    },
-    Action {
-        name: "focus-last",
-        usage: "",
-        summary: "Focus the last column",
-        undoable: false,
-        niri: Some("focus-column-last"),
-        run: Some(Run::Plain(|l| l.current_mut().focus_last())),
-    },
-    Action {
-        name: "move-left",
-        usage: "",
-        summary: "Move the column left",
-        undoable: true,
-        niri: Some("move-column-left"),
-        run: Some(Run::Plain(|l| l.current_mut().move_left())),
-    },
-    Action {
-        name: "move-right",
-        usage: "",
-        summary: "Move the column right",
-        undoable: true,
-        niri: Some("move-column-right"),
-        run: Some(Run::Plain(|l| l.current_mut().move_right())),
-    },
-    Action {
-        name: "move-first",
-        usage: "",
-        summary: "Move the column to the start",
-        undoable: true,
-        niri: Some("move-column-to-first"),
-        run: Some(Run::Plain(|l| l.current_mut().move_first())),
-    },
-    Action {
-        name: "move-last",
-        usage: "",
-        summary: "Move the column to the end",
-        undoable: true,
-        niri: Some("move-column-to-last"),
-        run: Some(Run::Plain(|l| l.current_mut().move_last())),
-    },
-    Action {
-        name: "center-column",
-        usage: "",
-        summary: "Centre the column on the screen",
-        undoable: false,
-        niri: Some("center-column"),
-        run: Some(Run::Plain(|l| l.current_mut().center_column())),
-    },
-    Action {
-        name: "center-visible",
-        usage: "",
-        summary: "Centre the columns wholly on screen, together",
-        undoable: false,
-        niri: Some("center-visible-columns"),
-        run: Some(Run::Plain(|l| l.current_mut().center_visible_columns())),
-    },
-    Action {
-        name: "consume-or-expel-left",
-        usage: "",
-        summary: "Stack into the column on the left, or take out",
-        undoable: true,
-        niri: Some("consume-or-expel-window-left"),
-        run: Some(Run::Plain(|l| l.current_mut().consume_or_expel(true))),
-    },
-    Action {
-        name: "consume-or-expel-right",
-        usage: "",
-        summary: "Stack into the column on the right, or take out",
-        undoable: true,
-        niri: Some("consume-or-expel-window-right"),
-        run: Some(Run::Plain(|l| l.current_mut().consume_or_expel(false))),
-    },
-    Action {
-        name: "cycle-width",
-        usage: "",
-        summary: "Next width: quarters, thirds, half",
-        undoable: true,
-        niri: Some("switch-preset-column-width"),
-        run: Some(Run::Plain(|l| l.cycle_width(true))),
-    },
-    Action {
-        name: "cycle-width-back",
-        usage: "",
-        summary: "The width before, round from the first to the last",
-        undoable: true,
-        niri: Some("switch-preset-column-width-back"),
-        run: Some(Run::Plain(|l| l.cycle_width(false))),
-    },
-    Action {
-        name: "expand-width",
-        usage: "",
-        summary: "Widen the column to fill the room the columns on screen leave",
-        undoable: true,
-        niri: Some("expand-column-to-available-width"),
-        run: Some(Run::Plain(|l| l.current_mut().expand_to_available_width())),
-    },
-    Action {
-        name: "toggle-full-width",
-        usage: "",
-        summary: "Full width, and back",
-        undoable: true,
-        niri: Some("maximize-column"),
-        run: Some(Run::Plain(|l| l.current_mut().toggle_full_width())),
-    },
-    Action {
-        name: "width-by",
-        usage: "S",
-        summary: "Add S, from -1 to 1, to the focused column's share",
-        undoable: true,
-        niri: Some("set-column-width"),
-        run: Some(Run::Words(|l, a| {
-            number(a.first(), -1.0, 1.0).map(|v| l.current_mut().grow_width(v))
-        })),
-    },
-    Action {
-        name: "share",
-        usage: "S [ID]",
-        summary: "Give the focused column, or window ID's, S of the screen, 0.05 to 1",
-        undoable: true,
-        niri: Some("set-column-width"),
-        run: Some(Run::Words(share)),
-    },
-    Action {
-        name: "width",
-        usage: "ID POINTS",
-        summary: "Keep a column at the width its window was given",
-        undoable: true,
-        niri: None,
-        run: Some(Run::Words(width)),
-    },
-    Action {
-        name: "height",
-        usage: "ID POINTS",
-        summary: "Keep a stacked window at the height it was given",
-        undoable: true,
-        niri: None,
-        run: Some(Run::Words(height)),
-    },
-    Action {
-        name: "cycle-height",
-        usage: "",
-        summary: "Next height in the column, from the height presets",
-        undoable: true,
-        niri: Some("switch-preset-window-height"),
-        run: Some(Run::Plain(Layout::cycle_height)),
-    },
-    Action {
-        name: "reset-heights",
-        usage: "",
-        summary: "Equal heights in the column",
-        undoable: true,
-        niri: Some("reset-window-height"),
-        run: Some(Run::Plain(|l| l.current_mut().reset_heights())),
-    },
-    Action {
-        name: "toggle-tabbed",
-        usage: "",
-        summary: "Show the column as tabs, and back",
-        undoable: true,
-        niri: Some("toggle-column-tabbed-display"),
-        run: Some(Run::Plain(|l| l.current_mut().toggle_tabbed())),
-    },
-    Action {
-        name: "move-up",
-        usage: "",
-        summary: "Move the window up its column",
-        undoable: true,
-        niri: Some("move-window-up"),
-        run: Some(Run::Plain(|l| l.current_mut().move_window(true))),
-    },
-    Action {
-        name: "move-down",
-        usage: "",
-        summary: "Move the window down its column",
-        undoable: true,
-        niri: Some("move-window-down"),
-        run: Some(Run::Plain(|l| l.current_mut().move_window(false))),
-    },
-    Action {
-        name: "workspace-up",
-        usage: "",
-        summary: "Show the workspace above",
-        undoable: false,
-        niri: Some("focus-workspace-up"),
-        run: Some(Run::Plain(|l| l.switch_workspace(true))),
-    },
-    Action {
-        name: "workspace-down",
-        usage: "",
-        summary: "Show the workspace below",
-        undoable: false,
-        niri: Some("focus-workspace-down"),
-        run: Some(Run::Plain(|l| l.switch_workspace(false))),
-    },
-    Action {
-        name: "workspace",
-        usage: "N|NAME",
-        summary: "Show workspace N, counted from 1, or the one named NAME",
-        undoable: false,
-        niri: Some("focus-workspace"),
-        run: Some(Run::Words(Layout::focus_workspace_word)),
-    },
-    Action {
-        name: "workspace-previous",
-        usage: "",
-        summary: "Show the workspace shown before",
-        undoable: false,
-        niri: Some("focus-workspace-previous"),
-        run: Some(Run::Plain(Layout::focus_workspace_previous)),
-    },
-    Action {
-        name: "move-workspace-up",
-        usage: "",
-        summary: "Move the workspace up the list",
-        undoable: true,
-        niri: Some("move-workspace-up"),
-        run: Some(Run::Plain(|l| l.move_workspace(true))),
-    },
-    Action {
-        name: "move-workspace-down",
-        usage: "",
-        summary: "Move the workspace down the list",
-        undoable: true,
-        niri: Some("move-workspace-down"),
-        run: Some(Run::Plain(|l| l.move_workspace(false))),
-    },
-    Action {
-        name: "move-to-workspace-up",
-        usage: "",
-        summary: "Move the column to the workspace above",
-        undoable: true,
-        niri: Some("move-column-to-workspace-up"),
-        run: Some(Run::Plain(|l| l.move_to_workspace(true))),
-    },
-    Action {
-        name: "move-to-workspace-down",
-        usage: "",
-        summary: "Move the column to the workspace below",
-        undoable: true,
-        niri: Some("move-column-to-workspace-down"),
-        run: Some(Run::Plain(|l| l.move_to_workspace(false))),
-    },
-    Action {
-        name: "move-to-workspace",
-        usage: "N|NAME",
-        summary: "Move the column to workspace N, counted from 1, or the one named NAME",
-        undoable: true,
-        niri: Some("move-column-to-workspace"),
-        run: Some(Run::Words(Layout::move_to_workspace_word)),
-    },
-    Action {
-        name: "focus-display-left",
-        usage: "",
-        summary: "Focus the display on the left",
-        undoable: false,
-        niri: Some("focus-monitor-left"),
-        run: Some(Run::Plain(|l| l.focus_display(true))),
-    },
-    Action {
-        name: "focus-display-right",
-        usage: "",
-        summary: "Focus the display on the right",
-        undoable: false,
-        niri: Some("focus-monitor-right"),
-        run: Some(Run::Plain(|l| l.focus_display(false))),
-    },
-    Action {
-        name: "move-to-display-left",
-        usage: "",
-        summary: "Move the column to the display on the left",
-        undoable: true,
-        niri: Some("move-column-to-monitor-left"),
-        run: Some(Run::Plain(|l| l.move_to_display(true))),
-    },
-    Action {
-        name: "move-to-display-right",
-        usage: "",
-        summary: "Move the column to the display on the right",
-        undoable: true,
-        niri: Some("move-column-to-monitor-right"),
-        run: Some(Run::Plain(|l| l.move_to_display(false))),
-    },
+        }
+    ),
+    session!(
+        "tick",
+        "NS",
+        "The platform's clock, in nanoseconds, sent before frames read back"
+    ),
+    session!(
+        "seen",
+        "ID X Y W H",
+        "A frame read back: a size not yet taken waits, another is kept, a stray is put back once"
+    ),
+    session!("undo", "", "Take back the last change to the layout's shape"),
+    view!(
+        "focus-left",
+        "Focus the column on the left, or the display beside",
+        "focus-column-left",
+        |l| l.focus_column(true)
+    ),
+    view!(
+        "focus-right",
+        "Focus the column on the right, or the display beside",
+        "focus-column-right",
+        |l| l.focus_column(false)
+    ),
+    view!(
+        "focus-up",
+        "Focus the window above in the column",
+        "focus-window-up",
+        |l| l.current_mut().focus_up()
+    ),
+    view!(
+        "focus-down",
+        "Focus the window below in the column",
+        "focus-window-down",
+        |l| l.current_mut().focus_down()
+    ),
+    view!("focus-first", "Focus the first column", "focus-column-first", |l| {
+        l.current_mut().focus_first();
+    }),
+    view!("focus-last", "Focus the last column", "focus-column-last", |l| {
+        l.current_mut().focus_last();
+    }),
+    edit!("move-left", "Move the column left", "move-column-left", |l| {
+        l.current_mut().move_left();
+    }),
+    edit!("move-right", "Move the column right", "move-column-right", |l| {
+        l.current_mut().move_right();
+    }),
+    edit!(
+        "move-first",
+        "Move the column to the start",
+        "move-column-to-first",
+        |l| {
+            l.current_mut().move_first();
+        }
+    ),
+    edit!("move-last", "Move the column to the end", "move-column-to-last", |l| {
+        l.current_mut().move_last();
+    }),
+    view!(
+        "center-column",
+        "Centre the column on the screen",
+        "center-column",
+        |l| {
+            l.current_mut().center_column();
+        }
+    ),
+    view!(
+        "center-visible",
+        "Centre the columns wholly on screen, together",
+        "center-visible-columns",
+        |l| l.current_mut().center_visible_columns()
+    ),
+    edit!(
+        "consume-or-expel-left",
+        "Stack into the column on the left, or take out",
+        "consume-or-expel-window-left",
+        |l| l.current_mut().consume_or_expel(true)
+    ),
+    edit!(
+        "consume-or-expel-right",
+        "Stack into the column on the right, or take out",
+        "consume-or-expel-window-right",
+        |l| l.current_mut().consume_or_expel(false)
+    ),
+    edit!(
+        "cycle-width",
+        "Next width: quarters, thirds, half",
+        "switch-preset-column-width",
+        |l| l.cycle_width(true)
+    ),
+    edit!(
+        "cycle-width-back",
+        "The width before, round from the first to the last",
+        "switch-preset-column-width-back",
+        |l| l.cycle_width(false)
+    ),
+    edit!(
+        "expand-width",
+        "Widen the column to fill the room the columns on screen leave",
+        "expand-column-to-available-width",
+        |l| l.current_mut().expand_to_available_width()
+    ),
+    edit!("toggle-full-width", "Full width, and back", "maximize-column", |l| {
+        l.current_mut().toggle_full_width();
+    }),
+    words!(
+        "width-by",
+        "S",
+        "Add S, from -1 to 1, to the focused column's share",
+        true,
+        Some("set-column-width"),
+        |l, a| number(a.first(), -1.0, 1.0).map(|v| l.current_mut().grow_width(v))
+    ),
+    words!(
+        "share",
+        "S [ID]",
+        "Give the focused column, or window ID's, S of the screen, 0.05 to 1",
+        true,
+        Some("set-column-width"),
+        share
+    ),
+    words!(
+        "width",
+        "ID POINTS",
+        "Keep a column at the width its window was given",
+        true,
+        None,
+        width
+    ),
+    words!(
+        "height",
+        "ID POINTS",
+        "Keep a stacked window at the height it was given",
+        true,
+        None,
+        height
+    ),
+    edit!(
+        "cycle-height",
+        "Next height in the column, from the height presets",
+        "switch-preset-window-height",
+        Layout::cycle_height
+    ),
+    edit!(
+        "reset-heights",
+        "Equal heights in the column",
+        "reset-window-height",
+        |l| {
+            l.current_mut().reset_heights();
+        }
+    ),
+    edit!(
+        "toggle-tabbed",
+        "Show the column as tabs, and back",
+        "toggle-column-tabbed-display",
+        |l| l.current_mut().toggle_tabbed()
+    ),
+    edit!("move-up", "Move the window up its column", "move-window-up", |l| {
+        l.current_mut().move_window(true);
+    }),
+    edit!(
+        "move-down",
+        "Move the window down its column",
+        "move-window-down",
+        |l| {
+            l.current_mut().move_window(false);
+        }
+    ),
+    view!("workspace-up", "Show the workspace above", "focus-workspace-up", |l| {
+        l.switch_workspace(true);
+    }),
+    view!(
+        "workspace-down",
+        "Show the workspace below",
+        "focus-workspace-down",
+        |l| {
+            l.switch_workspace(false);
+        }
+    ),
+    words!(
+        "workspace",
+        "N|NAME",
+        "Show workspace N, counted from 1, or the one named NAME",
+        false,
+        Some("focus-workspace"),
+        Layout::focus_workspace_word
+    ),
+    view!(
+        "workspace-previous",
+        "Show the workspace shown before",
+        "focus-workspace-previous",
+        Layout::focus_workspace_previous
+    ),
+    edit!(
+        "move-workspace-up",
+        "Move the workspace up the list",
+        "move-workspace-up",
+        |l| {
+            l.move_workspace(true);
+        }
+    ),
+    edit!(
+        "move-workspace-down",
+        "Move the workspace down the list",
+        "move-workspace-down",
+        |l| {
+            l.move_workspace(false);
+        }
+    ),
+    edit!(
+        "move-to-workspace-up",
+        "Move the column to the workspace above",
+        "move-column-to-workspace-up",
+        |l| l.move_to_workspace(true)
+    ),
+    edit!(
+        "move-to-workspace-down",
+        "Move the column to the workspace below",
+        "move-column-to-workspace-down",
+        |l| l.move_to_workspace(false)
+    ),
+    words!(
+        "move-to-workspace",
+        "N|NAME",
+        "Move the column to workspace N, counted from 1, or the one named NAME",
+        true,
+        Some("move-column-to-workspace"),
+        Layout::move_to_workspace_word
+    ),
+    view!(
+        "focus-display-left",
+        "Focus the display on the left",
+        "focus-monitor-left",
+        |l| l.focus_display(true)
+    ),
+    view!(
+        "focus-display-right",
+        "Focus the display on the right",
+        "focus-monitor-right",
+        |l| l.focus_display(false)
+    ),
+    edit!(
+        "move-to-display-left",
+        "Move the column to the display on the left",
+        "move-column-to-monitor-left",
+        |l| l.move_to_display(true)
+    ),
+    edit!(
+        "move-to-display-right",
+        "Move the column to the display on the right",
+        "move-column-to-monitor-right",
+        |l| l.move_to_display(false)
+    ),
 ];
 
 /// The one word a setting takes; none or several give a word no setting has.

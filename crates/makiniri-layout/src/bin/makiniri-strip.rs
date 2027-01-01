@@ -23,21 +23,20 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let done = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    match run(&refs) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("makiniri-strip: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(args: &[&str]) -> std::io::Result<()> {
+    match args {
         [] => replay::serve(&mut std::io::stdin().lock(), &mut std::io::stdout().lock(), None),
-        ["--record", path] => OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)
-            .and_then(|mut trace: File| {
-                replay::serve(
-                    &mut std::io::stdin().lock(),
-                    &mut std::io::stdout().lock(),
-                    Some(&mut trace),
-                )
-            }),
+        ["--record", path] => record(path),
         ["--help"] => std::io::stdout().lock().write_all(actions::help().as_bytes()),
         ["--config", path] => std::fs::read_to_string(path)
             .and_then(|text| std::io::stdout().lock().write_all(config::render(&text).as_bytes())),
@@ -46,12 +45,19 @@ fn main() -> ExitCode {
         _ => Err(std::io::Error::other(
             "usage: makiniri-strip [--record FILE | --replay FILE | --config FILE | --help]",
         )),
-    };
-    match done {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("makiniri-strip: {error}");
-            ExitCode::FAILURE
-        }
     }
+}
+
+fn record(path: &str) -> std::io::Result<()> {
+    let mut trace: File = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    replay::serve(
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout().lock(),
+        Some(&mut trace),
+    )
 }

@@ -39,24 +39,31 @@ pub struct Part {
 }
 
 /// The four parts of a screen, `at` of [`FULL`] on their way.
-fn parts([x, y, w, h]: [i32; 4], at: i32) -> [Part; 4] {
-    let (left, top) = (half(w), half(h));
-    let part = |right: bool, below: bool| {
-        let (wide, high) = (if right { w - left } else { left }, if below { h - top } else { top });
-        let way = |size: i32, on: bool| way(size, STAYS, at) * if on { 1 } else { -1 };
-        let by = (way(wide, right), way(high, below));
-        let corner = (x + if right { left } else { 0 }, y + if below { top } else { 0 });
-        Part {
-            area: [corner.0 + by.0, corner.1 + by.1, wide, high],
-            by,
-        }
-    };
+fn parts(screen: [i32; 4], at: i32) -> [Part; 4] {
     [
-        part(false, false),
-        part(true, false),
-        part(false, true),
-        part(true, true),
+        one_part(screen, at, false, false),
+        one_part(screen, at, true, false),
+        one_part(screen, at, false, true),
+        one_part(screen, at, true, true),
     ]
+}
+
+fn one_part([x, y, w, h]: [i32; 4], at: i32, right: bool, below: bool) -> Part {
+    let (left, top) = (half(w), half(h));
+    let wide = if right { w - left } else { left };
+    let high = if below { h - top } else { top };
+    let dx = signed_way(wide, at, right);
+    let dy = signed_way(high, at, below);
+    let cx = x + if right { left } else { 0 };
+    let cy = y + if below { top } else { 0 };
+    Part {
+        area: [cx + dx, cy + dy, wide, high],
+        by: (dx, dy),
+    }
+}
+
+fn signed_way(size: i32, at: i32, positive: bool) -> i32 {
+    way(size, STAYS, at) * if positive { 1 } else { -1 }
 }
 
 /// How strong the arms are after so many milliseconds, of 255, and how wide
@@ -132,7 +139,8 @@ impl Aside {
     /// Look where the parts are at `now`. Whether they or the arms move.
     pub(crate) fn glide(&mut self, now: u64, at_once: bool) -> bool {
         // Each new way decides for itself; a hand that takes hold ends it.
-        self.calm = at_once || self.calm && self.wanted == self.door.open;
+        let same_side = self.wanted == self.door.open;
+        self.calm = at_once || (self.calm && same_side);
         self.door.turn(self.wanted, now, at_once);
         self.now = now;
         self.door.moves(now) || self.glow().is_some()

@@ -144,7 +144,13 @@ impl World {
     /// Leave the shown Desktop for another, as macOS does.
     fn switch(&mut self) {
         let to = (self.shown + 1 + self.random.below(DESKTOPS - 1)) % DESKTOPS;
-        let leaving = self.on_shown();
+        self.leave_current();
+        self.shown = to;
+        self.enter_shown(to);
+    }
+
+    fn leave_current(&mut self) {
+        let mut leaving = self.on_shown();
         let frames = self.frames();
         let focus = self.focused();
         let kept = leaving.iter().map(|w| (*w, frames[w])).collect();
@@ -153,12 +159,13 @@ impl World {
             Some(focus) => self.front.insert(self.shown, focus),
             None => self.front.remove(&self.shown),
         };
-        let mut away = leaving;
-        self.shuffle(&mut away);
-        for id in away {
+        self.shuffle(&mut leaving);
+        for id in leaving {
             self.send(&format!("away {id}"));
         }
-        self.shown = to;
+    }
+
+    fn enter_shown(&mut self, to: usize) {
         let mut back = self.on_shown();
         self.shuffle(&mut back);
         for id in back {

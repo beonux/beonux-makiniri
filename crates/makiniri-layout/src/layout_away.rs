@@ -70,17 +70,25 @@ impl Layout {
         size: (f64, f64),
         display: usize,
     ) -> Result<(), String> {
-        if self.knows(window) {
+        if self.knows(window) || self.floats_away(window, parent, size) {
             return Ok(());
         }
-        if self.floats_away(window, parent, size) {
-            return Ok(());
-        }
+        self.float_on_workspace(window, parent, size, display)?;
+        self.tidy();
+        Ok(())
+    }
+
+    fn float_on_workspace(
+        &mut self,
+        window: WindowId,
+        parent: Option<WindowId>,
+        size: (f64, f64),
+        display: usize,
+    ) -> Result<(), String> {
         if !self.floats_with(window, parent, size) {
             let display = self.row_or(display)?;
             self.displays[display].shown_mut().float_new(window, None, size);
         }
-        self.tidy();
         Ok(())
     }
 

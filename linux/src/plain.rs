@@ -15,12 +15,30 @@ pub fn rows(
     [offset, stride]: [i32; 2],
     [picture, memory]: [usize; 2],
 ) -> Option<impl Iterator<Item = (Range<usize>, usize)>> {
-    let to = |n| usize::try_from(n).ok();
-    let (row, count, start, step) = (to(w)?.checked_mul(4)?, to(h)?, to(offset)?, to(stride)?);
-    let last = step.checked_mul(count.checked_sub(1)?)?;
-    let end = start.checked_add(last)?.checked_add(row)?;
-    let fits = row <= step && row.checked_mul(count)? <= picture && end <= memory;
-    fits.then(|| (0..count).map(move |at| (at * row..(at + 1) * row, start + at * step)))
+    let (row, count, start, step) = row_layout(w, h, offset, stride)?;
+    row_fits(row, count, start, step, picture, memory)
+        .then(|| (0..count).map(move |at| (at * row..(at + 1) * row, start + at * step)))
+}
+
+fn row_layout(w: i32, h: i32, offset: i32, stride: i32) -> Option<(usize, usize, usize, usize)> {
+    let row = usize::try_from(w).ok()?.checked_mul(4)?;
+    let count = usize::try_from(h).ok()?;
+    let start = usize::try_from(offset).ok()?;
+    let step = usize::try_from(stride).ok()?;
+    Some((row, count, start, step))
+}
+
+fn row_fits(row: usize, count: usize, start: usize, step: usize, picture: usize, memory: usize) -> bool {
+    let Some(last) = count.checked_sub(1).and_then(|n| step.checked_mul(n)) else {
+        return false;
+    };
+    let Some(end) = start.checked_add(last).and_then(|n| n.checked_add(row)) else {
+        return false;
+    };
+    let Some(bytes) = row.checked_mul(count) else {
+        return false;
+    };
+    row <= step && bytes <= picture && end <= memory
 }
 
 /// The mode a screen starts with: the one it prefers, else the one with

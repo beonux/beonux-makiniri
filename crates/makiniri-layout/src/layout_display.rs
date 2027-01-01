@@ -67,19 +67,27 @@ impl Display {
         self.workspaces.retain(|strip| {
             let keep = !strip.is_empty() || at == self.active || at == last || at < named;
             if !keep {
-                self.active -= usize::from(at < self.active);
-                self.previous = self.previous.and_then(|p| match at.cmp(&p) {
-                    std::cmp::Ordering::Less => Some(p - 1),
-                    std::cmp::Ordering::Equal => None,
-                    std::cmp::Ordering::Greater => Some(p),
-                });
+                shift_dropped(&mut self.active, &mut self.previous, at);
             }
             at += 1;
             keep
         });
-        while self.workspaces.len() <= named || self.workspaces.last().is_some_and(|s| !s.is_empty()) {
+        self.pad_empty();
+    }
+
+    fn pad_empty(&mut self) {
+        while self.workspaces.len() <= self.named || self.workspaces.last().is_some_and(|s| !s.is_empty()) {
             let empty = self.workspaces[0].empty_like();
             self.workspaces.push(empty);
         }
     }
+}
+
+fn shift_dropped(active: &mut usize, previous: &mut Option<usize>, at: usize) {
+    *active -= usize::from(at < *active);
+    *previous = previous.and_then(|p| match at.cmp(&p) {
+        std::cmp::Ordering::Less => Some(p - 1),
+        std::cmp::Ordering::Equal => None,
+        std::cmp::Ordering::Greater => Some(p),
+    });
 }

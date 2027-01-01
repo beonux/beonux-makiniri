@@ -61,15 +61,18 @@ impl Wm {
         if self.locked.state.hides() {
             return None;
         }
-        let bar = self.under(at).and_then(|(s, _)| self.layer_of(&root(&s)));
-        match bar.filter(|b| matches!(b.layer(), Layer::Overlay | Layer::Top)) {
-            Some(bar) if bar.namespace() == crate::pill::NAME => {
-                let window = self.desk.pill()?.window;
-                Some((u32::try_from(window).ok()?, false))
-            }
-            Some(_) => None,
-            None => Some((self.desk.handle_at(at.x as i32, at.y as i32, finger)?, true)),
+        if let Some(bar) = self.top_bar_at(at) {
+            return (bar == crate::pill::NAME)
+                .then(|| u32::try_from(self.desk.pill()?.window).ok())
+                .flatten()
+                .map(|w| (w, false));
         }
+        Some((self.desk.handle_at(at.x as i32, at.y as i32, finger)?, true))
+    }
+
+    fn top_bar_at(&self, at: Point<f64, Logical>) -> Option<String> {
+        let bar = self.under(at).and_then(|(s, _)| self.layer_of(&root(&s)))?;
+        matches!(bar.layer(), Layer::Overlay | Layer::Top).then(|| bar.namespace().to_owned())
     }
 
     /// Whether this is the second press of a double click on a handle, or one

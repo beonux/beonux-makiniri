@@ -60,19 +60,30 @@ impl Desk {
             return self.steer_app(way);
         }
         let waiting: Vec<u32> = self.away().into_iter().filter(|id| self.last_size(*id).1 > 0).collect();
-        let marked = self.marked.take();
-        let at = marked.and_then(|id| waiting.iter().position(|each| *each == id));
-        match (at, way) {
-            (_, Way::Leave) | (None, Way::Go) => self.set_overview(false),
-            (Some(at), way) => self.steer_shelf(&waiting, at, way),
-            (None, Way::Left) => self.step(true),
-            (None, Way::Right) => {
+        let at = self
+            .marked
+            .take()
+            .and_then(|id| waiting.iter().position(|each| *each == id));
+        if way == Way::Leave {
+            return self.set_overview(false);
+        }
+        match at {
+            Some(at) => self.steer_shelf(&waiting, at, way),
+            None => self.steer_row(&waiting, way),
+        }
+    }
+
+    fn steer_row(&mut self, waiting: &[u32], way: Way) {
+        match way {
+            Way::Go => self.set_overview(false),
+            Way::Left => self.step(true),
+            Way::Right => {
                 let before = self.layout.focused();
                 self.step(false);
                 self.marked = waiting.first().copied().filter(|_| self.layout.focused() == before);
             }
             // There may be no workspace on that side.
-            (None, way) => drop(self.act(&Action::StepWorkspace { up: way == Way::Up })),
+            _ => drop(self.act(&Action::StepWorkspace { up: way == Way::Up })),
         }
     }
 
@@ -117,23 +128,36 @@ impl Desk {
         let Some(screen) = self.screens.get(at).filter(|_| self.screen_in_use() == at) else {
             return Vec::new();
         };
-        let sizes = self.away().into_iter().map(|id| (id, self.last_size(id)));
-        let sizes: Vec<_> = sizes.filter(|(_, (w, h))| *w > 0 && *h > 0).collect();
-        let sum: f64 = sizes.iter().map(|(_, (_, h))| f64::from(*h)).sum();
-        let [left, top, wide, high] = screen.area.map(f64::from);
-        let (space, small) = fit(sizes.len(), sum, high);
-        // The middle of what the workspaces leave free on the right.
-        let middle = left + wide * (3.0 + SIZE) / 4.0;
-        let mut y = top + (high - used_height(sizes.len(), sum * small, space)) / 2.0;
-        let place = |(id, (w, h)): (u32, (i32, i32))| {
+        let sizes: Vec<_> = self
+            .away()
+            .into_iter()
+            .map(|id| (id, self.last_size(id)))
+            .filter(|(_, (w, h))| *w > 0 && *h > 0)
+            .collect();
+        place_shelf(screen.area.map(f64::from), &sizes)
+    }
+}
+
+fn place_shelf([left, top, wide, high]: [f64; 4], sizes: &[(u32, (i32, i32))]) -> Vec<(u32, [i32; 4])> {
+    let sum: f64 = sizes.iter().map(|(_, (_, h))| f64::from(*h)).sum();
+    let (space, small) = fit(sizes.len(), sum, high);
+    // The middle of what the workspaces leave free on the right.
+    let middle = left + wide * (3.0 + SIZE) / 4.0;
+    let mut y = top + (high - used_height(sizes.len(), sum * small, space)) / 2.0;
+    sizes
+        .iter()
+        .map(|&(id, (w, h))| {
             let (w, h) = (f64::from(w) * small, f64::from(h) * small);
-            let x = middle - w / 2.0;
-            let area = whole(Rect { x, y, w, h });
+            let area = whole(Rect {
+                x: middle - w / 2.0,
+                y,
+                w,
+                h,
+            });
             y += h + space;
             (id, area)
-        };
-        sizes.into_iter().map(place).collect()
-    }
+        })
+        .collect()
 }
 
 #[cfg(test)]

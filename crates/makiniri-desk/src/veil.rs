@@ -70,29 +70,9 @@ impl Veil {
         let Some(hides) = node.children.iter().find(|c| c.name == "block-out-from") else {
             return Vec::new();
         };
-        let why = |line, why: &str| format!("line {line}: {}: {why}", node.name);
-        let is = |word: &str| hides.args == [Value::Str(word.into())];
-        let mut left = Vec::new();
-        if !is("screencast") && !is("screen-capture") {
-            let words = "block-out-from takes \"screencast\" or \"screen-capture\", so this hides from both";
-            left.push(why(hides.line, words));
-        }
-        let mut names = Names::default();
-        let mut any = false;
-        for child in node
-            .children
-            .iter()
-            .filter(|c| matches!(c.name.as_str(), "match" | "exclude"))
-        {
-            any = true;
-            if let Err(wrong) = names.take(panel, child) {
-                left.push(why(child.line, wrong));
-            }
-        }
-        if !any {
-            left.push(why(node.line, "names nothing to hide"));
-        }
-        if !is("screencast") {
+        let mut left = check_hide_scope(node, hides);
+        let names = collect_names(node, panel, &mut left);
+        if hides.args != [Value::Str("screencast".into())] {
             self.pictures.extend(names.clone());
         }
         self.shared.extend(names);
@@ -100,26 +80,70 @@ impl Veil {
     }
 }
 
+fn check_hide_scope(node: &Node, hides: &Node) -> Vec<String> {
+    let is = |word: &str| hides.args == [Value::Str(word.into())];
+    if is("screencast") || is("screen-capture") {
+        return Vec::new();
+    }
+    let words = "block-out-from takes \"screencast\" or \"screen-capture\", so this hides from both";
+    vec![format!("line {}: {}: {words}", hides.line, node.name)]
+}
+
+fn collect_names(node: &Node, panel: bool, left: &mut Vec<String>) -> Names {
+    let mut names = Names::default();
+    let mut any = false;
+    for child in node
+        .children
+        .iter()
+        .filter(|c| matches!(c.name.as_str(), "match" | "exclude"))
+    {
+        any = true;
+        if let Err(wrong) = names.take(panel, child) {
+            left.push(format!("line {}: {}: {wrong}", child.line, node.name));
+        }
+    }
+    if !any {
+        left.push(format!("line {}: {}: names nothing to hide", node.line, node.name));
+    }
+    names
+}
+
 impl Names {
     /// Take one `match`, or say why it cannot be followed.
     fn take(&mut self, panel: bool, node: &Node) -> Result<(), &'static str> {
-        const PLAIN: &str = "takes one plain name, such as ^dms:launcher$";
-        let one = |key: &str| {
-            let found = node.props.iter().find(|(k, _)| k == key);
-            found.map(|(_, value)| match value {
-                Value::Str(pattern) => plain(pattern).ok_or(PLAIN),
-                _ => Err(PLAIN),
-            })
-        };
-        let known = node.name == "match" && node.args.is_empty();
-        match (panel, node.props.len(), one("namespace"), one("app-id"), one("title")) {
-            (true, 1, Some(name), ..) if known => self.panels.push(name?),
-            (false, 1, _, Some(app), _) if known => self.windows.push((app?, None)),
-            (false, 2, _, Some(app), Some(title)) if known => self.windows.push((app?, Some(title?))),
-            _ => return Err("takes match with one name alone, or app-id with title"),
+        const BAD: &str = "takes match with one name alone, or app-id with title";
+        if node.name != "match" || !node.args.is_empty() {
+            return Err(BAD);
+        }
+        if panel {
+            return match (node.props.len(), plain_prop(node, "namespace")) {
+                (1, Some(name)) => {
+                    self.panels.push(name?);
+                    Ok(())
+                }
+                _ => Err(BAD),
+            };
+        }
+        self.take_window(node, BAD)
+    }
+
+    fn take_window(&mut self, node: &Node, bad: &'static str) -> Result<(), &'static str> {
+        match (node.props.len(), plain_prop(node, "app-id"), plain_prop(node, "title")) {
+            (1, Some(app), _) => self.windows.push((app?, None)),
+            (2, Some(app), Some(title)) => self.windows.push((app?, Some(title?))),
+            _ => return Err(bad),
         }
         Ok(())
     }
+}
+
+fn plain_prop(node: &Node, key: &str) -> Option<Result<String, &'static str>> {
+    const PLAIN: &str = "takes one plain name, such as ^dms:launcher$";
+    let (_, value) = node.props.iter().find(|(k, _)| k == key)?;
+    Some(match value {
+        Value::Str(pattern) => plain(pattern).ok_or(PLAIN),
+        _ => Err(PLAIN),
+    })
 }
 
 /// A regular expression that is one whole name, as that name. A title can have
