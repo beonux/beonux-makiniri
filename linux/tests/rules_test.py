@@ -8,7 +8,6 @@ Run it as `lock_test.py` is run. It takes about six seconds.
 
 import os
 import pathlib
-import sys
 import time
 import unittest
 from unittest import mock
@@ -72,27 +71,6 @@ class RulesTests(Trial):
         program.sizes[top] = (420, 220)
         self.assertEqual(name(2, "A film"), (True, [420, 220]))
         self.assertEqual(name(2, "Player"), before)
-
-    def test_the_windows_of_a_task_come_back_together(self):
-        """On a desktop of their own, in their order; who asks again moves nothing."""
-        for colour in ("336699", "993366"):
-            self.start([sys.executable, str(trial.HERE / "window.py"), colour]).stdout.readline()
-        asked = [{"id": 3, "width": 60}, {"id": 1, "width": 40}]
-        for _ in range(2):
-            self.assertEqual(self.act("PlaceWindows", windows=asked), {"Ok": "Handled"})
-            time.sleep(0.8)
-            windows = {w["id"]: w for w in self.ask("Windows")["Ok"]["Windows"]}
-            self.assertEqual([windows[n]["layout"]["pos_in_scrolling_layout"] for n in (3, 1)], [[1, 1], [2, 1]])
-            self.assertEqual(windows[3]["workspace_id"], windows[1]["workspace_id"])
-            self.assertNotEqual(windows[2]["workspace_id"], windows[1]["workspace_id"])
-            self.assertTrue(windows[3]["is_focused"])
-            self.assertGreater(windows[3]["layout"]["window_size"][0], windows[1]["layout"]["window_size"][0])
-            self.assertEqual(
-                trial.colours(self.card) & {bytes((0x33, 0x66, 0x99)), bytes((0x99, 0x33, 0x66))},
-                {bytes((0x99, 0x33, 0x66))},
-                "only the windows that were named are seen",
-            )
-        self.assertNotIn("Ok", self.act("PlaceWindows", windows=[{"id": 99, "width": 50}]))
 
 
 if __name__ == "__main__":

@@ -54,7 +54,11 @@ impl Desk {
             Action::Screens(on) => return Ok(Some(Effect::Screens(*on))),
             Action::Keyboard(key) => return Ok(Some(Effect::Keyboard(*key))),
             Action::CloseWindow(id) => return self.meant(*id).map(|id| Some(Effect::Close(vec![id]))),
-            Action::ShootWindow { id, path, pointer } => return self.shoot(*id, path, *pointer),
+            Action::ShootWindow { id, path, pointer } => {
+                return self
+                    .meant(*id)
+                    .map(|id| Some(Effect::Shoot(id, path.clone(), *pointer)));
+            }
             Action::FocusWindow(id) => {
                 let id = self.window(*id)?;
                 self.focus(id);
@@ -62,7 +66,6 @@ impl Desk {
             Action::Width(size) | Action::WidthBy(size) => {
                 self.size_column(matches!(action, Action::Width(_)), *size)?;
             }
-            Action::PlaceWindows(wanted) => self.place_windows(wanted)?,
             Action::Full(id) => self.fill(*id)?,
             Action::Float(id) => self.pop_out(self.meant(*id)?),
             Action::Overview(_)
@@ -80,37 +83,25 @@ impl Desk {
             Action::NameWorkspace { name, which } => {
                 self.name_workspace(name.as_deref(), which.as_ref())?;
             }
-            Action::SetStatus { id, status, role } => self.say_of(*id, status, role.as_deref())?,
+            Action::SetStatus { id, status, role } => {
+                let id = self.window(*id)?;
+                self.say(id, status, role.as_deref())?;
+            }
             Action::ReduceMotion(on) => self.still = *on,
-            Action::AcknowledgeStatus(id) => self.window(*id).map(|id| self.acknowledge(id))?,
-            Action::WindowAction { id, name } => return self.choose(*id, name),
-            Action::ClusterAction { id, name } => return self.choose_for_all(*id, name),
+            Action::AcknowledgeStatus(id) => {
+                let id = self.window(*id)?;
+                self.acknowledge(id);
+            }
+            Action::WindowAction { id, name } => {
+                let id = self.window(*id)?;
+                return self.take(id, name);
+            }
+            Action::ClusterAction { id, name } => {
+                let id = self.window(*id)?;
+                return self.take_all(id, name);
+            }
         }
         Ok(None)
-    }
-
-    /// A picture of this window, or of the one in use, is for the host to take.
-    fn shoot(&self, id: Option<u64>, path: &str, pointer: bool) -> Result<Option<Effect>, String> {
-        let id = self.meant(id)?;
-        Ok(Some(Effect::Shoot(id, path.to_owned(), pointer)))
-    }
-
-    /// What a person chose for the work in this window.
-    fn choose(&mut self, id: u64, name: &str) -> Result<Option<Effect>, String> {
-        let id = self.window(id)?;
-        self.take(id, name)
-    }
-
-    /// What a person chose for a window and those that belong to it.
-    fn choose_for_all(&mut self, id: u64, name: &str) -> Result<Option<Effect>, String> {
-        let id = self.window(id)?;
-        self.take_all(id, name)
-    }
-
-    /// A program says how the work in this window stands.
-    fn say_of(&mut self, id: u64, status: &str, role: Option<&str>) -> Result<(), String> {
-        let id = self.window(id)?;
-        self.say(id, status, role)
     }
 
     /// Give the column in use this share of its screen, or so much more.
@@ -171,7 +162,7 @@ impl Desk {
         Ok(())
     }
 
-    pub(crate) fn window(&self, id: u64) -> Result<u32, String> {
+    fn window(&self, id: u64) -> Result<u32, String> {
         let known = u32::try_from(id).ok().filter(|id| self.windows.contains_key(id));
         known.ok_or_else(|| "no such window".into())
     }

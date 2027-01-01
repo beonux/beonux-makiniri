@@ -163,9 +163,6 @@ pub enum Action {
     /// Let a window, or the one in use, float over the others, or put it
     /// back into the strip.
     Float(Option<u64>),
-    /// These windows together on a desktop, from left to right, each with
-    /// its share of the screen.
-    PlaceWindows(Vec<(u64, f64)>),
     /// Write a picture of a window, or of the one in use, to a new file.
     ShootWindow {
         /// The window.
@@ -319,7 +316,6 @@ impl Action {
         };
         Self::plain(name)
             .or_else(|| Self::with_words(name, words))
-            .or_else(|| placed(name, words).map(Self::PlaceWindows))
             .ok_or_else(|| format!("unknown action, or wrong words for it: {name}"))
     }
 
@@ -410,22 +406,6 @@ impl Action {
             _ => None,
         }
     }
-}
-
-/// The most windows that are placed at once.
-const PLACED: usize = 32;
-
-/// Each window with its share of the screen, in their order.
-fn placed(name: &str, words: &Value) -> Option<Vec<(u64, f64)>> {
-    let Some(Value::List(windows)) = words.get("windows").filter(|_| name == "PlaceWindows") else {
-        return None;
-    };
-    let one = |w: &Value| {
-        let percent = w.get("width")?.number().filter(|p| (5.0..=100.0).contains(p))?;
-        Some((w.get("id")?.count()?, percent / 100.0))
-    };
-    let all: Option<Vec<_>> = windows.iter().map(one).collect();
-    all.filter(|all| (1..=PLACED).contains(&all.len()))
 }
 
 /// What was given is no workspace.
