@@ -29,6 +29,7 @@ All notable changes are recorded here, in the form of
 - A rule for some windows can say how wide they open, and that they do not float. A narrow one moves the row no further than it needs. The last rule that names a window wins, and a window follows its rule when its title changes: the window of a film leaves the row when the film begins.
 - One row of windows runs through screens that stand side by side. A window that the edge cuts goes on at the next screen, and the row moves until the window you choose stands whole on one of them. `row-across-screens false` gives each screen its own row. We have tried this on virtual screens, and not yet on two real ones.
 - Windows speed up softly, keep their speed and slow down softly, in step with the screen. Who changes their mind on the way sees no jump. Less motion leaves it out.
+- The window in which an app asks for a file shows all of itself on a sharp screen. A strip at its left and its top was missing.
 - Each window has a handle in the middle of its top edge. A click or a tap on it opens the pill: Width, Keep in view, Hide, Close. Pulling it moves the window. While the pill is open the window stands a little lower, so that its title and its buttons stay in sight. While you hold Super the window stays, and the pill stands above it.
 - The pill that opens by itself on your very first window goes as soon as you type. It lay over the search field of System Settings until a click.
 - A window can float, stay in view while the others scroll, fill the screen, or wait in the dock.

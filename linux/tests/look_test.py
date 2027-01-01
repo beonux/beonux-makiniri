@@ -65,6 +65,24 @@ class LookTests(Trial):
         # And nothing sticks out beyond it.
         self.assertEqual(at(left - 2, top - 2), BLACK)
 
+    def test_a_sharp_picture_with_an_edge_around_it_is_cut_at_the_window(self):
+        """The dialog for files of GTK 3 lost a strip at its left and its top on a MacBook."""
+        (name,) = self.ask("Outputs")["Ok"]["Outputs"]
+        self.ask({"Output": {"output": name, "action": {"Scale": {"scale": {"Specific": 2}}}}})
+        _, plain = self.picture()
+        self.act("CloseWindow", id=1)
+        self.env["EDGE"] = "21"
+        self.start([sys.executable, str(trial.HERE / "window.py"), bytes(WINDOW).hex()]).stdout.readline()
+        at, edges = self.picture()
+        self.assertEqual(edges, plain)
+        left, top, right, low = edges
+        for x, y in ((left, top), (right, top), (left, low), (right, low)):
+            self.assertNotEqual(at(x, y), WINDOW)
+        for x in (left + 2 * RADIUS + 1, right - 2 * RADIUS - 1):
+            self.assertEqual((at(x, top), at(x, low)), (WINDOW, WINDOW))
+        for y in (top + 2 * RADIUS + 1, low - 2 * RADIUS - 1):
+            self.assertEqual((at(left, y), at(right, y)), (WINDOW, WINDOW))
+
     def test_a_full_window_has_its_corners(self):
         """It fills the screen to the last pixel."""
         self.act("FullscreenWindow", id=None)

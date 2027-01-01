@@ -7,7 +7,11 @@ use crate::plain;
 use makiniri_desk::{Form, Line};
 use smithay::{
     backend::renderer::{
-        element::{Element, Id, Kind, RenderElement, surface::WaylandSurfaceRenderElement},
+        Texture,
+        element::{
+            Element, Id, Kind, RenderElement,
+            surface::{WaylandSurfaceRenderElement, WaylandSurfaceTexture},
+        },
         gles::{
             GlesError, GlesFrame, GlesPixelProgram, GlesRenderer, GlesTexProgram, Uniform, UniformName, UniformType,
         },
@@ -97,6 +101,16 @@ impl Rounded {
         (self.size - 1.0).abs() < 1e-9
     }
 
+    /// The size of the program's picture in its own pixels, as `src` counts.
+    /// `buffer_size` counts in points, which is half of it for GTK 3 on a
+    /// sharp screen.
+    fn picture(&self) -> Size<f64, Buffer> {
+        match self.inner.texture() {
+            WaylandSurfaceTexture::Texture(texture) => texture.size().to_f64(),
+            WaylandSurfaceTexture::SolidColor(_) => self.inner.src().size,
+        }
+    }
+
     fn resized(&self, area: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
         if self.is_own() {
             return area;
@@ -178,7 +192,7 @@ impl RenderElement<GlesRenderer> for Rounded {
         opaque: &[Rectangle<i32, Physical>],
         cache: Option<&UserDataMap>,
     ) -> Result<(), GlesError> {
-        let picture = self.inner.buffer_size().to_f64();
+        let picture = self.picture();
         // Where a point of the program's picture is within the window. The
         // picture may be larger than the window, or a part of it.
         let by = (

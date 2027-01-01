@@ -4,7 +4,8 @@
 """A window for tests, filled with one colour (RRGGBB, the first argument).
 
 With a second colour, it starts another window of that colour. `APP` in its
-environment is the name of its app, and `TITLE` its title.
+environment is the name of its app, and `TITLE` its title. With `EDGE`, its
+picture has two pixels for each point, and so many points around the window.
 
 It prints its size each time it draws, and stays until it is asked to close.
 """
@@ -24,6 +25,15 @@ def grow(way, shm, surface):
     while line := os.read(0, 64):
         size = tuple(map(int, line.split(b"x")))
         paint(way, shm, surface, size, int(sys.argv[1], 16))
+
+
+def draw(way, shm, surface, window, size):
+    """Fill it. As GTK 3 does it on a sharp screen, if `EDGE` says so."""
+    if edge := int(os.environ.get("EDGE", "0")):
+        way.send(surface, 8, 2)
+        way.send(window, 3, edge, edge, *size)
+        size = [2 * (side + 2 * edge) for side in size]
+    paint(way, shm, surface, size, int(sys.argv[1], 16))
 
 
 def main():
@@ -58,7 +68,7 @@ def main():
             return  # asked to close
         if (thing, code) == (window, 0):
             way.send(window, 4, *struct.unpack("<I", body))
-            paint(way, shm, surface, size, int(sys.argv[1], 16))
+            draw(way, shm, surface, window, size)
             print(*size, flush=True)
             if len(sys.argv) > 2 and child is None:
                 # Without our output: who reads it waits for the last writer.
