@@ -53,6 +53,10 @@ docs/                      plan, architecture, ADRs, research, legal
 
 ## Every gate
 
+If you use [pre-commit](https://pre-commit.com/),
+`pre-commit install --hook-type pre-commit --hook-type pre-push` runs
+`make pages` before each commit and `make shared` before each push.
+
 `make check` runs `cargo xtask ci`, the same command CI runs. Without a Mac,
 `cargo xtask shared` runs all but Swift. Narrower:
 `make source` (seconds, no build), `make swift`, `cargo xtask coverage`
