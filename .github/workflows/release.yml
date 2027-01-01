@@ -140,8 +140,7 @@ jobs:
           rm "$RUNNER_TEMP/id.p12"
           security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain"
-          security find-identity -v -p codesigning "$keychain" \
-            | grep -q 'Developer ID Application: Sebastien Rousseau (X46A93VJAG)'
+          grep -q 'Developer ID Application: Sebastien Rousseau (X46A93VJAG)' <<< "$(security find-identity -v -p codesigning "$keychain")"
 
       - name: Build and sign the release set
         run: scripts/bundle.sh
