@@ -70,6 +70,10 @@ impl Desk {
         let Some((free, area)) = place.map(|(screen, area)| (screen.free, area)) else {
             return false;
         };
+        // Its answer to the size that it was given, also one that a hand pulled over the whole screen.
+        if [size.0, size.1] == area[2..] {
+            return false;
+        }
         #[allow(clippy::cast_possible_truncation)] // a gap is a few points
         let gap = self.gap as i32;
         let (x, w) = resized((area[0], area[2]), size.0, (free[0], free[2]), gap);
@@ -201,6 +205,11 @@ mod tests {
         let [_, top, _, high] = desk.place_of(id).unwrap().1;
         let room = (screen.free[1] + 13, screen.free[3] - 26);
         assert_eq!((top, high), room, "a gap to the bar and to the dock, as a column has");
+        assert!(!desk.fit(id, (300, 9999)), "it has all the room there is");
+        let whole = screen.free;
+        desk.put(id, whole);
+        assert!(!desk.fit(id, (whole[2], whole[3])), "a person made it that large");
+        assert_eq!(desk.place_of(id).unwrap().1, whole);
         let before = desk.place_of(1).unwrap().1;
         assert!(!desk.fit(1, (300, 200)));
         assert!(!desk.fit(99, (300, 200)));
