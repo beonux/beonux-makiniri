@@ -358,10 +358,10 @@ impl Desk {
     #[must_use]
     pub fn shown_on(&self, at: usize) -> Vec<(u32, [i32; 4])> {
         let mut all = self.rest_on(at);
-        if let Some((id, down)) = self.room_for_pill()
-            && let Some((_, area)) = all.iter_mut().find(|(other, _)| *other == id)
-        {
-            area[1] += down;
+        if let Some((id, down)) = self.room_for_pill() {
+            for (_, area) in all.iter_mut().filter(|(other, _)| *other == id) {
+                area[1] += down;
+            }
         }
         all
     }

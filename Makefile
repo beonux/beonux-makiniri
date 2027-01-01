@@ -4,7 +4,7 @@
 # Developer tasks. `make check` is the single gate: it runs
 # `cargo xtask ci`, which is every check CI runs.
 
-.PHONY: help check shared coverage bench anneal lean pages source swift standards bundle baseline install uninstall linux install-linux uninstall-linux sbom soak perf demo clean complexity
+.PHONY: help check oldest shared coverage bench anneal lean pages source swift standards bundle baseline install uninstall linux install-linux uninstall-linux sbom soak perf demo clean complexity
 
 # The built window manager, and the picture behind its windows.
 DEMO_PROGRAM ?= linux/target/debug/makiniri
@@ -13,8 +13,11 @@ DEMO_WALLPAPER ?= ../beonux-wallpapers/wallpapers/bay-dark.png
 help: ## List the tasks
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
 
-check: ## Run every gate CI runs (Rust, sources, Swift, licences)
+check: oldest ## Run every gate CI runs (Rust, sources, Swift, licences)
 	cargo xtask ci
+
+oldest: ## Every crate of the workspace compiles with the oldest Rust that we promise (1.85, from rustup)
+	cargo +1.85 check --workspace --all-targets --locked --target-dir target/oldest
 
 shared: ## Every gate that needs no Mac
 	cargo xtask shared
