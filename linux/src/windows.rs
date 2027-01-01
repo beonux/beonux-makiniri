@@ -120,7 +120,7 @@ impl Wm {
             let is_tiled = place == Place::Row;
             width
                 .filter(|_| is_tiled)
-                .inspect(|width| self.desk.open_wide(id, *width));
+                .inspect(|width| self.desk.open_wide(id, *width, before));
             self.desk.waits_for_picture(id);
             self.coming.sizeless.extend((place == Place::Sizeless).then_some(id));
             self.coming.fresh.extend(is_tiled.then_some((id, before)));

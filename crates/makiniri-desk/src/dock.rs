@@ -27,8 +27,8 @@ pub struct Listed {
 /// What a person had before a window came.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Before {
-    focused: Option<u32>,
-    view: f64,
+    pub(crate) focused: Option<u32>,
+    pub(crate) view: f64,
 }
 
 impl Desk {

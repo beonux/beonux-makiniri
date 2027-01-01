@@ -8,7 +8,7 @@
 //! in niri. The title counts at any time and not only when a window opens: the
 //! window of a film leaves the row when the film begins.
 
-use crate::{Desk, Names};
+use crate::{Desk, Names, dock::Before};
 use makiniri_layout::{
     Width, WindowId,
     kdl::{Node, Value},
@@ -67,10 +67,17 @@ fn width(node: &Node) -> Option<Width> {
 }
 
 impl Desk {
-    /// A new window in the row is this wide.
-    pub fn open_wide(&mut self, id: u32, width: Width) {
-        if let Some(strip) = self.layout.strip_of(WindowId(id)) {
-            strip.set_width(WindowId(id), width);
+    /// A new window in the row is this wide. It opened in the usual width,
+    /// and the row has moved for that one: it goes back to where it stood
+    /// `before`, and from there no further than this width needs.
+    pub fn open_wide(&mut self, id: u32, width: Width, before: Before) {
+        let Some(strip) = self.layout.strip_of(WindowId(id)) else {
+            return;
+        };
+        strip.set_width(WindowId(id), width);
+        let is_same_row = before.focused.is_some_and(|other| strip.contains(WindowId(other)));
+        if is_same_row && strip.focused() == Some(WindowId(id)) {
+            strip.show_from(before.view);
         }
     }
 
@@ -100,6 +107,7 @@ impl Desk {
 mod tests {
     use crate::{
         desk::tests::{desk, told},
+        dock::Before,
         setup::Setup,
     };
     use makiniri_layout::Width;
@@ -138,9 +146,23 @@ mod tests {
     #[test]
     fn a_window_opens_as_wide_as_its_rule() {
         let mut desk = desk(1);
-        desk.open_wide(1, Width::Fixed(377.0));
-        desk.open_wide(99, Width::Fixed(377.0));
+        desk.open_wide(1, Width::Fixed(377.0), Before::default());
+        desk.open_wide(99, Width::Fixed(377.0), Before::default());
         assert_eq!(desk.place_of(1).unwrap().1[2], 377);
+    }
+
+    #[test]
+    fn a_narrow_window_moves_the_row_no_further_than_it_needs() {
+        let (mut desk, large) = (desk(1), 1);
+        desk.set_share(Some(0.618));
+        desk.open_wide(large, Width::Proportion(0.618), Before::default());
+        let (stood, before) = (desk.place_of(large).unwrap().1, desk.before());
+        let small = desk.open(told("small"), 0).unwrap();
+        let share = Width::Proportion(0.25);
+        assert_ne!(desk.place_of(large).unwrap().1, stood, "the usual width has no room");
+        desk.open_wide(small, share, before);
+        assert_eq!(desk.place_of(large).unwrap().1, stood, "both have room now");
+        assert_eq!(desk.focused(), Some(small));
     }
 
     #[test]
