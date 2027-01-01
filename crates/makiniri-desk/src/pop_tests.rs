@@ -37,10 +37,17 @@ fn shadow_of(desk: &Desk, id: u32) -> Option<u8> {
 #[test]
 fn the_curve_begins_at_nothing_passes_the_end_a_little_and_ends_there() {
     let all: Vec<_> = (0..=382).map(|t| curve(f64::from(t) / 382.0)).collect();
-    assert!(all[0].abs() < 1e-4 && (all[382] - 1.0).abs() < 1e-4);
-    let largest = SMALL + (1.0 - SMALL) * all.iter().copied().fold(0.0, f64::max);
-    assert!((1.008..1.01).contains(&largest), "{largest}");
-    assert!(all.windows(2).all(|two| (two[1] - two[0]).abs() < 0.03), "no jump");
+    assert!(all[0].abs() < 1e-6 && (all[382] - 1.0).abs() < 1e-6);
+    assert!((all[1] - all[0]).abs() < 0.002, "starts fluidly from rest");
+    let peak = all.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).unwrap().0;
+    let largest = SMALL + (1.0 - SMALL) * all[peak];
+    assert!((1.015..1.019).contains(&largest), "subtle overshoot: {largest}");
+    let settle = SMALL + (1.0 - SMALL) * all[peak..].iter().copied().fold(f64::INFINITY, f64::min);
+    assert!((0.997..1.0).contains(&settle), "subtle settle bounce: {settle}");
+    assert!(all.windows(2).all(|two| (two[1] - two[0]).abs() < 0.02), "no jump");
+    let opacity: Vec<_> = (0..=382).map(|t| fade(f64::from(t) / 382.0)).collect();
+    assert!(opacity[0].abs() < 1e-6 && (opacity[382] - 1.0).abs() < 1e-6);
+    assert!(opacity.windows(2).all(|two| two[1] >= two[0]), "opacity never dips");
 }
 
 #[test]

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A window that comes onto a screen does so with a small pop: from four
-//! fifths of its size and clear to its full size and solid, a little past it
-//! and back, around its own middle.
+//! A window that comes onto a screen does so with a subtle spring pop: from
+//! four fifths of its size and clear, accelerating smoothly from rest to just
+//! past its full size, rebounding lightly, and settling around its own middle.
 //!
 //! It comes when it opens, when it returns from the dock, and when the row
 //! brings it into sight. One that slides in waits until there is room for a
@@ -18,8 +18,11 @@ use makiniri_layout::Rect;
 const SMALL: f64 = 0.8;
 /// How much of a window has room on the screens when it begins.
 const ROOM: f64 = 0.22;
-/// The points that bend the curve, as in CSS: `cubic-bezier(0.2, 1.36, 0.4, 1)`.
-const BEND: [(f64, f64); 2] = [(0.2, 1.36), (0.4, 1.0)];
+/// Damping ratio of the arrival spring: fluid acceleration from rest,
+/// a subtle overshoot (~1.75%), and a gentle settle bounce back to rest.
+const DAMPING: f64 = 0.61;
+/// Share of the arrival time over which the window fades to full opacity.
+const FADE: f64 = 0.28;
 
 /// Whether a window is seen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,20 +57,22 @@ impl Seen {
     }
 }
 
-/// The curve after `at` of its time, from 0 to 1 and a little past it.
+/// The arrival spring after `at` of its time (0 to 1): starts from rest,
+/// rises fluidly past 1 by a subtle fraction, rebounds lightly below 1, and
+/// settles cleanly at 1.
 fn curve(at: f64) -> f64 {
-    let bend = |t: f64, a: f64, b: f64| {
-        let back = 1.0 - t;
-        3.0 * back * back * t * a + 3.0 * back * t * t * b + t * t * t
-    };
-    let [(ax, ay), (bx, by)] = BEND;
-    let (mut low, mut high) = (0.0, 1.0);
-    // Half as much each time: after 20 it is right to a millionth.
-    for _ in 0..20 {
-        let t = f64::midpoint(low, high);
-        if bend(t, ax, bx) < at { low = t } else { high = t }
-    }
-    bend(high, ay, by)
+    let under = (1.0 - DAMPING * DAMPING).sqrt();
+    let damped = 3.0 * std::f64::consts::PI - DAMPING.acos();
+    let omega = damped / under;
+    let (sin, cos) = (damped * at).sin_cos();
+    1.0 - (-DAMPING * omega * at).exp() * (cos + (DAMPING / under) * sin)
+}
+
+/// Monotonic opacity over the arrival phase so the window is solid before
+/// the overshoot and stays solid through the settle bounce.
+fn fade(at: f64) -> f64 {
+    let t = (at / FADE).min(1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 /// How much of `area` lies on `screens`, which do not overlap.
@@ -111,16 +116,20 @@ impl Desk {
     /// that is there.
     #[must_use]
     pub fn comes(&self, id: u32) -> Option<f64> {
-        self.pop(id).map(|far| far.min(1.0))
+        self.pop_at(id).map(fade)
     }
 
     #[allow(clippy::cast_precision_loss)] // less than a second
-    fn pop(&self, id: u32) -> Option<f64> {
+    fn pop_at(&self, id: u32) -> Option<f64> {
         let Some(Seen::Comes(since)) = self.gliding.seen(id).filter(|_| !self.is_small()) else {
             return None;
         };
         let gone = self.gliding.now.saturating_sub(since);
-        (gone < VIEW).then(|| curve(gone as f64 / VIEW as f64))
+        (gone < VIEW).then(|| gone as f64 / VIEW as f64)
+    }
+
+    fn pop(&self, id: u32) -> Option<f64> {
+        self.pop_at(id).map(curve)
     }
 
     /// The windows as large as they are drawn, without those that are not
