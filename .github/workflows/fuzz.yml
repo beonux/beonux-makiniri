@@ -11,6 +11,9 @@
 name: Fuzz
 
 on:
+  # The night before a release too: a fault that shows only in its pull request comes too late.
+  push:
+    branches: ["night/*"]
   pull_request:
     branches: [main]
   schedule:
