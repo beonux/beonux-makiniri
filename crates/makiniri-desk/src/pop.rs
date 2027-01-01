@@ -11,18 +11,24 @@
 //! next one was there already. Only the drawing knows of this: a click and
 //! the keyboard have the window at its place at once.
 
-use crate::{Desk, desk::whole, motion::VIEW, ring::Line};
+use crate::{
+    Desk,
+    desk::whole,
+    motion::{POP, UP},
+    ring::Line,
+};
 use makiniri_layout::Rect;
 
 /// How large a window is when it begins to come.
 const SMALL: f64 = 0.8;
 /// How much of a window has room on the screens when it begins.
 const ROOM: f64 = 0.22;
-/// Damping ratio of the arrival spring: fluid acceleration from rest,
-/// a subtle overshoot (~1.75%), and a gentle settle bounce back to rest.
-const DAMPING: f64 = 0.61;
-/// Share of the arrival time over which the window fades to full opacity.
-const FADE: f64 = 0.28;
+/// Damping ratio of the arrival spring, the golden ratio turned over (`phi^-1`):
+/// fluid acceleration from rest, a subtle ~1.69% overshoot at `WINDOW`, and a
+/// whisper-light settle bounce to rest at `POP`.
+const DAMPING: f64 = 0.618_034;
+/// Share of the arrival time over which the window fades to full opacity (`phi^-3`).
+const FADE: f64 = UP;
 
 /// Whether a window is seen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -44,7 +50,7 @@ impl Seen {
         let enough = if goal > 0.0 { goal.min(ROOM) } else { ROOM };
         match self {
             Self::Out if room >= enough => Self::Comes(now),
-            Self::Comes(since) if now.saturating_sub(since) >= VIEW => Self::Whole,
+            Self::Comes(since) if now.saturating_sub(since) >= POP => Self::Whole,
             Self::Out => Self::Out,
             _ if room <= 0.0 => Self::Out,
             _ => self,
@@ -125,7 +131,7 @@ impl Desk {
             return None;
         };
         let gone = self.gliding.now.saturating_sub(since);
-        (gone < VIEW).then_some(gone as f64 / VIEW as f64)
+        (gone < POP).then_some(gone as f64 / POP as f64)
     }
 
     fn pop(&self, id: u32) -> Option<f64> {

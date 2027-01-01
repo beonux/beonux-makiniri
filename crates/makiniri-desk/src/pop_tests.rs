@@ -5,6 +5,7 @@ use super::*;
 use crate::{
     Look, SHADOWS,
     desk::tests::{desk, told},
+    motion::WINDOW,
 };
 
 /// Where a window is drawn on screen `at`.
@@ -36,17 +37,20 @@ fn shadow_of(desk: &Desk, id: u32) -> Option<u8> {
 
 #[test]
 fn the_curve_begins_at_nothing_passes_the_end_a_little_and_ends_there() {
-    let all: Vec<_> = (0..=382).map(|t| curve(f64::from(t) / 382.0)).collect();
-    assert!(all[0].abs() < 1e-6 && (all[382] - 1.0).abs() < 1e-6);
+    let golden = f64::midpoint(1.0, 5.0_f64.sqrt());
+    assert!((DAMPING - golden.powi(-1)).abs() < 1e-6);
+    assert!((FADE - golden.powi(-3)).abs() < 1e-6);
+    let all: Vec<_> = (0..=618).map(|t| curve(f64::from(t) / 618.0)).collect();
+    assert!(all[0].abs() < 1e-6 && (all[618] - 1.0).abs() < 1e-6);
     assert!((all[1] - all[0]).abs() < 0.002, "starts fluidly from rest");
     let peak = all.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).unwrap().0;
     let largest = SMALL + (1.0 - SMALL) * all[peak];
     assert!((1.015..1.019).contains(&largest), "subtle overshoot: {largest}");
     let settle = SMALL + (1.0 - SMALL) * all[peak..].iter().copied().fold(f64::INFINITY, f64::min);
     assert!((0.997..1.0).contains(&settle), "subtle settle bounce: {settle}");
-    assert!(all.windows(2).all(|two| (two[1] - two[0]).abs() < 0.02), "no jump");
-    let opacity: Vec<_> = (0..=382).map(|t| fade(f64::from(t) / 382.0)).collect();
-    assert!(opacity[0].abs() < 1e-6 && (opacity[382] - 1.0).abs() < 1e-6);
+    assert!(all.windows(2).all(|two| (two[1] - two[0]).abs() < 0.015), "no jump");
+    let opacity: Vec<_> = (0..=618).map(|t| fade(f64::from(t) / 618.0)).collect();
+    assert!(opacity[0].abs() < 1e-6 && (opacity[618] - 1.0).abs() < 1e-6);
     assert!(opacity.windows(2).all(|two| two[1] >= two[0]), "opacity never dips");
 }
 
@@ -64,9 +68,9 @@ fn a_new_window_waits_for_its_picture_and_then_pops() {
         "one middle"
     );
     assert!(desk.comes(id).unwrap() < 0.01 && shadow_of(&desk, id) == Some(0));
-    assert!(desk.glide(1150, false));
+    assert!(desk.glide(1000 + WINDOW, false));
     assert!(drawn(&desk, 0, id).unwrap()[2] > full[2], "a little past it");
-    assert!(!desk.glide(1000 + VIEW, false));
+    assert!(!desk.glide(1000 + POP, false));
     assert_eq!((drawn(&desk, 0, id), desk.comes(id)), (Some(full), None));
     assert!(shadow_of(&desk, id) > Some(100));
 }
@@ -88,7 +92,7 @@ fn a_window_that_slides_in_waits_for_room_and_then_pops() {
     assert!(drawn(&desk, 0, 1).is_none_or(|a| a[0] + a[2] <= 0));
     desk.focus(1);
     let (mut came, mut popped) = (None, 0);
-    for now in 1000..1000 + 2 * VIEW {
+    for now in 1000..1000 + 2 * POP {
         desk.glide(now, false);
         let on = drawn(&desk, 0, 1).filter(|a| a[0] + a[2] > 0);
         came = came.or(on.map(|_| now));
@@ -96,7 +100,7 @@ fn a_window_that_slides_in_waits_for_room_and_then_pops() {
     }
     let came = came.unwrap();
     assert!((1010..1200).contains(&came), "not at once: {came}");
-    assert_eq!(u64::from(popped), VIEW);
+    assert_eq!(u64::from(popped), POP);
     assert!(
         desk.comes(2).is_none() && desk.comes(3).is_none(),
         "those that stay do not"

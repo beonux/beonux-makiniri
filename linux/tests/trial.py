@@ -96,7 +96,7 @@ class Trial(unittest.TestCase):
         window = self.start([sys.executable, str(HERE / "window.py"), bytes(WINDOW).hex()])
         window.stdout.readline()
         self.sees(BLACK, WINDOW, ACCENT)
-        time.sleep(0.4)  # until it has come: a new window pops for 0.382 seconds
+        time.sleep(0.65)  # until it has come: a new window pops for 0.618 seconds
 
     def call(self):
         """How it is started."""

@@ -6,7 +6,8 @@
 //!
 //! The parts of its time are powers of the golden ratio: 0.236 to speed up,
 //! 0.382 with the same speed, 0.382 to slow down. Its times are too: one
-//! window takes 236 milliseconds, a whole view 382.
+//! window takes 236 milliseconds, a whole view 382, and a window that comes
+//! 618.
 //!
 //! Who changes their mind on the way adds a step, and the steps before it go
 //! on to their end. Each begins and ends at rest, so neither the place nor
@@ -19,12 +20,14 @@ pub(crate) use makiniri_rules::part::FULL;
 
 /// How long one window takes to its new place, in milliseconds.
 pub(crate) const WINDOW: u64 = 236;
-/// How long a whole view takes, and a window that comes: 1.618 times that.
+/// How long a whole view takes: 1.618 times one window.
 pub(crate) const VIEW: u64 = 382;
+/// How long a window takes to arrive and settle: 1.618 times a whole view.
+pub(crate) const POP: u64 = 618;
 
 /// The golden ratio, turned over: twice, and three times.
 const DOWN: f64 = 0.381_966;
-const UP: f64 = 0.236_068;
+pub(crate) const UP: f64 = 0.236_068;
 /// The whole way at the highest speed: what lies under the curve.
 const WHOLE: f64 = 1.0 - f64::midpoint(UP, DOWN);
 
@@ -135,8 +138,9 @@ mod tests {
         let golden = f64::midpoint(1.0, 5.0_f64.sqrt());
         assert!((UP - golden.powi(-3)).abs() < 1e-6 && (DOWN - golden.powi(-2)).abs() < 1e-6);
         #[allow(clippy::cast_precision_loss)] // small numbers
-        let ratio = VIEW as f64 / WINDOW as f64;
-        assert!((ratio - golden).abs() < 0.001, "{ratio}");
+        let (view_ratio, pop_ratio) = (VIEW as f64 / WINDOW as f64, POP as f64 / VIEW as f64);
+        assert!((view_ratio - golden).abs() < 0.001, "{view_ratio}");
+        assert!((pop_ratio - golden).abs() < 0.001, "{pop_ratio}");
     }
 
     #[test]

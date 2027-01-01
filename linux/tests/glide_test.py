@@ -22,7 +22,7 @@ class GlideTests(Trial):
         super().setUp()
         other = self.start([sys.executable, str(HERE / "window.py"), "1e6b52"])
         other.stdout.readline()
-        time.sleep(0.6)
+        time.sleep(0.7)
 
     def edge(self):
         """The left edge of the first window, in the middle of the screen's height."""
@@ -33,7 +33,7 @@ class GlideTests(Trial):
     def edges(self):
         """Where it is seen, from one place to the other and until it rests."""
         self.act("FocusWindow", id=1)
-        time.sleep(0.6)
+        time.sleep(0.7)
         seen = [self.edge()]
         self.act("ToggleWindowFloating", id=1)
         end = time.monotonic() + 0.8
