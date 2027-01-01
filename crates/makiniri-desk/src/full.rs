@@ -90,7 +90,7 @@ mod tests {
         desk.set_look(crate::Look {
             radius: 13,
             shadow: true,
-            card: None,
+            ..crate::Look::default()
         });
         let (rings, _) = desk.rings(0);
         assert_eq!(

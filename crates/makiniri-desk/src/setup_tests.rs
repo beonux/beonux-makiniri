@@ -388,3 +388,17 @@ fn a_section_that_nobody_knows_is_named() {
         ["line 1: layoot: not a niri or Makiniri setting"]
     );
 }
+
+#[test]
+fn the_ground_has_a_colour_until_the_wallpaper_is_there() {
+    let ground = |text: &str| alone(text).look.ground;
+    assert_eq!(ground("layout { gaps 8; }"), None);
+    let quiet = "layout { background-color \"#2f3454\"; }\n";
+    assert_eq!(ground(quiet), Some([0x2f, 0x34, 0x54]));
+    assert_eq!(alone(quiet).left, Vec::<String>::new());
+    // A word that is no colour changes nothing.
+    assert_eq!(
+        ground(&format!("{quiet}layout {{ background-color \"blue\"; }}")),
+        Some([0x2f, 0x34, 0x54])
+    );
+}

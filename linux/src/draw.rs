@@ -113,15 +113,11 @@ impl Wm {
 
     fn draw_head(&self, renderer: &mut GlesRenderer, shaders: &Shaders, head: &mut Head) {
         let hidden = self.locked.state.hides();
-        let seen = Seen {
-            hidden,
-            pointer: true,
-            eyes: Eyes::Person,
-        };
+        let seen = self.seen_by_person(&head.output);
         let pieces = self.pieces(renderer, shaders, head, seen);
         let drawn = head
             .drm
-            .render_frame(renderer, &pieces, [0.0, 0.0, 0.0, 1.0], FrameFlags::DEFAULT)
+            .render_frame(renderer, &pieces, self.ground(hidden), FrameFlags::DEFAULT)
             .map_err(|why| why.to_string())
             .map(|frame| {
                 // Not every card waits by itself until a picture is drawn;

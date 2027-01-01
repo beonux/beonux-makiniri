@@ -69,11 +69,12 @@ impl Config {
 
     /// Each section that nobody knows, and each line of the layout section
     /// that does nothing, with the reason.
-    /// The shadow is not among them: the desk draws it.
+    /// The shadow and the colour of the ground are not among them: the desk
+    /// draws them.
     pub fn without_effect(&self) -> impl Iterator<Item = String> + '_ {
         self.report.iter().filter_map(|entry| match entry.outcome {
             Outcome::Ignored(why)
-                if why == UNKNOWN || (entry.path.starts_with("layout.") && entry.path != "layout.shadow") =>
+                if why == UNKNOWN || (entry.path.starts_with("layout.") && !DRAWN.contains(&entry.path.as_str())) =>
             {
                 Some(format!("line {}: {}: {why}", entry.line, entry.path))
             }
@@ -222,6 +223,8 @@ fn layout_reason(name: &str) -> &'static str {
     }
 }
 
+/// What the desk on Linux draws itself.
+const DRAWN: [&str; 2] = ["layout.shadow", "layout.background-color"];
 pub(crate) const WIDTH_REASON: &str = "takes `{ proportion SHARE; }`, a share from 0.05 to 1";
 
 fn presets(config: &mut Config, node: &Node, path: &str, command: &str) {

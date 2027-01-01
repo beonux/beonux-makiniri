@@ -43,19 +43,13 @@ impl Names {
         self.windows.iter().any(same)
     }
 
-    /// Take the windows of a `window-rule`, all of them or, when one is not
-    /// plain, none.
-    pub(crate) fn add(&mut self, rule: &Node) {
+    /// The windows of a `window-rule`, all of them or, when one is not plain,
+    /// none.
+    pub(crate) fn of(rule: &Node) -> Option<Self> {
         let mut names = Self::default();
         let matches = |c: &&Node| matches!(c.name.as_str(), "match" | "exclude");
-        if rule
-            .children
-            .iter()
-            .filter(matches)
-            .all(|c| names.take(false, c).is_ok())
-        {
-            self.extend(names);
-        }
+        let mut all = rule.children.iter().filter(matches);
+        all.all(|c| names.take(false, c).is_ok()).then_some(names)
     }
 
     fn extend(&mut self, more: Self) {
@@ -242,10 +236,10 @@ mod tests {
              window-rule { match app-id=\"^f$\"; exclude app-id=\"^f$\" title=\"^No$\"; open-floating true; }\n\
              window-rule { open-floating true; }",
         );
-        let floats = &setup.floats;
-        assert!(floats.has_window("a", "") && floats.has_window("b", "Ask"));
+        let rules = &setup.rules;
+        assert!(rules.floats("a", "") && rules.floats("b", "Ask"));
         for (app, title) in [("b", "Tell"), ("c", ""), ("d", ""), ("e.*", ""), ("f", ""), ("", "")] {
-            assert!(!floats.has_window(app, title), "{app}");
+            assert!(!rules.floats(app, title), "{app}");
         }
         assert_eq!(setup.veil, super::Veil::default());
     }

@@ -20,6 +20,9 @@ pub struct Look {
     /// The colour behind the windows of a workspace in the overview: red,
     /// green and blue. None is the dark one of Beonux.
     pub card: Option<[u8; 3]>,
+    /// The colour under everything, seen until the wallpaper is there. None
+    /// is black.
+    pub ground: Option<[u8; 3]>,
 }
 
 impl Look {

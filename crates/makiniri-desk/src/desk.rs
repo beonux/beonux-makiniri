@@ -77,7 +77,7 @@ pub struct Desk {
     pub(crate) marked: Option<u32>,
     /// What a person does that shows a pill.
     pub(crate) asked: Asked,
-    share: Option<f64>,
+    pub(crate) share: Option<f64>,
     /// A person holds this window out of its column.
     pub(crate) lifted: Option<crate::float::Lift>,
     /// There is a program to start as an agent.
@@ -288,11 +288,10 @@ impl Desk {
         self.forget(id);
     }
 
-    /// A window says something new of itself.
-    pub fn tell(&mut self, id: u32, told: Told) {
-        if let Some(old) = self.windows.get_mut(&id) {
-            *old = told;
-        }
+    /// A window says something new of itself. Back comes what it said before.
+    pub fn tell(&mut self, id: u32, told: Told) -> Option<Told> {
+        let old = self.windows.get_mut(&id)?;
+        Some(std::mem::replace(old, told))
     }
 
     /// A window was clicked, or a dock asks for it: it has the focus. One

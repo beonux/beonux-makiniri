@@ -3,8 +3,7 @@
 
 //! The windows of programs, and their menus.
 
-use crate::kept::kept;
-use crate::{named::surfaces_of, plain, wm::Wm};
+use crate::{named::surfaces_of, plain, rules::Place, wm::Wm};
 use makiniri_desk::Told;
 use smithay::{
     backend::renderer::utils::on_commit_buffer_handler,
@@ -49,7 +48,7 @@ fn is(window: &Window, surface: &WlSurface) -> bool {
 type Shape = (Option<WlSurface>, Option<(i32, i32)>);
 
 /// The largest and the smallest size a window takes, when they are one.
-fn shape(top: &ToplevelSurface) -> Shape {
+pub fn shape(top: &ToplevelSurface) -> Shape {
     let (min, max) = with_states(top.wl_surface(), |states| {
         let mut cached = states.cached_state.get::<SurfaceCachedState>();
         (cached.current().min_size, cached.current().max_size)
@@ -114,28 +113,16 @@ impl Wm {
             return;
         };
         let told = self.told(&top);
-        let screen = self.desk.screen_in_use();
+        let width = self.setup.rules.width(&told.app, &told.title);
         let before = self.desk.before();
-        let (mut sizeless, mut is_tiled) = (false, false);
-        let opened = match shape(&top) {
-            (None, None) if !self.setup.floats.has_window(&told.app, &told.title) => {
-                is_tiled = true;
-                match self.desk.window_from(told.pid, &parents(told.pid)) {
-                    Some(from) => self.desk.open_from(told, from, screen),
-                    None => self.desk.open(told, screen),
-                }
-            }
-            (parent, size) => {
-                let parent = parent.and_then(|p| self.window_of(&p));
-                sizeless = size.is_none();
-                self.desk
-                    .open_floating(told, parent, size.unwrap_or((610, 377)), screen)
-            }
-        };
-        if let Some(id) = kept(opened, "a window has no place") {
+        if let Some((id, place)) = self.open(&top, told) {
             self.windows.insert(id, window);
+            let is_tiled = place == Place::Row;
+            width
+                .filter(|_| is_tiled)
+                .inspect(|width| self.desk.open_wide(id, *width));
             self.desk.waits_for_picture(id);
-            self.coming.sizeless.extend(sizeless.then_some(id));
+            self.coming.sizeless.extend((place == Place::Sizeless).then_some(id));
             self.coming.fresh.extend(is_tiled.then_some((id, before)));
             self.place_windows();
         }
@@ -151,14 +138,15 @@ impl Wm {
             .get(&id)
             .and_then(Window::toplevel)
             .and_then(|top| shape(top).1);
-        if size.0 > 0 && size.1 > 0 {
+        let is_drawn = size.0 > 0 && size.1 > 0;
+        if is_drawn {
             self.first_picture(id, only);
         }
         let wish = only.or_else(|| self.wishes(id).then_some(size));
         if wish.is_some_and(|wish| self.desk.fit(id, wish)) {
             return self.place_windows();
         }
-        if size.0 > 0 && size.1 > 0 && self.coming.sizeless.contains(&id) {
+        if is_drawn && self.may_choose(id) {
             self.coming.sizeless.retain(|other| *other != id);
             self.desk.fit(id, size);
         }
@@ -189,7 +177,7 @@ impl Wm {
         };
         let told = self.told(top);
         let knows = top.with_committed_state(|state| state.and_then(|s| s.size));
-        knows == Some((w, h).into()) && self.setup.floats.has_window(&told.app, &told.title)
+        knows == Some((w, h).into()) && self.setup.rules.floats(&told.app, &told.title)
     }
 
     /// Tell every window its size and whether it has the focus.
@@ -334,7 +322,10 @@ impl XdgShellHandler for Wm {
     fn title_changed(&mut self, top: ToplevelSurface) {
         if let Some(id) = self.window_of(top.wl_surface()) {
             let told = self.told(&top);
-            self.desk.tell(id, told);
+            let before = self.desk.tell(id, told.clone());
+            if let Some(before) = before {
+                self.follow_rule(id, &before, &told);
+            }
             self.dirty = true;
         }
     }

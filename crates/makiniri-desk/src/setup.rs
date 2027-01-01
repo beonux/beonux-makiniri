@@ -11,7 +11,7 @@
 
 pub use crate::keyboard::{Keyboard, Touchpad};
 use crate::{
-    Corners, Look, Names, Veil,
+    Corners, Look, Rules, Veil,
     cursor::is_name,
     hand::{After, chord},
 };
@@ -138,8 +138,8 @@ pub struct Setup {
     pub look: Look,
     /// What nobody else sees when the screen is shared.
     pub veil: Veil,
-    /// Windows that float from the start.
-    pub floats: Names,
+    /// Windows that float, or open with a width of their own.
+    pub rules: Rules,
     /// Lines that the desk cannot do, and why.
     pub left: Vec<String>,
     binds: Vec<Bind>,
@@ -189,14 +189,14 @@ impl Setup {
             "animations" => self.calm = node.children.iter().any(|c| c.name == "off"),
             "gestures" => self.corners.read(node),
             "output" => self.screen(node),
-            "layout" => self.shadow(node),
-            "overview" => self.card(node),
+            "layout" => {
+                self.shadow(node);
+                self.look.ground = colour(node, "background-color").or(self.look.ground);
+            }
+            "overview" => self.look.card = colour(node, "backdrop-color").or(self.look.card),
             "window-rule" => {
                 self.radius(node);
-                let floats = |c: &Node| c.name == "open-floating" && c.args == [Value::Bool(true)];
-                if node.children.iter().any(floats) {
-                    self.floats.add(node);
-                }
+                self.rules.read(node);
                 let told = node.children.iter().filter(|c| c.name == "tiled-state");
                 let left = told.map(|c| format!("line {}: window-rule: {TILED}", c.line));
                 self.left.extend(left);
@@ -271,13 +271,6 @@ impl Setup {
             _ => self
                 .left
                 .push(format!("line {}: {}: does nothing in cursor", node.line, node.name)),
-        }
-    }
-
-    fn card(&mut self, node: &Node) {
-        let colour = node.children.iter().find(|c| c.name == "backdrop-color");
-        if let Some(colour) = colour.and_then(|c| colour_of(&text_of(c)?)) {
-            self.look.card = Some(colour);
         }
     }
 
@@ -469,6 +462,12 @@ fn text_of(node: &Node) -> Option<String> {
         Some(Value::Str(text)) => Some(text.clone()),
         _ => None,
     }
+}
+
+/// The colour that a section has under this name.
+fn colour(node: &Node, name: &str) -> Option<[u8; 3]> {
+    let named = node.children.iter().find(|c| c.name == name);
+    named.and_then(|c| colour_of(&text_of(c)?))
 }
 
 /// `#0d0d18` as red, green and blue.

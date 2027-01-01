@@ -311,7 +311,7 @@ mod tests {
         desk.set_look(Look {
             radius: 13,
             shadow: true,
-            card: None,
+            ..crate::Look::default()
         });
         desk.set_overview(true);
         let (rings, _) = desk.rings(0);
