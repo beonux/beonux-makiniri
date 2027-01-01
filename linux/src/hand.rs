@@ -162,6 +162,9 @@ impl Wm {
             // Nothing is drawn anew for a letter when there was none.
             self.dirty |= self.desk.keep_pill(None);
         }
+        if self.hands.woke && !key.is_modifier_key() {
+            return FilterResult::Intercept(Pressed::LetGo);
+        }
         FilterResult::Forward
     }
 

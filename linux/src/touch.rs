@@ -21,6 +21,9 @@ use smithay::{
 impl Wm {
     /// Fingers that touch the screen, move on it and leave it.
     pub fn on_glass<B: InputBackend>(&mut self, event: InputEvent<B>) {
+        if self.is_waker::<B>(&event) {
+            return;
+        }
         match event {
             InputEvent::TouchDown { event } => self.finger_down::<B>(&event),
             InputEvent::TouchMotion { event } => self.finger_moves::<B>(&event),
@@ -32,9 +35,26 @@ impl Wm {
             }
             // What is left is TouchCancel: a palm, not a finger.
             _ => {
+                self.hands.waker = None;
                 self.finger_lets_go();
                 self.no_fingers(InputTime::now());
             }
+        }
+    }
+
+    /// Whether this is the finger that only lit the dark screens: nobody else
+    /// hears of it until it is up.
+    fn is_waker<B: InputBackend>(&mut self, event: &InputEvent<B>) -> bool {
+        match event {
+            InputEvent::TouchDown { event } => {
+                self.hands.no_arrow = true;
+                let woke = std::mem::take(&mut self.hands.woke);
+                self.hands.waker = woke.then(|| event.slot()).or(self.hands.waker);
+                woke
+            }
+            InputEvent::TouchMotion { event } => self.hands.waker == Some(event.slot()),
+            InputEvent::TouchUp { event } => self.hands.waker.take_if(|one| *one == event.slot()).is_some(),
+            _ => false,
         }
     }
 

@@ -24,6 +24,8 @@ pub(crate) struct Kept {
     pub(crate) full: bool,
     /// How large it was when a window was last put away.
     pub(crate) size: (i32, i32),
+    /// How wide its column was before it was kept in view.
+    pub(crate) wide: Option<i32>,
 }
 
 impl Desk {
@@ -98,6 +100,7 @@ impl Desk {
                 lead: id,
                 full: false,
                 size: (0, 0),
+                wide: None,
             },
         );
     }

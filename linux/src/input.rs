@@ -99,18 +99,22 @@ impl Wm {
         }
     }
 
-    fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {
+    /// A person is here. What lights the dark screens does nothing else: no app may hear of it. On a
+    /// locked screen a password may begin in the dark, and no app is there.
+    fn person_used<B: InputBackend>(&mut self, event: &InputEvent<B>) {
         self.touched();
         self.person_is_here();
         // The key that sent the screens to sleep still has to come up.
-        let ends = match &event {
+        let ends = match event {
             InputEvent::Keyboard { event } => event.state() == KeyState::Released,
             InputEvent::PointerButton { event } => event.state() == ButtonState::Released,
             _ => false,
         };
-        if !ends {
-            self.wake_screens();
-        }
+        self.hands.woke = !ends && self.wake_screens() && !self.locked.state.hides();
+    }
+
+    fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {
+        self.person_used(&event);
         match event {
             InputEvent::Keyboard { event } => {
                 self.with_finger(false);
@@ -210,6 +214,7 @@ impl Wm {
 
     pub fn moved(&mut self, at: Point<f64, Logical>, time: InputTime) {
         let pointer = self.mouse.clone();
+        self.hands.no_arrow = false;
         let areas: Vec<_> = self.desk.screens().iter().map(|s| s.area).collect();
         let location = plain::on_screen(&areas, at.x, at.y).into();
         self.pulls_handle(location, time);

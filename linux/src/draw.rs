@@ -304,6 +304,12 @@ impl Wm {
         })
     }
 
+    /// Whether nobody sees the arrow: a finger was last on the screen, or the
+    /// app below hides it while no question waits.
+    fn hides_arrow(&self) -> bool {
+        self.hands.no_arrow || matches!(self.cursor, CursorImageStatus::Hidden) && !self.is_asked()
+    }
+
     /// The pointer, as seen from `corner`.
     pub fn pointer_pieces(
         &self,
@@ -313,7 +319,7 @@ impl Wm {
     ) -> Vec<Piece> {
         let at = Point::<f64, Logical>::from(self.pointer()) - corner.to_f64();
         match &self.cursor {
-            CursorImageStatus::Hidden => vec![],
+            _ if self.hides_arrow() => vec![],
             CursorImageStatus::Surface(surface) if surface.alive() && !self.keeps_arrow() => {
                 let at = (at - hotspot(surface).to_f64()).to_physical_precise_round(scale);
                 tree(renderer, surface, at, scale, Kind::Cursor)

@@ -297,12 +297,14 @@ impl Wm {
     }
 
     /// A person is there. The screens do not wait for the shell, which may
-    /// be busy or gone.
-    pub fn wake_screens(&mut self) {
-        if self.card.as_ref().is_some_and(|card| card.asleep) {
+    /// be busy or gone. Whether they were dark.
+    pub fn wake_screens(&mut self) -> bool {
+        let dark = self.card.as_ref().is_some_and(|card| card.asleep);
+        if dark {
             self.light_screens(true);
             self.dirty = true;
         }
+        dark
     }
 }
 

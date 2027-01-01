@@ -10,6 +10,7 @@
 
 use crate::Desk;
 use makiniri_layout::{Width, WindowId};
+use std::collections::BTreeMap;
 
 /// The golden share of the screen that a window popped out takes.
 const SHARE: f64 = 0.618_034;
@@ -106,12 +107,41 @@ impl Desk {
     pub(crate) fn pin(&mut self, id: u32) {
         self.set_full(id, false);
         let pinned = self.is_pinned(id);
-        if let Some(strip) = self.layout.strip_of(WindowId(id)) {
-            if pinned {
-                strip.unpin();
-            } else {
-                strip.pin(WindowId(id));
-            }
+        self.let_scroll(id);
+        if pinned {
+            return;
+        }
+        // Only now: beside a window in view the others have less room.
+        let widths = self.column_widths();
+        let Some(strip) = self.layout.strip_of(WindowId(id)) else {
+            return;
+        };
+        strip.pin(WindowId(id));
+        // Of a dialog it is the window that it belongs to.
+        let now: Vec<_> = strip.pinned().into_iter().map(|(WindowId(id), _)| id).collect();
+        for id in &now {
+            let kept = self.kept.entry(*id);
+            kept.and_modify(|kept| kept.wide = widths.get(id).copied());
+        }
+    }
+
+    /// How wide each window in a column is.
+    fn column_widths(&self) -> BTreeMap<u32, i32> {
+        let in_columns = self.windows.keys().filter(|id| !self.floats(**id));
+        let places = in_columns.filter_map(|id| self.place_of(*id).map(|(_, place)| (*id, place[2])));
+        places.collect()
+    }
+
+    /// The window in view on the strip of this one scrolls with the others
+    /// again, as wide as it was before.
+    fn let_scroll(&mut self, id: u32) {
+        let Some(strip) = self.layout.strip_of(WindowId(id)) else {
+            return;
+        };
+        let Some((old, _)) = strip.pinned() else { return };
+        strip.unpin();
+        if let Some(wide) = self.kept.get_mut(&old.0).and_then(|kept| kept.wide.take()) {
+            strip.set_width(old, Width::Fixed(wide.into()));
         }
     }
 
@@ -274,6 +304,36 @@ mod tests {
         desk.act(&pin).unwrap();
         assert!(desk.places().contains_key(&first));
         desk.pin(99);
+    }
+
+    #[test]
+    fn a_window_that_was_kept_in_view_is_as_wide_as_before() {
+        let mut desk = desk(1);
+        let first = desk.focused().unwrap();
+        let second = desk.open(told("b"), 0).unwrap();
+        let before = desk.column_widths();
+        for _ in 0..2 {
+            desk.pin(first);
+            assert!(desk.place_of(first).unwrap().1[2] < before[&first]);
+            desk.pin(first);
+            assert_eq!(desk.column_widths(), before);
+        }
+        // Another one takes its place.
+        desk.pin(first);
+        desk.pin(second);
+        assert!(desk.is_pinned(second));
+        desk.pin(second);
+        assert_eq!(desk.column_widths(), before);
+    }
+
+    #[test]
+    fn a_window_that_floated_goes_to_a_column_after_it_was_kept_in_view() {
+        let mut desk = desk(1);
+        let id = desk.focused().unwrap();
+        desk.pop_out(id);
+        desk.pin(id);
+        desk.pin(id);
+        assert!(!desk.is_pinned(id) && !desk.floats(id));
     }
 
     #[test]

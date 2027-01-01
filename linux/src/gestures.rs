@@ -40,6 +40,12 @@ pub struct Hands {
     pub opened: Option<(std::time::Instant, smithay::utils::Point<f64, smithay::utils::Logical>)>,
     /// The mouse button is down for that second press, which nobody hears.
     pub second: bool,
+    /// What a person does right now lit the dark screens, so no app hears of it: nobody saw what was under the hand.
+    pub woke: bool,
+    /// The finger that did so, until it is up.
+    pub waker: Option<TouchSlot>,
+    /// A finger was last on the screen, and no mouse moved since: nobody looks for the arrow.
+    pub no_arrow: bool,
     /// The one finger that came down and has not moved.
     pub tap: Option<crate::rest::Rest>,
     /// The finger that may ask for a menu.

@@ -158,6 +158,7 @@ impl Wm {
         let now = self.desk.place_of(id).map(|(_, area)| area);
         let same = now.is_some_and(|now| self.agents.shown.holds(id, now, place));
         self.agent_may_act(id, same)?;
+        self.hands.no_arrow = false; // a person sees where the agent is
         self.tell_place(Some(under), place, InputTime::now());
         Ok(place)
     }

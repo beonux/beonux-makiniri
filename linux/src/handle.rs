@@ -75,11 +75,12 @@ impl Wm {
     /// Whether this is the second press of a double click on a handle, or one
     /// that came just after the pill. The pill lies there by now, and nobody
     /// chose the word that happens to be under the pointer.
+    /// One that lit the dark screens is none either.
     pub fn is_second_press(&mut self, at: Point<f64, Logical>) -> bool {
-        self.hands
-            .opened
-            .take()
-            .is_some_and(|(when, from)| when.elapsed() < DOUBLE && (at.x - from.x).hypot(at.y - from.y) < APART)
+        let again = self.hands.opened.take();
+        let again =
+            again.is_some_and(|(when, from)| when.elapsed() < DOUBLE && (at.x - from.x).hypot(at.y - from.y) < APART);
+        again || self.hands.woke
     }
 
     /// A mouse button goes down. The pill stays only when it is on the pill

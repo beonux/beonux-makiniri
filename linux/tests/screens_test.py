@@ -22,7 +22,7 @@ from unittest import mock
 import programs_test
 import screen
 import trial
-from keyboard import keyboard, mouse, pointer
+from keyboard import glass, keyboard, mouse, pointer
 from trial import BLACK, HERE, WINDOW, Trial, colours
 
 CARD = pathlib.Path("/sys/kernel/config/vkms/makiniri")
@@ -289,6 +289,27 @@ class ScreensTests(Screens):
             write(f"connectors/{n}/status", "1")
             self.waits(lambda: len(self.places()) == 2)
             self.assertEqual(self.places(), before)
+
+    def test_what_wakes_the_screens_reaches_no_app(self):
+        """A letter and a finger in the dark do nothing but light them. The next ones are heard."""
+        with glass() as tap, keyboard() as press:
+            hears = self.start([sys.executable, str(HERE / "hears.py"), "hears", "336699"])
+            lines = []
+            threading.Thread(target=lambda: lines.extend(iter(hears.stdout.readline, "")), daemon=True).start()
+            self.waits(lambda: any(line.startswith("ready") for line in lines))
+            time.sleep(0.5)
+            keys = lambda: [line.split()[2] for line in lines if line.startswith("key ")]  # noqa: E731
+            press("a")
+            self.waits(lambda: keys() == ["1", "0"])
+            for wakes in (lambda: press("a"), lambda: tap(0.5, 0.5)):
+                self.act("PowerOffMonitors")
+                self.waits(lambda: self.lit() == [False, False])
+                wakes()
+                self.waits(lambda: self.lit() == [True, True])
+                time.sleep(0.3)
+                self.assertEqual(keys(), ["1", "0"])
+            press("a")
+            self.waits(lambda: keys() == ["1", "0"] * 2)
 
     def test_a_person_wakes_the_screens_without_the_shell(self):
         """With a key, and with a small push of the mouse. Letting go of the key that sent them to sleep is not enough."""

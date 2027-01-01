@@ -12,7 +12,7 @@ import sys
 import time
 import unittest
 
-from keyboard import pointer
+from keyboard import glass, mouse, pointer
 from trial import HERE, PROGRAM, Trial
 
 ARROW, LARGE, TEXT, SECOND, END = 0x112233, 0x445566, 0x778899, 0xAABBCC, 0xDDEEFF
@@ -66,6 +66,19 @@ class PointerTests(Trial):
         self.ask({"Output": {"output": name, "action": {"Scale": {"scale": {"Specific": 2.0}}}}})
         time.sleep(0.5)
         self.assertEqual(self.seen(ARROW, LARGE, END), {LARGE, END})
+
+    def test_a_finger_puts_the_arrow_away(self):
+        """Nobody looks for it then. It is back as soon as the mouse moves."""
+        with glass() as tap, mouse() as push:
+            push(5, 5)
+            time.sleep(0.3)
+            self.assertEqual(self.seen(ARROW), {ARROW})
+            tap(0.5, 0.5)
+            time.sleep(0.3)
+            self.assertEqual(self.seen(ARROW), set())
+            push(5, 5)
+            time.sleep(0.3)
+            self.assertEqual(self.seen(ARROW), {ARROW})
 
     def test_a_program_chooses_the_shape(self):
         """It comes from the other theme, and moves unless a person minds."""

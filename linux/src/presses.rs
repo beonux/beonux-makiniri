@@ -66,7 +66,13 @@ impl Wm {
     /// Whether the pointer is the plain arrow. A program can draw one as large
     /// as the screen, and would cover a question or the lock with it.
     pub fn keeps_arrow(&self) -> bool {
-        self.locked.state.hides() || self.agents.asks_now() || self.agents.tools.asks_now()
+        self.locked.state.hides() || self.is_asked()
+    }
+
+    /// Whether a question waits for a person. They see where they point, also
+    /// when the app below hid the pointer.
+    pub fn is_asked(&self) -> bool {
+        self.agents.asks_now() || self.agents.tools.asks_now()
     }
 
     /// A button or a finger goes down or up here.
