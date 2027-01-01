@@ -10,7 +10,7 @@ built, so please open a feature request before starting a feature.
 ## Try it first
 
 ```sh
-make bundle
+SIGN=- make bundle
 open build/Makiniri.app      # then Start Tiling from the menu-bar icon
 ```
 

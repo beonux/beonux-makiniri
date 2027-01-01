@@ -100,7 +100,7 @@ fix; the gate replays it from then on.
 ## Running it
 
 ```sh
-make bundle          # signed build/Makiniri.app (with makiniri-strip) and four fixture apps
+SIGN=- make bundle   # build/Makiniri.app, signed for your Mac alone (with makiniri-strip) and four fixture apps
 open build/Makiniri.app
 ```
 
@@ -137,8 +137,8 @@ grant, not Makiniri's (plan F53).
 
 ## Releases
 
-0.0.1 is the first public release, on GitHub, signed with Developer ID
-and notarised, with a signed installer (plan D23). It is not in the App
+The first public release will be 0.0.1, on GitHub, signed with Developer
+ID and notarised, with a signed installer (plan D23). It is not in the App
 Store (plan D32): the App Store requires the App Sandbox, and on macOS
 27.3 a sandboxed app cannot move other apps' windows, even with
 permission. It replaces a source-only 0.0.1

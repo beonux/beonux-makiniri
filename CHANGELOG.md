@@ -12,7 +12,7 @@ All notable changes are recorded here, in the form of
 ### Highlights
 
 * **A strip instead of a pile**: a new window opens beside the one in use, and the others keep their size and place.
-* **Your screen stays yours**: the window with your passwords is missing on a screen that you share.
+* **Your screen stays yours**: on Beonux, the window that asks for a password is missing on a screen that you share.
 * **For Linux and the Mac**: recipes for Arch, Fedora, Debian and Ubuntu. An app for macOS with the same layout is tested and not released yet.
 
 ### Windows, on both systems

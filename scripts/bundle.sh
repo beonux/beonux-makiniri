@@ -17,6 +17,12 @@ out="${MAKINIRI_BUILD:-$root/build}" # emptied first: a scratch folder in tests
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)"
 sign="${SIGN:-Developer ID Application: Sebastien Rousseau (X46A93VJAG)}"
 
+# Said before a minute of building, not after it: the command line tools have no actool.
+xcrun --find actool >/dev/null 2>&1 || {
+  echo "This needs the full Xcode, which makes the icon of the app. The command line tools are not enough." >&2
+  exit 1
+}
+
 cargo build --manifest-path "$root/Cargo.toml" --release --locked --package makiniri-layout --bin makiniri-strip
 strip_model="$root/target/release/makiniri-strip"
 swift build --package-path "$root/app" -c release

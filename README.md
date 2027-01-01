@@ -7,7 +7,7 @@
 <h1 align="center">beonux-makiniri</h1>
 
 <p align="center">
-  The window manager of Beonux. Windows stand side by side in a strip, and no window covers another. A Mac app has the same layout.
+  The window manager of Beonux. Windows stand side by side in a strip. In the row, no window covers another. A Mac app has the same layout.
 </p>
 
 <p align="center">
@@ -95,10 +95,10 @@ sudo make install-linux
 
 Super + Enter opens a terminal, and Ctrl + Alt + Delete leaves. [Using Makiniri on Linux](docs/USER-MANUAL.md) has every key and the way over from niri. This was not tried on another distribution so far.
 
-On a Mac, build the app and open it. Then turn on **Tiling** in its menu:
+On a Mac with the full Xcode, build the app and open it. `SIGN=-` signs it for your Mac alone; without it the build asks for our own certificate. Then turn on **Tiling** in its menu:
 
 ```sh
-make bundle
+SIGN=- make bundle
 open build/Makiniri.app
 build/Makiniri.app/Contents/MacOS/Makiniri --list
 ```
@@ -163,7 +163,7 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 
 | Project | Start here for | What you get | What you need |
 | :--- | :---: | :---: | :---: |
-| Makiniri | Windows that never cover each other | One layout on Beonux and on the Mac | The Beonux image, or a Mac |
+| Makiniri | Windows in a row that never cover each other | One layout on Beonux and on the Mac | The Beonux image, or a Mac |
 | niri | A scrolling window manager for Linux | The project whose layout and settings Makiniri follows | Linux |
 
 No speed or feature ranking is claimed. [The list of commands](docs/PARITY.md) says what Makiniri has of niri's, one by one, and [what differs from niri](docs/COMPARISON.md) helps you choose.
@@ -192,7 +192,7 @@ Rest the pointer in a corner of the screen, or press a key. All windows become s
 
 ### Your screen stays yours
 
-The window with your passwords and the panels you choose are missing on a screen that you share. You still see them.
+On Beonux, the window that asks for a password and the panels you choose are missing on a screen that you share. You still see them.
 
 ---
 

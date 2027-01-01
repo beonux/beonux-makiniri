@@ -8,12 +8,14 @@ it and set it up.
 
 ## Install
 
-Build the app from source:
+You need a Mac with Apple silicon, the full Xcode 27.3 and Rust 1.85 or
+later. The command line tools alone are not enough, because they cannot
+make the app's icon. Build the app from source:
 
 ```sh
 git clone https://github.com/beonux/beonux-makiniri && cd beonux-makiniri
-make bundle   # builds and signs build/Makiniri.app
-make install  # bundles, then copies Makiniri.app into ~/Applications
+SIGN=- make bundle   # builds build/Makiniri.app, signed for your Mac alone
+SIGN=- make install  # bundles, then copies Makiniri.app into ~/Applications
 ```
 
 `make install` needs no administrator rights; set `PREFIX=/Applications`
@@ -23,10 +25,10 @@ settings and its Accessibility grant. It stops, changing nothing, while
 a recovery journal holds windows not yet put back: choose Rescue Windows
 first.
 
-0.0.1 is the first public release, with a signed installer (plan
-D23); an earlier 0.0.1 pre-release of 2026-12-18 was source only and is
-withdrawn. `scripts/bundle.sh` signs with the maintainer's Developer ID; set
-`SIGN=-` for an ad hoc signature.
+Without `SIGN=-`, `scripts/bundle.sh` signs with the maintainer's Developer
+ID, which nobody else has, and stops. The first public release will be
+0.0.1, with a signed installer (plan D23). An earlier 0.0.1 pre-release of
+2026-12-18 was source only and is withdrawn.
 
 ## Use it
 
@@ -35,7 +37,7 @@ scrolling strip: one column per window, side by side, scrolling to keep
 the focused one in view.
 
 ```sh
-make bundle
+SIGN=- make bundle
 open build/Makiniri.app
 ```
 
