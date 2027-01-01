@@ -125,7 +125,7 @@ impl Desk {
             return None;
         };
         let gone = self.gliding.now.saturating_sub(since);
-        (gone < VIEW).then(|| gone as f64 / VIEW as f64)
+        (gone < VIEW).then_some(gone as f64 / VIEW as f64)
     }
 
     fn pop(&self, id: u32) -> Option<f64> {
