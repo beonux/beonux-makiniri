@@ -74,10 +74,16 @@ impl Desk {
     }
 
     /// The first window that a person ever opened shows its pill by itself,
-    /// until something is pressed or chosen, and only while it is in use: in
+    /// until something is pressed, typed or chosen, and only while it is in use: in
     /// a row that moved on, the pill would lie over another window.
     pub fn show_first_pill(&mut self, window: u32) {
         self.asked.first = Some(window);
+    }
+
+    /// A person types into a window. The pill that came by itself lies over
+    /// the field at the top, so it goes. Whether it was there.
+    pub fn end_first_pill(&mut self) -> bool {
+        self.asked.first.take().is_some()
     }
 
     /// The pointer is on the handle of this window, or on none. Whether that
@@ -401,6 +407,12 @@ mod tests {
         };
         desk.act(&action).unwrap();
         assert_eq!(desk.pill(), None, "and so does a choice");
+        desk.show_first_pill(id);
+        assert!(desk.end_first_pill(), "and a letter");
+        assert_eq!(desk.pill(), None);
+        desk.keep_pill(Some(id));
+        assert!(!desk.end_first_pill());
+        assert!(desk.pill().is_some(), "one that a person asked for stays");
     }
 
     #[test]

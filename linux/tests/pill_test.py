@@ -233,6 +233,15 @@ class FirstTests(Trial):
         time.sleep(0.3)
         self.assertIsNone(self.pill(), "a second window")
 
+    def test_the_first_pill_goes_when_a_person_types(self):
+        """It lies over a field at the top of the window, such as a search."""
+        self.assertIsNotNone(self.pill())
+        with keyboard() as press:
+            time.sleep(0.5)
+            press("return")
+            time.sleep(0.3)
+            self.assertIsNone(self.pill())
+
     def test_the_first_pill_goes_when_the_next_window_is_in_use(self):
         """It would lie over that one, as the row has moved on."""
         self.assertIsNotNone(self.pill())

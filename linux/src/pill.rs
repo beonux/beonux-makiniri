@@ -76,6 +76,13 @@ impl Wm {
         }
     }
 
+    /// A key went down, and it was for the program.
+    pub fn typed(&mut self, down: bool, for_program: bool) {
+        if down && for_program && !self.clocks.held {
+            self.dirty |= self.desk.end_first_pill();
+        }
+    }
+
     /// A finger left the screen: what it asked for stays, what it had only
     /// begun does not.
     pub fn lifted(&mut self) {

@@ -29,6 +29,7 @@ All notable changes are recorded here, in the form of
 - One row of windows runs through screens that stand side by side. A window that the edge cuts goes on at the next screen, and the row moves until the window you choose stands whole on one of them. `row-across-screens false` gives each screen its own row.
 - Windows speed up softly, keep their speed and slow down softly, in step with the screen. Who changes their mind on the way sees no jump. Less motion leaves it out.
 - Each window has a handle in the middle of its top edge. A click or a tap on it opens the pill: Width, Keep in view, Hide, Close. Pulling it moves the window.
+- The pill that opens by itself on your very first window goes as soon as you type. It lay over the search field of System Settings until a click.
 - A window can float, stay in view while the others scroll, fill the screen, or wait in the dock.
 - All windows are seen at once with a key, a corner of the screen or four fingers. Another corner shows the desktop.
 - A finger does all that a mouse does: three fingers go along the row and to the workspaces, four show all windows. The keyboard on the screen opens when a finger goes into a field for text, in the layout in use.

@@ -165,6 +165,7 @@ impl Wm {
             wm.meant(*held, &key, down)
         });
         self.super_key(keyboard.modifier_state().logo);
+        self.typed(down, pressed.is_none());
         self.shell_used = self.bar_with_keys().map(|_| Instant::now()).or(self.shell_used);
         if let Some(Pressed::Hand(held)) = pressed {
             return self.lend(code, held, time);
