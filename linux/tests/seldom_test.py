@@ -9,6 +9,7 @@ Run it as `session_test.py` is run.
 
 import pathlib
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -293,8 +294,16 @@ class QuietTests(trial.Trial):
         return [trial.PROGRAM, "--session"]
 
     def test_it_starts_all_the_same(self):
-        """A person can sign in."""
+        """A person can sign in, and CLI flags answer with the right exit codes."""
         self.assertIn("Ok", self.ask("Version"))
+        ver = subprocess.run([trial.PROGRAM, "--version"], capture_output=True, text=True, check=False)
+        self.assertEqual(ver.returncode, 0)
+        self.assertTrue(ver.stdout.startswith("makiniri "))
+        bad = subprocess.run([trial.PROGRAM, "--not-an-option"], capture_output=True, text=True, check=False)
+        self.assertEqual(bad.returncode, 2)
+        msg = subprocess.run([trial.PROGRAM, "msg", "version"], env=self.env, capture_output=True, text=True, check=False)
+        self.assertEqual(msg.returncode, 0)
+        self.assertTrue(msg.stdout.strip())
 
 
 class NoThemeTests(Edges):

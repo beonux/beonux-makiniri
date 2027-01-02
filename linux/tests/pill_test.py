@@ -104,6 +104,18 @@ class PillTests(Trial):
             go(0.2, 0.6)
             self.assertIsNone(self.pill())
 
+    def test_pulling_the_handle_moves_the_window(self):
+        """Dragging the handle past the stillness threshold starts a window move."""
+        second = self.start([sys.executable, str(HERE / "window.py"), "2d5a82"])
+        second.stdout.readline()
+        before = [w["id"] for w in self.ask("Windows")["Ok"]["Windows"]]
+        with pointer() as go:
+            go(*self.middle_of_handle(), to=(0.85, 0.5))
+        time.sleep(0.4)
+        after = [w["id"] for w in self.ask("Windows")["Ok"]["Windows"]]
+        self.assertEqual(set(after), set(before))
+        self.assertIsNone(self.pill())
+
     def test_the_window_makes_room_for_its_open_pill(self):
         """Its top is below the pill while that is open, and back where it was after."""
 

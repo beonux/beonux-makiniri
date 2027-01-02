@@ -254,4 +254,35 @@ mod tests {
         assert_eq!((between(from, to, 0), between(from, to, FULL)), (from, to));
         assert_eq!(between([0; 4], [10, 20, -10, 4], FULL / 2), [5, 10, -5, 2]);
     }
+
+    fn exact_at(goals: &[(i32, u64)], now: u64, time: u64) -> f64 {
+        let mut goal = 0_i32;
+        let mut off = 0.0_f64;
+        for &(next, since) in goals.iter().filter(|&&(_, since)| since <= now) {
+            off += f64::from(goal - next) * left(now - since, time);
+            goal = next;
+        }
+        f64::from(goal) + off
+    }
+
+    #[test]
+    fn sampled_presentation_matches_curve_within_half_point_at_60_and_120_hz() {
+        let goals = [(960_i32, 0_u64), (-480, 67), (720, 142), (120, 200)];
+        for (hz, time) in [(60_u64, WINDOW), (120, WINDOW), (60, VIEW), (120, VIEW)] {
+            let (mut steps, mut goal, mut applied) = (Steps::default(), 0_i32, 0_usize);
+            let total_ms = 200 + time + 32;
+            for frame in 0..=(total_ms * hz) / 1000 + 2 {
+                let now = (frame * 1000) / hz;
+                while applied < goals.len() && goals[applied].1 <= now {
+                    let (next, since) = goals[applied];
+                    steps.add([goal - next, 0], since, time);
+                    (goal, applied) = (next, applied + 1);
+                }
+                let sampled = f64::from(goal + steps.off(now, time)[0]);
+                let exact = exact_at(&goals, now, time);
+                assert!((sampled - exact).abs() <= 0.5, "{hz}Hz now={now}: {sampled} vs {exact}");
+            }
+            assert!(!steps.moves(total_ms, time) && steps.off(total_ms, time) == [0, 0]);
+        }
+    }
 }

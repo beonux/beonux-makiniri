@@ -151,3 +151,27 @@ fn a_window_of_which_only_a_little_will_show_comes_with_that_little() {
         "one that leaves stays whole"
     );
 }
+
+#[test]
+fn spring_pop_sampled_at_60_and_120_hz_matches_curve_and_settles() {
+    for hz in [60_u64, 120] {
+        let (mut desk, id) = opened();
+        desk.has_picture(id);
+        assert!(desk.glide(1000, false));
+        let full = desk.drawn_on(0).into_iter().find(|w| w.0 == id).unwrap().1;
+        let frames = (POP * hz) / 1000 + 2;
+        for frame in 0..=frames {
+            let gone = (frame * 1000) / hz;
+            desk.glide(1000 + gone, false);
+            let actual = drawn(&desk, 0, id).unwrap();
+            let expected = if gone >= POP {
+                full
+            } else {
+                let at = f64::from(u32::try_from(gone).unwrap()) / f64::from(u32::try_from(POP).unwrap());
+                sized(full, SMALL + (1.0 - SMALL) * curve(at))
+            };
+            assert_eq!(actual, expected, "{hz}Hz gone={gone}");
+        }
+        assert_eq!((drawn(&desk, 0, id), desk.comes(id)), (Some(full), None));
+    }
+}
