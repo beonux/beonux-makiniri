@@ -244,7 +244,10 @@ impl Wm {
         let used = self.is_active_field(field);
         let guesses = !hand::is_terminal(&self.app_in_use());
         let here = self.field_is_touched();
-        if here && self.hands.typing.wants_keyboard(&id, used, guesses) {
+        // It must hear this also when the finger was elsewhere: it keeps what
+        // the field said for the next tap.
+        let wants = self.hands.typing.wants_keyboard(&id, used, guesses);
+        if here && wants {
             self.with_text(true);
         }
     }
