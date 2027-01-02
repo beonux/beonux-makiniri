@@ -79,6 +79,8 @@ binds {
         self.press("super+n")
         time.sleep(0.3)
         self.assertIsNone(self.ask("Windows")["Ok"]["Windows"][0]["workspace_id"])
+        self.press("super+n")
+        time.sleep(0.1)
 
     def test_super_and_a_click_on_what_is_no_window(self):
         """A bar, the space between, the button in the middle: nothing moves."""

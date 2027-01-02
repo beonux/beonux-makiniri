@@ -136,6 +136,7 @@ class ProgramTests(Programs):
             self.assertEqual(struct.unpack("<I", program.last_of(second, 0))[0], SERVER)
         self.assertEqual(struct.unpack("<I", program.last_of(old, 0))[0], SERVER)
         program.send(second, 0)
+        program.send(top, 13)  # xdg_toplevel::set_minimized
         program.look()
 
     def test_a_program_draws_its_own_pointer(self):
