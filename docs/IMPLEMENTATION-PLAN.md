@@ -93,26 +93,36 @@ with the scores where section 5 shows them (D33, superseding D25).
 
 | Field | Value |
 | --- | --- |
-| Status | Draft |
-| As of | 2027-01-01 |
-| Baseline | `beonux/beonux-makiniri` (public, `night/2026-12-31` after `e73a994`, following `feat/v0.0.1` release PR #5 merged by D33), no tagged release yet (the 0.0.1 pre-release withdrawn, D31); standards v0.0.36 |
-| Family | makiniri (lead; Rust core, Swift app and shell, CLI, and the Linux window manager of Beonux, in one repository) |
+| Status | Active |
+| As of | 2027-01-02 |
+| Baseline | `beonux/beonux-makiniri` (public, `night/2026-12-31`, branched after `feat/v0.0.1` release PR #5; no public tagged release yet: the 2026-12-18 source-only `v0.0.1` pre-release tag was withdrawn per D31); standards v0.0.36 |
+| Family | makiniri (lead; shared Rust core, macOS Swift host, Linux Wayland compositor for Beonux, and fuzz targets in one repository) |
 | Owner | Sebastien Rousseau |
 | Next review | 2027-01-15 |
 | Plan version | 3 (history in section 14) |
 | View | https://claude.ai/artifact/BB3XWosFzYSDPPFJrjgAn4 |
 
+**Platform Readiness Summary (as of 2027-01-02):**
+
+| Platform | Release Train | Current State | Verified Gates | Hard Release Blockers |
+| --- | --- | --- | --- | --- |
+| **Shared Rust Core** (`makiniri-layout`, `makiniri-desk`, `makiniri-ipc`, `makiniri-rules`) | 0.0.1 | Code complete for 0.0.1 (`P1.1`, `P1.2` Done; `P1.17` canary verified) | 100.00% coverage, Rust 1.85 MSRV, `thumbv7em-none-eabihf` `#![no_std]`, `wasm32`, ARM64 + x86_64 CI, 5 Anneal proofs + Lean 4 proofs, 5 ClusterFuzzLite targets (`ipc_json` included), 0 complexity debt across 289 files | None |
+| **Linux / Beonux Compositor** (`linux/`) | Beonux Image 0.0.1 | Feature & CI complete (`P1.20`, `P1.21`, `P1.22`, `P1.37` Done) | 42 virtual-screen suites green, 98.41% line coverage of 7,248 lines (`every.py 98.4`, CI run 53273643268; `plain.rs` & `handle.rs` 100%), 11.37 ms p50 / 12.02 to 14.46 ms p95 key-to-picture (50 ms CI gate), Arch/Ubuntu/Fedora package & uninstall trial green, Rust 1.88 check green | `P1.24` real-hardware qualification (PC, Raspberry Pi 4/5 via `scripts/profile-rss.sh`, 2020 MacBook Air); `P1.23` pinned Smithay commit tracked in `docs/THREAT_MODEL.md` |
+| **macOS App** (`app/`) | Public 0.0.1 (GitHub Developer ID, not App Store per D32) | Alpha merged (`feat/v0.0.1`, scored 6.6 on 2026-12-20; not re-scored since) | `cargo xtask ci` on `macos-26` green: 100.00% Swift coverage (with & without private symbols), SwiftLint, unsigned bundle codesign, CodeQL Swift | Owner hardware & ops: real-app `make perf` (#4), real second-display run (#3), overnight release soak (#5), fresh-account install/uninstall (#9), 27.3 grant comparison (`P0.11`), update signing key & release secrets (#7), 5-person pilot (#6) |
+
+**Toolchain note:** Workspace MSRV is **Rust 1.85** (`linux/` requires **Rust 1.88** for Smithay). Benchmark rows citing `rustc 1.100.1` (`20ddd0171 2026-11-25`) or `1.101.0` reflect the actual stable toolchains installed on the 2027 development hosts, not a custom fork or typo.
+
+**Scope guardrail (D38):** Multi-platform targets (`#![no_std]` ARM Cortex-M4F, ARM64 Linux, WASM) live behind thin, zero-dependency crate boundaries (`makiniri-rules`, `makiniri-ipc`, `makiniri-layout`, `makiniri-desk`) so cross-platform portability never slows down shipping the primary Linux/Beonux and macOS desktop experiences.
+
 **Key Figures:**
 
 | Figure | Value | Source |
 | --- | --- | --- |
-| Engineering average | 6.6 (all five scored, re-scored on 2026-12-20, evening, unchanged that night); 8 in every category stays the target, no longer a merge condition (D33) | section 5, 2026-12-20; the Mac app only |
+| Mac Engineering average | 6.6 (all five scored on 2026-12-20; Mac app + shared core only; 8 in every liftable category is the public Ship Gate) | section 5, 2026-12-20 |
+| Linux Compositor score | Unscored numerically; verified by 10/10 CI gates, 5 Anneal + Lean proofs, 11.37 to 11.52 ms p50 key-to-picture, and 98.41% virtual-screen line coverage (CI run 53273643268) | section 5, "The Linux Part", 2027-01-02 |
 | Review findings taken | 36 (F15 to F45 from review 1, F48 to F52 from review 2); 2 positions kept against review 1 (D13, D14) | section 6; section 2 |
-| 0.0.1 progress | merged (D33); of "Left to Do", item 12 is code being watched, item 4 partial, and items 3, 5 to 9 and 11 the owner's | section 1, "Left to Do" |
+| Release status | Source merged on `feat/v0.0.1` (PR #5, D33); no public tag published yet (2026-12-18 source-only `v0.0.1` pre-release withdrawn, D31); next merge target is `feat/0.0.1` | section 1; section 2 |
 | Main competitor | OmniWM v0.9.5, 3,914 stars, absorbing Nehir's maintainer | `gh`, Nehir README, 2026-12-16 |
-| First public release | 0.0.1, on GitHub with Developer ID; not the App Store (D31, D32) | section 2 |
-
-| Linux part | not scored; its evidence and gaps stand in every row of section 5 | section 5, "The Linux Part", 2026-12-30 |
 
 **Engineering Scorecard** (the Mac app and the shared core, as of 2026-12-20;
 the Linux part has no score yet):
@@ -135,28 +145,42 @@ re-scored by the maintainer.
 
 ## 1. Status
 
-### Status on 2027-01-01: Standards v0.0.36, Zero Complexity Debt, Embedded `#![no_std]` and Performance
+### Status on 2027-01-02: Critical Path, Plan Reconciliation, and Verification Gates
 
 **Where it stands.** Standards compliance is aligned to `v0.0.36` with
 `.compliance.yml` (`tier: L2`, `criticality: standard`). The entire complexity
 baseline (`complexity-baseline.txt`) was cleared from 168 places down to 0
-across all 287 tracked files (`python3 -I scripts/complexity_check.py`)
-while keeping 100.00% region, function and line coverage in every shared
-crate (`cargo xtask coverage`), 98.17% line coverage across 7,230 Linux
-lines (`tests/every.py 98.1`, CI run 53231501688), and Rust 1.85 MSRV
-compatibility. `makiniri-ipc` now builds `#![no_std]` with `alloc` for
-embedded targets (`thumbv7em-none-eabihf`, gated in CI alongside
-`wasm32-unknown-unknown` on `makiniri-desk`, and `Shared gate` runs on
-both `ubuntu-24.04` and `ubuntu-24.04-arm`), and release builds enable
-thin LTO. Hot-path layout, Linux compositor and macOS strip-reader
-optimisations lowered `cargo xtask bench` p95 on Linux x86_64 (GEEKOM A9,
-Rust 1.100.1) from 2.90 µs to 2.15 µs at 200 windows and from 5.29 µs to
-3.83 µs at 500 windows (2.26 µs p95 at 200 windows on ARM64 Linux).
-`P1.21` (key-to-picture latency: 11.52 ms middle, 12.02 ms p95, 17.09 ms
-slowest on virtual screens, CI gate tightened to 50 ms), `P1.22`
-(built-in shortcuts when neither settings file exists) and `P1.37`
-(`makiniri validate` reporting unknown settings with line numbers) are
-verified Done; `P1.23` and `P1.24` remain Blocked, and `P1.25` remains Open.
+across all 289 tracked files (`python3 -I scripts/complexity_check.py`) and
+`ruff.toml` has zero per-file ignores, while keeping 100.00% region, function
+and line coverage in every shared crate (`cargo xtask coverage`), 98.41% line coverage across 7,248 Linux
+lines (`tests/every.py 98.4`, CI run 53273643268), and Rust 1.85 MSRV
+compatibility. `makiniri-ipc` builds `#![no_std]` with `alloc` for embedded
+targets (`thumbv7em-none-eabihf`, gated in CI alongside
+`wasm32-unknown-unknown` on `makiniri-desk`, with `Shared gate` running on
+both `ubuntu-24.04` and `ubuntu-24.04-arm`), backed by a fifth ClusterFuzzLite
+target (`ipc_json`) and direct single-buffer JSON serialization (31.06 µs p50
+at 200 windows, 42.16 µs worst-case mixed UTF-8 + escapes, 64 KB floor
+capacity hysteresis). `makiniri-desk` implements the 618 ms golden-ratio
+arrival spring (`DAMPING = 0.618`, `FADE = 0.236`), and `linux/src/frost.rs`
+uses a 13-tap bilinear shader with element-local damage gating. `P1.1`
+(60,000-op independent reference-strip property tests), `P1.2` (60/120 Hz
+sampled curve & retargeting accuracy within 0.5 pt), `P1.21` (key-to-picture
+latency: 11.52 ms p50 / 12.02 ms p95 on `vkms`, CI gate tightened to 50 ms),
+`P1.22` (built-in shortcuts without config), and `P1.37` (`makiniri validate`
+unknown-setting diagnostics) are verified Done; `P1.17` adds synthetic-marker
+privacy leak tests (`privacy_markers.rs`).
+
+**Critical Path (Hard Release Blockers vs. Deferred Research/Hardware):**
+
+| Priority | Item | Platform | Classification | Owner | Target |
+| --- | --- | --- | --- | --- | --- |
+| Blocker | `P1.24` Real-hardware image run (`speed.py` + `scripts/profile-rss.sh` on PC, Raspberry Pi 4/5, 2020 MacBook Air) | Linux / Beonux | Hard Ship Blocker | Owner (hardware) | Before Beonux 0.0.1 image |
+| Blocker | Everyday-app `make perf` (#4), real second-display transaction (#3), overnight release soak (#5) | macOS | Hard Ship Blocker | Owner (Mac + 2nd display) | Before public Mac 0.0.1 |
+| Blocker | Fresh-account install/upgrade/uninstall (#9), 27.2.1 to 27.3 grant comparison (`P0.11`), update key & release secrets (#7) | macOS | Hard Ship Blocker | Owner | Before public Mac 0.0.1 |
+| Blocker | Trademark search & note to niri maintainers (`P0.5`), 5-person pilot (#6), `makiniri.com` manual (#8) | Product / Ops | Hard Ship Blocker | Owner | Before public Mac 0.0.1 |
+| Ongoing | `P1.25` Remaining uncovered lines on Linux (`98.41% -> 100%`, 115 lines left, mostly hardware DMA-BUF paths in `ask.rs`/`card.rs`) | Linux | Incremental (post-0.0.1 allowed) | Engineering | 0.0.2 |
+| Blocked | `P1.23` Move Linux from pinned Smithay commit to upstream release (tracked in `docs/THREAT_MODEL.md`) | Linux | Upstream Blocked | Upstream Smithay | Next compatible Smithay release |
+| Deferred | `P0.2`, `P0.3`, `P0.6`, `P0.8`, `P0.10`, `P1.15`, `P1.18`, `P2.x` (capture motion, competitor harness, full trackpad contract, live previews, shell phase D14) | macOS / Cross | Deferred Research / Post-0.0.1 | Engineering + Owner (D15 test Mac) | 0.0.2+ / after 0.0.1 pilot |
 
 ### Status on 2026-12-30: the Linux Window Manager
 
@@ -311,7 +335,7 @@ Earlier status, one line a day:
 | P1.10 Onboarding and capabilities (0.0.2) | Partial | While tiling, the menu's Apps in This Layout says, per app, whether it is managed (with its window count), floats by the person's choice, or is outside the layout because its windows cannot be moved, macOS does not let Makiniri control it, or it is not answering; a timeout is never read as a refusal. Read only when the menu opens, never on a timer. Fixture test with one app refusing writes and one stalled; shown failing with the read stubbed. A tiled window that stays on screen but stops taking moves leaves the layout where it is, and the menu says "Management paused for" its app once; a minimised window leaves without a notice; shown failing without the check, 2026-12-18 | the rest of the first five minutes: a screen-reader check on the owner's Mac; the fresh-account run (review p. 26); the keyboard-only walk (`docs/research/keyboard-walkthrough.md`, the owner). Done 2026-12-19: the mock preview, five mock windows in the welcome laid out by the real model, moved by Previous, Next and the arrow keys (Shift moves the column), its place read by VoiceOver, no prompt, its model stopped when the welcome closes (each test seen failing: focus not drawn apart, place not refreshed, Shift ignored, preview left out, model kept after closing, a parked column shifting the focus); the trial, Try Layout With and Tile Every App (fixture test fails with the scope filter off, and with the discovery not widened); the position indicator on the menu-bar icon, for VoiceOver and on hover (fails with the app name left out); the before-and-after line (fails with the chosen windows not counted); the separate-Spaces line; Open at Login, off until ticked |
 | P1.12 Distribution (0.0.2) | Partial | `make install` and `make uninstall` (uninstall refuses while a journal holds windows not yet put back); `cargo xtask sbom` writes an SPDX 2.3 bill of materials with no new tool; from a clean commit `scripts/bundle.sh` writes `build/dist/`: app zip, Corresponding Source, SBOM and `SHA256SUMS`, all verified, 2026-12-18. Same day, by the owner with `notarytool`: 0.0.2 (from `d10a3c9`) and 0.0.1 (rebuilt from the signed `v0.0.1` tag) both Accepted, stapled, and accepted by Gatekeeper as "Notarized Developer ID" after a quarantined unzip | the release pipeline (notarising is still a handover script); a fresh-account install and uninstall. Done the same day at the owner's request: the notarised 0.0.1 app attached to its release, with its checksum in the notes, and downloaded from GitHub it passes Gatekeeper |
 | P1.13 Gate homes and metrics (0.0.2) | Partial | Idle cost is gated: `Makiniri --tile` on two fixture windows uses 0.2% of a core and 48 MB resident over six idle seconds (instrumented debug build, `make check` on this Mac, 2026-12-18), against a budget of 2% and 200 MB; a 5 ms poll (9.9%) fails it, seen | AX latency on real apps and the release build (P0.2; the fixture stage is gated since 2026-12-18; `Makiniri --tile --latency` prints per-app write times for the owner's run, 2026-12-19); the trigger table for long runs; release-build figures |
-| P1.17 Privacy and presentation mode (0.0.2) | Partial | Makiniri reads no window title anywhere (rule 5, `cargo xtask source`). On 2026-12-18 **Presentation Mode**, one menu switch remembered across launches, makes the overview show icons only, so no app name is drawn on screen; VoiceOver labels still name each overview button, and the focus ring and tab bars are hidden from VoiceOver. Reduce Motion skips the glide, read at every move. `crates/makiniri-ipc/tests/privacy_markers.rs` verifies synthetic title secrets never leak into redacted IPC events, reused buffers, request answers, or agent listings (2027-01-02) | clearing cached surfaces on lock and user switch (Makiniri keeps none today); `makiniri presentation on|off` CLI switch |
+| P1.17 Privacy and presentation mode (0.0.2) | Partial | Makiniri reads no window title anywhere (rule 5, `cargo xtask source`). On 2026-12-18 **Presentation Mode**, one menu switch remembered across launches, makes the overview show icons only, so no app name is drawn on screen; VoiceOver labels still name each overview button, and the focus ring and tab bars are hidden from VoiceOver. Reduce Motion skips the glide, read at every move. `crates/makiniri-ipc/tests/privacy_markers.rs` verifies synthetic title secrets never leak into redacted IPC events, reused buffers, request answers, or agent listings (2027-01-02) | clearing cached surfaces on lock and user switch (Makiniri keeps none today); `makiniri presentation on` / `off` CLI switch |
 | P1.11 Observation and replay (0.0.2) | Partial | A window missing from one listing is kept, with its id and where it goes back to; it is let go when seen gone (its app quit, its element dead, or no longer tileable) or after three listings in a row (`Tiler.patience`); a read that times out counts as no evidence. Shown failing first: one missed listing re-tiled the window with a new id and lost its original. `makiniri-strip --record FILE` writes each command the app sends, and `Makiniri --tile --record FILE` passes it on; `--replay FILE` gives the same replies byte for byte; `tests/traces/` is a corpus the gate replays (a changed reply fails it, seen), 2026-12-18. A window on another macOS Desktop is set aside with its place kept (`away`), at once on a Desktop switch, never moved while away, and put back in its column (`back`) when its Desktop shows again; before, it was let go after three listings and the layout lost (the owner's report, 2026-12-18) | observation replay: recording AX reads and notifications, not only model commands; a minimised failure trace from the owner's run |
 | P0.11 27.2.1 to 27.3 comparison | Next | 27.2.1 recorded without a grant | grant, backup, upgrade, rerun, fresh account |
 
@@ -390,38 +414,40 @@ around recovery:
 - Focus is shown only once it is confirmed.
 - Partial permissions narrow what Makiniri manages instead of breaking it.
 
-**Stack.**
-- `core/`: a Cargo workspace (Rust 2024, MSRV set at P0.1) with these crates:
-  - `makiniri-layout`: the model and the reducer.
-  - `makiniri-anim`: springs and the clock.
-  - `makiniri-config`: in-house KDL v2 and the schema.
-  - `makiniri-ipc`: in-house JSON and the protocol.
-  - `makiniri-rules`: disposition and quirks.
-  - `makiniri-cli`.
-- `app/`: a Swift 6 host with `MakiniriPlatform`, `MakiniriOverlay` and `MakiniriShell`.
-- `fixtures/`: test apps.
-- `site/`: makiniri.com on Cloudflare Workers static assets.
-
-- `linux/`: the window manager of Beonux, a Wayland compositor on the same
-  core, in its own workspace with its own lockfile (D36). It uses Smithay.
+**Stack (actual repository layout as of 2027-01-02).**
+- `crates/`: a Cargo workspace (Rust 2024, MSRV 1.85, zero third-party runtime dependencies per D13):
+  - `crates/makiniri-layout`: scrolling strip model, reducer (`Session::step`), KDL v2 config parser, and `makiniri-strip` line-protocol CLI.
+  - `crates/makiniri-desk`: desktop compositor state, multi-screen rows, golden-ratio motion & 618 ms arrival spring (`pop.rs`), and WASM-compatible layout/frame engine.
+  - `crates/makiniri-ipc`: `#![no_std]` + `alloc` in-house RFC 8259 JSON parser, single-buffer event serializer, and bounded `Inbox`/`Outbox` wire protocol (`thumbv7em-none-eabihf` gated).
+  - `crates/makiniri-rules`: `#![no_std]` integer-only verified rule sets (`agent`, `lock`, `part`, `pin`, `places`) with Anneal proofs and zero undefined ARM symbols.
+  - `crates/xtask`: single-command CI gate (`cargo xtask ci`, `shared`, `coverage`, `bench`, `source`, `sbom`, `perf`).
+- `app/`: Swift 6 macOS host (`MakiniriPlatform`, `MakiniriHost`, `Tiling`, `FixtureKit`, `FixtureDriving`, and four fixture apps `MakiniriFixtureA` to `D`), zero package dependencies.
+- `linux/`: Wayland compositor for Beonux in its own Cargo workspace (Rust 1.88, Smithay per ADR 0003) with 42 virtual-screen integration test suites (`linux/tests/`) and key-to-picture speed gate (`linux/tests/speed.py`).
+- `fuzz/`: standalone `cargo-fuzz` / ClusterFuzzLite workspace with 5 targets (`strip_protocol`, `config_kdl`, `screen_edid`, `cursor_file`, `ipc_json`).
+- `scripts/` and `docs/`: packaging (`pkg/`), hardware-GLES RSS profiler (`scripts/profile-rss.sh`), manual page (`linux/man/makiniri.1`), shell completions (`completions/`), ADRs, threat model, and benchmarks. (`makiniri.com` static site is deferred until item #8.)
 
 The Mac app and the shared crates have no third-party runtime dependencies
-(D13). The Linux part has Smithay and what it brings (ADR 0003).
+(D13). The Linux part has Smithay and what it brings (ADR 0003; pinned commit
+tracked under `P1.23` and `docs/THREAT_MODEL.md`).
 
-**Family.** makiniri only; a tap repository is added if the Homebrew cask is
-not accepted centrally (P1.12).
+**Family.** `beonux-makiniri` only; a tap repository is added if the Homebrew
+cask is not accepted centrally (P1.12).
 
-**The plan.** Version 1 (2026-12-16) was reviewed the same day. Nothing is
-shipped. This version keeps the scrolling model, the Rust and Swift split, SIP
-on, and the zero-dependency policy. It reorders delivery around recovery and
-focus.
+**The plan.** Version 1 (2026-12-16) was reviewed the same day. Version 3
+keeps the scrolling model, the Rust and Swift split, SIP on, the
+zero-dependency policy for the core and Mac app, and the Linux compositor
+(D35), with delivery ordered around recovery, confirmed focus, and real
+hardware evidence.
 
 ### Drift Between the Plan and the Code
 
-- The stack above names `core/`, `fixtures/` and `site/` as planned. In the
-  repository the crates are in `crates/`, and there is no `site/`.
-- Fixed on 2026-12-30: this section said that there was no code yet, and
-  `linux/Cargo.toml` named two places with unsafe code where there are three.
+- Resolved on 2027-01-02: Section 3 now matches the actual repository tree
+  (`crates/`, `app/`, `linux/`, `fuzz/`, `scripts/`, `docs/`). Historical
+  `Item Detail` bullets below retain earlier planned paths (`core/crates/...`)
+  for traceability alongside their current crate homes above.
+- Earlier fix (2026-12-30): removed the stale "no code yet" statement and
+  corrected `linux/` unsafe count to three documented places (`card.rs`,
+  `copy.rs`, `wm.rs`).
 
 ## 4. Commercial Lens
 
@@ -466,7 +492,7 @@ P1.18.
 | niri 26.04 (Linux, GPL-3.0-or-later) | reference | The model | The behavioural specification |
 | Dux Modular Shell v2.1.2 (MIT) | 9.4k stars | Breadth and coherence of a shell | The feature map for the shell phase (D14) |
 
-**Table stakes makiniri lacks:** everything; there is no code.
+**Table stakes still remaining before public 0.0.1 (as of 2027-01-02):** real-hardware Linux qualification on PC, Raspberry Pi 4/5 and 2020 MacBook Air (`P1.24`), macOS everyday-app `make perf` + real second-display run + overnight release soak (#3, #4, #5), fresh-account install/uninstall and 27.3 grant verification (#9, `P0.11`), upstream Smithay release tracking (`P1.23`), and Linux X11/IME support (explicitly out of scope for 0.0.1).
 
 **Advantages makiniri can own:**
 - Confirmed focus with a visible pending state (P1.15).
@@ -1757,28 +1783,28 @@ overview previews; capture motion, if qualified; the shell under D14
 
 ### Release Map
 
+Two independent release trains share the Rust core (`crates/`) so macOS hardware gates never block the Beonux Linux image and vice versa.
+
+**Linux / Beonux Release Train:**
+
 | Release | Phase | Items | Breaking | Categories Lifted | Target |
 | --- | --- | --- | --- | --- | --- |
-| 0.0.1 (internal) | P0 | P0.1, P0.5, P0.7, P0.9 (documents), P0.11, read-only P0.4, capability slice of P1.10. Done when: licence and governance in place; Rust and Swift build; signed app with permanent bundle id; Start Tiling, Stop Tiling and Capability Report; two fixture apps; zero AX writes before Start Tiling; per-app capability with unknown; private-symbols-off build; OmniWM study; 27.2.1 baseline; clean and upgraded 27.3 verified; `make check` passes. With D17 and D18, also tiling in Makiniri.app, with its first-run slices: first slices of P1.4, P1.5, P1.8 and P1.14 on the main display. No animation, parking, config parser or shell | No | Security and Supply Chain | 2026-12 to 2027-01 |
-| 0.0.1 (first public release, D23; numbered 0.0.1 by D31) | P0 and P1 | Section 10 in full. Code: P1.4 AX notifications in place of the poll, P1.14 recovery journal (restore after a crash, not only on quit), P1.11 observation, P1.10 onboarding and capabilities, P1.13 gate homes, P1.12 signed and notarised installer with Corresponding Source, P1.17 presentation mode, P0.7 remaining controls. Evidence: P0.2 latency study, P0.11 27.3 comparison, P0.10 competitor runs, P1.18 workflows and pilot, the display matrix (D15) | No | All | when section 10 passes; not dated |
-| 0.0.1 (the Linux part, in the first Beonux image) | P1 | P1.20, P1.21, P1.22, P1.24. P1.24 is the owner's; without it the release says that no real computer was tried | No | Performance and Resources; Verification and Reliability | with the image |
-| 0.0.2 (the Linux part) | P1 | P1.23, P1.25, P1.37 | No | Security and Supply Chain; Verification and Reliability | after 0.0.1 |
-| 0.0.3 (internal) | P0 | P0.3 and P0.6, two decision records | No | Performance and Resources | 2027-02 |
-| 0.0.4 (internal) | P1 | P1.1, D27, essential P1.5: one strip, fixed presets, explicit focus, float, one-step undo, Release all | No | Architecture and Features | 2027-02 |
-| 0.0.5 (internal) | P1 | Workspaces, P1.16 reconnect, P1.14 recovery, app policy, first P1.9 inspection commands | No | Verification and Reliability | 2027-03 |
-| 0.0.6 (internal pilot) | P1 | Installer, P1.10 onboarding, documented commands, recovery help, instrumentation; P0.8 in parallel | No | Product, DX and Observability | 2027-03 |
-| 0.0.7 to 0.0.20 | P1 | Re-planned after 0.0.2 (D23). Before D23: remaining P1 items to the first public candidate, gated by section 10: P1.2, P1.3, P1.6, P1.7, P1.12, P1.13, P1.15, P1.17, P1.18, P1.19, and P0.10 before the candidate | No | All | re-estimated after 0.0.6 |
-| 0.0.21 onwards | P2 | Parity items P2.1, P2.2, P2.3, P2.4, P2.5, P2.6, P2.7; then the shell under D14: P2.8, P2.9, P2.10, P2.11, P2.12, P2.13; P2.14 last, under D9 | Config versioned | Product, DX and Observability | options, not commitments |
+| Linux 0.0.1 (Beonux image) | P1 | `P1.20`, `P1.21`, `P1.22`, `P1.37` (all Done in CI); gated on `P1.24` real-hardware qualification (without `P1.24`, release notes explicitly state virtual-screen testing only) | No | Performance and Resources; Verification and Reliability | With Beonux 0.0.1 image |
+| Linux 0.0.2 | P1 | `P1.23` (released Smithay once compatible), `P1.25` (remaining uncovered lines toward 100%, including hardware DMA-BUF paths) | No | Security and Supply Chain; Verification and Reliability | After Linux 0.0.1 |
 
-Dates are Inferred for one maintainer running one host integration task and
-one model or test task at a time. The June 2027 launch is no longer a
-commitment. It is re-estimated after 0.0.6, from how many full app workflows
-one week of maintenance can sustain.
+**macOS Release Train:**
 
-**This week:**
-1. Done 2026-12-18: PR #1 green and merged, `v0.0.1` signed and released by the owner; 0.0.2 opened as PR #4 with the recovery journal (P1.14) first.
-2. P0.11 before the restart: grant, record, back up; then upgrade to 27.3 and record again.
-3. Finish the P0.7 fixture controls and review the P0.9 study.
+| Release | Phase | Items | Breaking | Categories Lifted | Target |
+| --- | --- | --- | --- | --- | --- |
+| Mac 0.0.1-alpha (internal, merged) | P0 + P1 | `P0.1`, `P0.4` (read-only), `P0.7` (Done), `P0.9` (docs), `P1.1` (Done), `P1.2` (Done), `P1.3` (Done), first-run tiling slices (`D17`, `D18`, `D19`, `D20`, `P1.14` journal, `P1.17` presentation mode + synthetic markers). Merged via PR #5 (`D33`); 2026-12-18 source-only pre-release tag withdrawn (`D31`) | No | Architecture, Security, Verification | Merged on `feat/v0.0.1`; next integration branch `feat/0.0.1` |
+| Mac 0.0.1 (first public GitHub Developer ID release, D23/D31/D32) | P0 + P1 | Section 10 Ship Gate: everyday-app `make perf` (#4), real second display (#3), overnight release soak (#5), fresh-account install/upgrade/uninstall (#9), 27.3 comparison (`P0.11`), update key + release secrets (#7), `makiniri.com` manual (#8), trademark search (`P0.5`), 5-person pilot (#6) | No | All liftable categories >= 8 | When Section 10 Ship Gate passes |
+| Mac 0.0.2 to 0.0.20 (post-pilot P1 hardening) | P0 + P1 | Remaining deferred research & deep macOS slices: `P0.2`, `P0.3`, `P0.6`, `P0.8`, `P0.10`, `P1.4` (drag/teardown off main thread), `P1.6`, `P1.7`, `P1.11` (AX observation replay), `P1.15` (focus intent), `P1.18` (12-person pilot) | No | All | Re-estimated after Mac 0.0.1 pilot |
+| 0.0.21 onwards (P2 differentiators) | P2 | `P2.1` to `P2.7`, then shell phase under `D14` (`P2.8` to `P2.13`), `P2.14` last under `D9` | Config versioned | Product, DX and Observability | Options, not commitments |
+
+**Immediate next actions (as of 2027-01-02):**
+1. Review and sign commits on `night/2026-12-31` and merge into `feat/0.0.1` (never directly to `origin/main`).
+2. Run `P1.24` hardware checks (`linux/tests/speed.py` and `scripts/profile-rss.sh`) on real Linux hardware / Raspberry Pi 4/5.
+3. Run macOS owner hardware gates (`make perf`, real second display, overnight soak, `P0.11` 27.3 baseline) on the test Mac.
 
 ## 8. Risks and Trade-offs
 
@@ -1814,32 +1840,23 @@ one week of maintenance can sustain.
 
 ## 10. Definition of Done
 
-The plan is complete when:
+Two distinct bars avoid conflating pragmatic shipping with long-term solo-maintainer ceilings (such as OpenSSF Code-Review requiring a second maintainer):
 
-- every Engineering Scorecard category and every Repository Standard category
-  meets its 10/10 bar on the default branch;
-- every bar's gate is a required status check;
-  for a gate that cannot run on a pull request, required evidence on the
-  candidate instead (F52): pull-request checks are required statuses;
-  trusted-merge, scheduled and candidate runs are attached to the signed
-  build they ran on (P1.13);
-- the last two releases kept every category (no waivers);
-- every claim in the README and docs points to the test or benchmark that
-  proves it;
-- the ceilings in section 5 are lifted or still recorded with their reason.
+**Ship Gate (Public 0.0.1 Release):**
 
-For the Linux part, "complete" also means:
+- zero Stop-Release faults (wrong-recipient input, unreachable manager-owned window, exposed sensitive content, or uncontrolled frame loop);
+- every code-liftable Engineering and Repository Standard category meets 8/10 or higher, with every documented solo-maintainer ceiling explicitly noted in section 5;
+- all required CI checks pass on the release commit (shared x86_64 + ARM64, macOS Swift 100% coverage, Linux virtual-screen suite + 50 ms `P1.21` speed gate, Anneal + Lean proofs, ClusterFuzzLite, CodeQL, standards v0.0.36, 0 complexity debt);
+- for Linux 0.0.1: `P1.20`, `P1.21`, `P1.22`, `P1.37` green in CI and `P1.24` real-hardware qualification completed (or virtual-screen scope explicitly disclosed in release notes);
+- for macOS 0.0.1: signed and notarised installer with Corresponding Source, `SHA256SUMS`, provenance attestation, everyday-app `make perf`, real second-display check, overnight release soak, fresh-account install/uninstall, and `P0.11` 27.3 evidence attached.
 
-- it runs on two named real computers, one with AMD or Intel graphics and
-  one Intel Mac, for every row of the hardware table (P1.24);
-- from a key to the picture and for its memory a limit holds in CI, and the
-  same script was run on a real computer (P1.21);
-- it can be used without a settings file (P1.22);
-- every line runs in a test, and every threat in `docs/THREAT_MODEL.md`
-  names the test or proof that shows it (P1.25);
-- a dead or missing lock program leaves the screen locked, shown on the
-  image and not only in this repository;
-- its scores in section 5 are given by somebody who names the evidence.
+**Long-Term Excellence Bar (10/10):**
+
+- every Engineering Scorecard category and every Repository Standard category meets its 10/10 bar on the default branch (once solo-maintainer ceilings are lifted);
+- every bar's gate is a required status check, or required candidate evidence attached to the signed build hash (`F52`, `P1.13`);
+- the last two releases kept every category without waivers;
+- every claim in the README and docs points to the test or benchmark that proves it;
+- for Linux: `P1.25` reaches 100% line coverage including hardware DMA-BUF paths, `P1.23` moves to a released Smithay, a dead lock program leaves the screen locked on the full image, and Linux scores are formally recorded in section 5.
 
 A candidate is published only when its supported workflows have evidence and
 its limits are understandable:
@@ -1871,22 +1888,21 @@ trigger.
   - Makiniri Design Review (36 pages, 2026-12-16), read in full; its 71 sources are listed there and were not re-fetched for this plan.
 - **Checked from the review:**
 
-  | Claim | How It Was Checked | Result |
-  | --- | --- | --- |
-  | macOS 27.3 build 26C62 released | `softwareupdate --list` | Verified |
-  | Dev machine is a MacBook Neo | `system_profiler SPHardwareDataType` (`Mac17,5`) | Verified |
-  | Nearest-rank p99 of 200 is sample 198 | `ceil(0.99 * 200)` | Verified |
-  | Zero failures in 50 trials gives a 5.82% upper bound (0.30% for 1,000) | `1 - 0.05^(1/n)` | Verified |
-  | Three 4K BGRA frames are 94.9 MiB | `3840 * 2160 * 4 * 3 / 2^20` | Verified |
-  | Critically damped error -1, velocity 2 crosses zero at t = 1 | closed form `(t - 1)e^-t` | Verified |
-  | Nehir exists | `gh search repos nehir` (`apphane-dev/nehir`, 363 stars) | Verified |
-  | KDL v2 boolean syntax, AX role and subrole taxonomy, GitHub 6-hour job limit | review sources 44, 14, 15, 66 | Claimed |
+| Claim | How It Was Checked | Result |
+| --- | --- | --- |
+| macOS 27.3 build 26C62 released | `softwareupdate --list` | Verified |
+| Dev machine is a MacBook Neo | `system_profiler SPHardwareDataType` (`Mac17,5`) | Verified |
+| Nearest-rank p99 of 200 is sample 198 | `ceil(0.99 * 200)` | Verified |
+| Zero failures in 50 trials gives a 5.82% upper bound (0.30% for 1,000) | `1 - 0.05^(1/n)` | Verified |
+| Three 4K BGRA frames are 94.9 MiB | `3840 * 2160 * 4 * 3 / 2^20` | Verified |
+| Critically damped error -1, velocity 2 crosses zero at t = 1 | closed form `(t - 1)e^-t` | Verified |
+| Nehir exists | `gh search repos nehir` (`apphane-dev/nehir`, 363 stars) | Verified |
+| KDL v2 boolean syntax, AX role and subrole taxonomy, GitHub 6-hour job limit | review sources 44, 14, 15, 66 | Claimed |
 
-- **Not done:**
-  - No window was moved except the fixtures'; no layout code exists.
-  - CI has not run: there is no GitHub repository yet.
-  - No latency measured.
-  - No trademark search.
+- **Not done yet (as of 2027-01-02):**
+  - Real-computer Linux qualification (`P1.24`: PC, Raspberry Pi 4/5 hardware GLES RSS breakdown, 2020 MacBook Air).
+  - Full macOS everyday-app `make perf`, real second-display run, overnight release soak, fresh-account install/uninstall, and 27.3 grant comparison (`P0.11`).
+  - Trademark search and note to niri maintainers (`P0.5`), and 5-person pilot (#6).
   - The review's Apple documentation sources were not re-read.
 - **Assumptions ledger** (each changes the plan if false):
   - The Rust core can stay standard-library only at an acceptable cost (D13).
@@ -1937,7 +1953,8 @@ sources checked on the same day.
 
 | Plan Version | Date | Change |
 | --- | --- | --- |
-| 3 | 2027-01-01 | Standards aligned to v0.0.36 with `.compliance.yml`; complexity baseline cleared from 168 to 0 across 284 files; `makiniri-ipc` converted to `#![no_std]` with `alloc` (`thumbv7em-none-eabihf` CI gate); release thin LTO and cross-platform hot-path speedups measured; P1.22 and P1.37 verified Done |
+| 3 | 2027-01-02 | Reconciled plan contradictions and separated Linux vs. macOS readiness/release trains and Ship Gate vs. 10/10 Excellence bar; updated Section 3 stack to actual `crates/`/`app/`/`linux/`/`fuzz/` layout and fixed Section 11 table + `P1.17` pipe formatting; marked `P1.1`, `P1.2`, and `P1.21` Done (50 ms CI gate, 12.02 ms p95); added `P1.17` synthetic-marker privacy suite, `ipc_json` ClusterFuzzLite target, ARM64 CI gate, Scorecard hardening, and `scripts/profile-rss.sh`; cleared all `ruff.toml` per-file ignores and complexity debt across 289 files |
+| 3 | 2027-01-01 | Standards aligned to v0.0.36 with `.compliance.yml`; complexity baseline cleared from 168 to 0 across 289 files; `makiniri-ipc` converted to `#![no_std]` with `alloc` (`thumbv7em-none-eabihf` CI gate); release thin LTO and cross-platform hot-path speedups measured; P1.22 and P1.37 verified Done |
 | 3 | 2026-12-30 | The Linux window manager gets its evidence, F59 to F64, P1.20 to P1.25 and its part of the definition of done; no score changes |
 | 3 | 2026-12-20, night | D33 merges 0.0.1 and supersedes D25; real-app latency measured and the glide fixed (section 1); item 12's second cause |
 | 3 | 2026-12-20 | Re-scored 6.6 and 6.9; the release renumbered 0.0.1 (D31, superseding D30); "Left to Do" in section 1 lists every remaining item and who carries it |

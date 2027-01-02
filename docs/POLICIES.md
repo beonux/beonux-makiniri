@@ -62,7 +62,7 @@ pinned by GitHub; no advisory was published for either on that date.
   `llvm-tools` (`cargo xtask coverage`). The one exemption is the gate's
   own driver, `crates/xtask/src/main.rs`, which runs the coverage run
   itself; its decisions live in tested modules.
-- **Coverage on Linux:** 98.1 % of the lines of the window manager, on
+- **Coverage on Linux:** 98.4 % of the lines of the window manager, on
   virtual screens with a virtual pointer, finger and keyboard
   (`linux/tests/every.py`). The rest is open work (plan P1.25). The
   number may only rise.
