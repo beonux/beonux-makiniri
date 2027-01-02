@@ -175,10 +175,12 @@ No speed or feature ranking is claimed. [The list of commands](docs/PARITY.md) s
 | Scenario | Result | Environment |
 | :--- | ---: | :--- |
 | One command to the layout, 200 windows, p95 | 2.1 µs (limit: 12 µs) | MacBook Pro (M1 Pro), `make bench`, 2026-12-29 |
+| One command to the layout, 200 windows, p95 | 2.26 µs (limit: 12 µs) | Linux ARM64 (`ubuntu-24.04-arm`), `make bench`, 2027-01-02 |
 | One command to the layout, 200 windows, p95 | 1.81 µs (624k cmd/s) | Linux x86_64 (`taskset -c 0`), release + thin LTO, 2027-01-02 |
 | One command to the layout, 4,096 windows, p95 | 38.57 µs (`RssAnon`: 968 KB) | Linux x86_64 (`taskset -c 0`), release + thin LTO, 2027-01-02 |
 | Desktop frame loop (`makiniri-desk`), 500 windows, p95 | 28.65 µs (0.17% of 60 Hz, 0.34% of 120 Hz) | Linux x86_64 (`taskset -c 0`), release + thin LTO, 2027-01-02 |
 | `#![no_std]` IPC `WindowsChanged`, 200 windows, p50 | 31.06 µs (42.16 µs mixed UTF-8 + escapes) | Linux x86_64 (`taskset -c 0`), reused buffer, 2027-01-02 |
+| Key press to changed DRM picture (200 keys), p95 | 12.02 ms (middle: 11.52 ms, limit: 50 ms) | Linux x86_64 (`vkms` + software GLES), `speed.py`, 2027-01-02 |
 
 See [all results and how to measure them](docs/BENCHMARKS.md).
 

@@ -33,6 +33,16 @@ LTO, inline single-window columns and allocation-free frame traversal
 (down from 2.90 µs p95 at 200 windows and 5.29 µs p95 at 500 windows on
 the same host before those changes).
 
+| Windows | p50 | p95 | p99 |
+| ---: | ---: | ---: | ---: |
+| 10 | 0.45 µs | 0.51 µs | 0.54 µs |
+| 50 | 0.98 µs | 1.09 µs | 1.12 µs |
+| 200 | 2.08 µs | 2.26 µs | 2.33 µs |
+| 500 | 2.12 µs | 4.03 µs | 5.52 µs |
+
+Measured on 2027-01-02 on Linux ARM64 (`ubuntu-24.04-arm`, CI run
+53231501688, `cargo xtask bench`, budget 12 µs at 200 windows).
+
 ## Scalability and footprint stress suite
 
 Measured on 2027-01-02 on Linux x86_64 (GEEKOM A9, `rustc 1.100.1 (20ddd0171 2026-11-25)`,
@@ -116,9 +126,15 @@ Steady-state desktop memory at 500 windows: `RssAnon = 676 KB`, `PSS = 1.65 MB`.
 `sudo python3 linux/tests/speed.py <limit in ms>` (plan P1.21) sends 200
 alternating focus keys over `uinput` with motion reduced and polls the DRM
 framebuffer's middle row until the picture changes, reporting middle (p50),
-95th (p95) and slowest latencies along with the computer name. CI gates it
-on a virtual screen (`vkms`) in the Linux workflow (initial ceiling 250 ms
-on software GLES; tightened once the first CI run is recorded here).
+95th (p95) and slowest latencies along with the computer name.
+
+| Environment | Keys | Middle (p50) | 95th (p95) | Slowest | CI limit |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| GitHub Actions `ubuntu-latest` (`vkms` + software GLES, instrumented debug binary, CI run 53231501688, 2027-01-02) | 200 | 11.52 ms | 12.02 ms | 17.09 ms | 50 ms |
+
+CI tightened the gate from its initial 250 ms ceiling to 50 ms after the
+first measured run recorded 12.02 ms p95 (sub-frame at 60 Hz even on
+software GLES).
 
 ## What is not measured yet
 

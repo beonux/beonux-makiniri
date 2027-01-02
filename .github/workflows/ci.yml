@@ -154,7 +154,7 @@ jobs:
           # The share may only rise.
           python3 tests/every.py 98.1
       - name: From a key to the picture on a virtual screen (P1.21)
-        run: sudo python3 tests/speed.py 250 target/coverage/debug/makiniri
+        run: sudo python3 tests/speed.py 50 target/coverage/debug/makiniri
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # pinned
         with:
           toolchain: "1.88"

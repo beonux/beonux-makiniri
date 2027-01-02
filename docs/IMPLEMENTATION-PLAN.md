@@ -140,19 +140,23 @@ re-scored by the maintainer.
 **Where it stands.** Standards compliance is aligned to `v0.0.36` with
 `.compliance.yml` (`tier: L2`, `criticality: standard`). The entire complexity
 baseline (`complexity-baseline.txt`) was cleared from 168 places down to 0
-across all 284 tracked files (`python3 -I scripts/complexity_check.py`)
+across all 287 tracked files (`python3 -I scripts/complexity_check.py`)
 while keeping 100.00% region, function and line coverage in every shared
-crate (`cargo xtask coverage`) and Rust 1.85 MSRV compatibility.
-`makiniri-ipc` now builds `#![no_std]` with `alloc` for embedded targets
-(`thumbv7em-none-eabihf`, gated in CI alongside `wasm32-unknown-unknown`
-on `makiniri-desk`), and release builds enable thin LTO. Hot-path layout,
-Linux compositor and macOS strip-reader optimisations lowered `cargo xtask
-bench` p95 on Linux x86_64 (GEEKOM A9, Rust 1.100.1) from 2.90 µs to
-2.15 µs at 200 windows and from 5.29 µs to 3.83 µs at 500 windows.
-`P1.22` (built-in shortcuts when neither settings file exists) and `P1.37`
+crate (`cargo xtask coverage`), 98.17% line coverage across 7,230 Linux
+lines (`tests/every.py 98.1`, CI run 53231501688), and Rust 1.85 MSRV
+compatibility. `makiniri-ipc` now builds `#![no_std]` with `alloc` for
+embedded targets (`thumbv7em-none-eabihf`, gated in CI alongside
+`wasm32-unknown-unknown` on `makiniri-desk`, and `Shared gate` runs on
+both `ubuntu-24.04` and `ubuntu-24.04-arm`), and release builds enable
+thin LTO. Hot-path layout, Linux compositor and macOS strip-reader
+optimisations lowered `cargo xtask bench` p95 on Linux x86_64 (GEEKOM A9,
+Rust 1.100.1) from 2.90 µs to 2.15 µs at 200 windows and from 5.29 µs to
+3.83 µs at 500 windows (2.26 µs p95 at 200 windows on ARM64 Linux).
+`P1.21` (key-to-picture latency: 11.52 ms middle, 12.02 ms p95, 17.09 ms
+slowest on virtual screens, CI gate tightened to 50 ms), `P1.22`
+(built-in shortcuts when neither settings file exists) and `P1.37`
 (`makiniri validate` reporting unknown settings with line numbers) are
-verified Done; `P1.21` remains Next, `P1.23` and `P1.24` remain Blocked,
-and `P1.25` remains Open.
+verified Done; `P1.23` and `P1.24` remain Blocked, and `P1.25` remains Open.
 
 ### Status on 2026-12-30: the Linux Window Manager
 
@@ -180,7 +184,7 @@ for Linux to each row of section 5, its findings (F59 to F64), its items
 | Item | State | Evidence | What Is Left |
 | --- | --- | --- | --- |
 | P1.20 The Linux part in this plan | Done | this update; `scripts/check_plan.py` of the standards passes | nothing |
-| P1.21 From a key to the picture | Partial | `linux/tests/speed.py`, `scripts/test_speed.py`, CI gate in `.github/workflows/ci.yml` (`sudo python3 tests/speed.py 250`) | first recorded CI and real-computer numbers in `docs/BENCHMARKS.md` |
+| P1.21 From a key to the picture | Done | `linux/tests/speed.py`, `scripts/test_speed.py`, CI run 53231501688 (200 keys: 11.52 ms middle, 12.02 ms p95, 17.09 ms slowest, 50 ms CI gate in `.github/workflows/ci.yml`) | real-computer measurements in `docs/BENCHMARKS.md` (covered by P1.24) |
 | P1.22 Shortcuts without a settings file | Done | `linux/src/session.rs` falls back to `default.kdl`, verified by `without_a_file_a_person_can_open_a_terminal_and_leave` | nothing |
 | P1.23 A released Smithay | Blocked | version 0.7.1 gives 32 errors (beonux-core, 2026-12-30) | a release of Smithay with what we use |
 | P1.24 Real computers | Blocked | none | the owner's tests on a PC and a MacBook Air of 2020 |
@@ -850,7 +854,7 @@ Every item is marked against plan 1. Versions follow `~/Code/AGENTS.md` §3
 | P1.18 Head-to-head workflows and pilot | Added | Open | Five workflows on the same Mac; a 12-person pilot | Pilot gate met; losses disclosed with wins |
 | P1.19 niri import subset | Added | Partial | Dry-run importer for a tested subset, line-by-line report | Pinned niri config corpus imports with a report and no execution |
 | P1.20 The Linux part in this plan | Added | Done | Evidence, findings, items and a definition of done for Linux, in the sections where the Mac app has them | `check_plan.py` passes, and each row of section 5 has its Linux part |
-| P1.21 From a key to the picture | Added | Partial | Time from a key to the changed picture on a virtual screen, with a limit in CI (`linux/tests/speed.py`, `scripts/test_speed.py`, `.github/workflows/ci.yml`, 2027-01-01); the same script runs on a real computer | The script prints the middle and the slowest of 200 keys, and CI fails above the limit |
+| P1.21 From a key to the picture | Added | Done | Time from a key to the changed picture on a virtual screen, with a 50 ms limit in CI (`linux/tests/speed.py`, `scripts/test_speed.py`, CI run 53231501688: 11.52 ms middle, 12.02 ms p95, 17.09 ms slowest, 2027-01-02); the same script runs on a real computer | The script prints the middle and the slowest of 200 keys, and CI fails above the limit |
 | P1.22 Shortcuts without a settings file | Added | Done | A small set of built-in keys when neither file is there: open a terminal, close, go left and right, leave (`linux/src/session.rs`, `default.kdl`, 2027-01-01) | A test starts it without both files and uses each key |
 | P1.23 A released Smithay | Added | Blocked | Move from the pinned commit to a release, as soon as one has what we use | `cargo publish --dry-run` passes in `linux/` |
 | P1.24 Real computers | Added | Blocked | The table in `docs/HARDWARE.md` of beonux-core, on a PC and on a MacBook Air of 2020 | Each row of the table has a result and the version of the image |
