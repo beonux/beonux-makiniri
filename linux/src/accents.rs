@@ -149,6 +149,12 @@ fn send_compose(
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_plain_accent_state_without_table_passes_every_key() {
+        let mut accents = Accents::default();
+        assert_eq!(accents.step(xkb::keysyms::KEY_a.into()), Step::Pass);
+    }
+
     /// What the keys with these names do, one after the other.
     fn steps(names: &[&str]) -> Vec<Step> {
         let mut accents = Accents {

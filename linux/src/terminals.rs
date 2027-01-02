@@ -267,6 +267,7 @@ sys.stdin.read()
     #[test]
     fn a_program_that_cannot_be_read_may_hold_a_terminal() {
         assert_eq!(has_terminal(-1, &|_| false), None);
+        assert_eq!(super::children(-1), Some(Vec::new()));
         let own = i32::try_from(std::process::id()).ok();
         assert!(own.and_then(holds_terminal).is_some(), "this one can be read");
     }

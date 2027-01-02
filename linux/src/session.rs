@@ -297,10 +297,12 @@ mod tests {
             "-c a -c b",
             "--session msg x",
             "validate --session",
+            "validate --fast",
             "-V x",
         ] {
             assert_eq!(call(wrong), Call::Wrong, "{wrong}");
         }
+        assert_eq!(call("validate --help"), Call::Help);
         for (words, wanted) in [
             ("-h", Call::Help),
             ("--session --help", Call::Help),

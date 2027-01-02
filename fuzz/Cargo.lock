@@ -84,6 +84,7 @@ version = "0.0.1"
 dependencies = [
  "libfuzzer-sys",
  "makiniri-desk",
+ "makiniri-ipc",
  "makiniri-layout",
 ]
 

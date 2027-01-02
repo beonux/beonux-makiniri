@@ -400,4 +400,7 @@ fn only_a_named_program_that_is_no_agent_takes_a_picture_of_a_window() {
     assert!(!may_shoot(false, || false), "the settings name others");
     assert!(!may_shoot(true, || true) && !may_shoot(true, || false));
     assert!(may_accept(0) && may_accept(MAX_ASKERS - 1) && !may_accept(MAX_ASKERS));
+    assert_eq!(read_err(ErrorKind::WouldBlock), Ok(false));
+    assert_eq!(read_err(ErrorKind::Interrupted), Ok(true));
+    assert_eq!(read_err(ErrorKind::BrokenPipe), Err(ErrorKind::BrokenPipe));
 }

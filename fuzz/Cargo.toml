@@ -21,6 +21,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 makiniri-desk = { path = "../crates/makiniri-desk" }
+makiniri-ipc = { path = "../crates/makiniri-ipc" }
 makiniri-layout = { path = "../crates/makiniri-layout" }
 
 # Optimised, with debug assertions and overflow checks still on.
@@ -50,5 +51,11 @@ doc = false
 [[bin]]
 name = "cursor_file"
 path = "fuzz_targets/cursor_file.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "ipc_json"
+path = "fuzz_targets/ipc_json.rs"
 test = false
 doc = false

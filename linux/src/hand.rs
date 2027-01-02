@@ -339,6 +339,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shortcuts_without_a_matching_action_return_none() {
+        assert!(does_action(&Does::Away).is_none());
+        assert!(does_action(&Does::Command(vec!["focus-left".into()])).is_none());
+        assert!(does_action(&Does::Start(vec!["foot".into()])).is_none());
+        assert_eq!(does_action(&Does::Quit), Some(Action::Quit));
+    }
+
+    #[test]
     fn a_key_has_the_name_that_config_files_use() {
         for name in [
             "Page_Up",

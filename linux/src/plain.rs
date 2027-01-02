@@ -315,6 +315,8 @@ mod tests {
         }
         let most = i32::MAX;
         assert!(!fits([most, most], [most, most], [99, 99]));
+        assert!(!row_fits(4, 1, usize::MAX, 4, 99, 99), "end offset overflow");
+        assert!(!row_fits(usize::MAX, 2, 0, 0, 99, 99), "row*count overflow");
     }
 
     #[test]

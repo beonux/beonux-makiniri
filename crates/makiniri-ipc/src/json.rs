@@ -5,7 +5,11 @@
 //! and written back. A list or an object may be [`MAX_DEPTH`] deep, so a
 //! hostile line cannot exhaust the stack.
 
-use alloc::{borrow::ToOwned, string::String, vec::Vec};
+use alloc::{
+    borrow::ToOwned,
+    string::{String, ToString},
+    vec::Vec,
+};
 use core::fmt::Write as _;
 use core::iter::Peekable;
 use core::str::CharIndices;
@@ -424,6 +428,34 @@ fn number(word: &str) -> Result<Value, &'static str> {
         Ok(n) if n.is_finite() => Ok(Value::Real(n)),
         _ => Err("a number out of range"),
     }
+}
+
+/// Feed arbitrary wire bytes through [`crate::Inbox`], [`crate::Request::parse`],
+/// [`parse`] and [`Value::to_string`] without panicking, checking that every
+/// formatted line has no control characters and round-trips through [`parse`].
+///
+/// # Errors
+///
+/// What invariant failed.
+pub fn check(data: &[u8]) -> Result<(), &'static str> {
+    let mut inbox = crate::Inbox::default();
+    let lines = inbox.push(data).unwrap_or_default();
+    let sound = lines.iter().all(|line| check_line(line));
+    sound.then_some(()).ok_or("ipc json invariant failed")
+}
+
+fn check_line(line: &str) -> bool {
+    let _ = crate::Request::parse(line);
+    let quoted = Value::from(line).to_string();
+    let text_ok = !quoted.contains(char::is_control) && parse(&quoted) == Ok(Value::Text(line.to_owned()));
+    let value_ok = match parse(line) {
+        Ok(value) => {
+            let again = value.to_string();
+            !again.contains(char::is_control) && parse(&again) == Ok(value)
+        }
+        Err(_) => true,
+    };
+    text_ok && value_ok
 }
 
 #[cfg(test)]
