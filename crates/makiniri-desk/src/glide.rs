@@ -82,15 +82,16 @@ impl Desk {
     /// moves, so that the host draws again.
     pub fn glide(&mut self, now: u64, at_once: bool) -> bool {
         let still = self.is_still();
-        let old = std::mem::take(&mut self.gliding);
+        let mut old = std::mem::take(&mut self.gliding);
         // The way between the desk and the overview is the overview's own.
         let zooms = self.glide_views(now, at_once || still);
         let jump = self.should_jump(at_once || still, old.small, zooms.0);
-        let ways: BTreeMap<u32, Way> = self
-            .all_drawn()
-            .into_iter()
-            .map(|(id, area, home)| (id, self.step_way(id, area, home, now, jump, &old)))
-            .collect();
+        let mut ways = BTreeMap::new();
+        for (id, area, home) in self.all_drawn() {
+            let previous = (!jump).then(|| old.ways.remove(&id)).flatten();
+            let fresh = old.fresh.contains(&id) && !jump;
+            ways.insert(id, self.step_way(previous, fresh, area, home, now));
+        }
         let any = ways
             .values()
             .any(|way| way.moves(now) || matches!(way.seen, Seen::Comes(_)));
@@ -108,14 +109,14 @@ impl Desk {
         immediate || self.lifted.is_some() || was_small != self.overview || zooming
     }
 
-    fn step_way(&self, id: u32, area: [i32; 4], home: u64, now: u64, jump: bool, old: &Glide) -> Way {
+    fn step_way(&self, previous: Option<Way>, fresh: bool, area: [i32; 4], home: u64, now: u64) -> Way {
         let to = [area[0], area[1]];
-        let mut way = match old.ways.get(&id).filter(|_| !jump).cloned() {
+        let mut way = match previous {
             Some(way) if way.to == to && way.home == home => way,
             Some(way) => way.turned(to, home, now),
             None => self.rests(area, home),
         };
-        if old.fresh.contains(&id) && !jump {
+        if fresh {
             way.seen = Seen::Out;
         }
         way.seen = self.next_seen(&way, area, now);

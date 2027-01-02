@@ -77,13 +77,17 @@ impl Layout {
     }
 
     fn reconcile_windows(&mut self, now: &[WindowId], then: &[WindowId]) {
+        let mut now_sorted = now.to_vec();
+        let mut then_sorted = then.to_vec();
+        now_sorted.sort_unstable_by_key(|w| w.0);
+        then_sorted.sort_unstable_by_key(|w| w.0);
         for &id in then {
-            if !now.contains(&id) {
+            if now_sorted.binary_search_by_key(&id.0, |w| w.0).is_err() {
                 self.close(id);
             }
         }
         for &id in now {
-            if !then.contains(&id) {
+            if then_sorted.binary_search_by_key(&id.0, |w| w.0).is_err() {
                 let display = self.focus;
                 self.displays[display].shown_mut().open(id);
             }

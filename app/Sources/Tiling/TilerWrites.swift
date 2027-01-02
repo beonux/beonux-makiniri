@@ -7,6 +7,14 @@
 
 import ApplicationServices
 
+/// Hashable identity wrapper for `AXUIElement` (`CFHash`/`CFEqual`) so hot-path
+/// window lookups stay O(1) instead of scanning every tiled window.
+struct AXKey: Hashable, @unchecked Sendable {
+    let element: AXUIElement
+    static func == (lhs: Self, rhs: Self) -> Bool { CFEqual(lhs.element, rhs.element) }
+    func hash(into hasher: inout Hasher) { hasher.combine(CFHash(element)) }
+}
+
 extension Tiler {
     /// Queue a write to a tiled window.
     func write(_ window: Tiled, _ work: AXWork, lane: AXLane = .layout, revision: UInt64 = 0) {
@@ -23,7 +31,7 @@ extension Tiler {
     /// next poll puts the window where the plan says.
     func glideWriter() -> Motion.Writer {
         let submit = { [weak self] (element: AXUIElement, work: AXWork) in
-            guard let self, let window = tiled.values.first(where: { CFEqual($0.element, element) }) else { return }
+            guard let self, let id = id(of: element), let window = tiled[id] else { return }
             write(window, work)
         }
         return Motion.Writer(place: { submit($0, .place($1)) }, move: { submit($0, .move($1)) })

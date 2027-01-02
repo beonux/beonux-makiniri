@@ -55,31 +55,58 @@ pub(crate) fn left(gone: u64, time: u64) -> f64 {
 }
 
 /// How far something still is from its goal: the steps on their way, each
-/// with how far it began, and when.
+/// with how far it began, and when. The common case of zero or one active
+/// step stays inline with no heap allocation.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Steps(Vec<([i32; 2], u64)>);
+pub(crate) enum Steps {
+    #[default]
+    Empty,
+    One([i32; 2], u64),
+    Many(Vec<([i32; 2], u64)>),
+}
 
 impl Steps {
     /// The goal went away by `far`. Steps that have ended are forgotten.
     pub(crate) fn add(&mut self, far: [i32; 2], now: u64, time: u64) {
-        self.0.retain(|(_, since)| now.saturating_sub(*since) < time);
-        self.0.push((far, now));
+        match self {
+            Self::One(old_far, since) if now.saturating_sub(*since) < time => {
+                *self = Self::Many(vec![(*old_far, *since), (far, now)]);
+            }
+            Self::Empty | Self::One(..) => *self = Self::One(far, now),
+            Self::Many(list) => {
+                list.retain(|(_, since)| now.saturating_sub(*since) < time);
+                list.push((far, now));
+            }
+        }
     }
 
     /// How far from the goal it is.
     #[allow(clippy::cast_possible_truncation)] // between goals that fit
     pub(crate) fn off(&self, now: u64, time: u64) -> [i32; 2] {
         let mut off = [0.0; 2];
-        for (far, since) in &self.0 {
-            let left = left(now.saturating_sub(*since), time);
-            off = [0, 1].map(|i| off[i] + f64::from(far[i]) * left);
+        let mut accumulate = |far: [i32; 2], since: u64| {
+            let rem = left(now.saturating_sub(since), time);
+            off = [0, 1].map(|i| off[i] + f64::from(far[i]) * rem);
+        };
+        match self {
+            Self::Empty => {}
+            Self::One(far, since) => accumulate(*far, *since),
+            Self::Many(list) => {
+                for &(far, since) in list {
+                    accumulate(far, since);
+                }
+            }
         }
         off.map(|far| far.round() as i32)
     }
 
     /// Whether it is on its way.
     pub(crate) fn moves(&self, now: u64, time: u64) -> bool {
-        self.0.iter().any(|(_, since)| now.saturating_sub(*since) < time)
+        match self {
+            Self::Empty => false,
+            Self::One(_, since) => now.saturating_sub(*since) < time,
+            Self::Many(list) => list.iter().any(|(_, since)| now.saturating_sub(*since) < time),
+        }
     }
 }
 

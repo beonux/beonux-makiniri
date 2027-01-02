@@ -76,6 +76,7 @@ final class Tiler {
     var stuck: Set<pid_t> = []
     let focused: () -> AXUIElement?
     private(set) var tiled: [Int: Tiled] = [:]
+    private var byElement: [AXKey: Int] = [:]
     private(set) var placed: [Int: CGRect] = [:]
     private(set) var focus: Int?
     private var nextID = 0
@@ -137,19 +138,16 @@ final class Tiler {
     /// it stays tiled wherever the strip scrolls it.
     func refresh() -> Result<Void, StripError> {
         let now = discover()
-        floating.removeAll { element in !now.contains { CFEqual($0.element, element) } }
+        var byCandidate: [AXKey: Candidate] = Dictionary(minimumCapacity: now.count)
+        for candidate in now.reversed() { byCandidate[AXKey(element: candidate.element)] = candidate }
+        floating.removeAll { byCandidate[AXKey(element: $0)] == nil }
         rewriteOwed()
         let seen = observe(now)
         var commands = seen.isEmpty ? [] : ["tick \(DispatchTime.now().uptimeNanoseconds)"] + seen
-        // New or returning windows listed as tiled ones drop out: another Desktop, even
-        // before macOS says so. The ones dropped are set aside now, not after `patience`.
         desktopChanged = desktopChanged || now.contains(where: arrives)
-        // A Desktop's windows all leave before the next one's come back,
-        // as macOS switched: one coming back first would find the others
-        // still there, and the focus they left with would be lost.
         var backs: [String] = []
         for (id, window) in tiled.sorted(by: { $0.key < $1.key }) {
-            let listed = now.first { CFEqual($0.element, window.element) }
+            let listed = byCandidate[AXKey(element: window.element)]
             guard let listed, listed.started == window.started else {
                 if let command = missing(id, window, replaced: listed != nil) { commands.append(command) }
                 continue
@@ -164,15 +162,13 @@ final class Tiler {
             let app = RealWindows.app(of: candidate.pid)
             tiled[nextID] = Tiled(id: nextID, pid: candidate.pid, started: candidate.started, app: app,
                                   element: candidate.element, original: candidate.frame)
+            byElement[AXKey(element: candidate.element)] = nextID
             let width = Self.wide(candidate.frame, displays[screen], gap: gap) ? 1 : rule(for: app)
             commands.append("open \(nextID) \(screen)" + (width.map { " \($0)" } ?? ""))
             if Self.fills(candidate.frame, displays[screen]) { commands.append("fill \(nextID)") }
             commands += app == Self.unnamed ? [] : opening[app] ?? []
             nextID += 1
         }
-        // The window macOS says is in use: at start, after a click, and a
-        // new window (which macOS focuses as it opens); not while a raise
-        // is on its way, when macOS still names the window before it.
         if raising == nil, let id = focused().flatMap(id(of:)), id != focus {
             commands.append("focus \(id)")
         }
@@ -224,6 +220,7 @@ final class Tiler {
     /// the command that closes it in the model.
     private func lift(_ id: Int) -> String {
         if let window = tiled.removeValue(forKey: id) {
+            byElement[AXKey(element: window.element)] = nil
             motion?.drop(window.element) // a glide stops moving it
             executor.cancel(window.element)
             AXWindows.place(window.element, at: window.original)
@@ -437,6 +434,7 @@ extension Tiler {
         if replaced || Self.gone(window.element, pid: window.pid) {
             if Self.stuck(window.element) { stuck.insert(window.pid) }
             tiled[id] = nil
+            byElement[AXKey(element: window.element)] = nil
             placed[id] = nil
             misses[id] = nil
             parked[id] = nil
@@ -480,7 +478,7 @@ extension Tiler {
 
 extension Tiler {
     func id(of element: AXUIElement) -> Int? {
-        tiled.first { CFEqual($0.value.element, element) }?.key
+        byElement[AXKey(element: element)]
     }
 
     /// Every tiled window's place on every workspace, for the overview.

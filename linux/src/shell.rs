@@ -141,6 +141,14 @@ impl Shell {
     }
 }
 
+/// Most concurrent IPC clients accepted on the control socket, so a client
+/// flood cannot exhaust file descriptors or compositor memory.
+const MAX_ASKERS: usize = 128;
+
+fn may_accept(open: usize) -> bool {
+    open < MAX_ASKERS
+}
+
 /// Whether a program may write a picture of a window to a file. An agent asks
 /// for its pictures in its own way, where the person has a word.
 fn may_shoot(is_agent: bool, is_named: impl FnOnce() -> bool) -> bool {
@@ -149,6 +157,9 @@ fn may_shoot(is_agent: bool, is_named: impl FnOnce() -> bool) -> bool {
 
 impl Wm {
     fn joined(&mut self, stream: UnixStream) -> Result<(), Box<dyn Error>> {
+        if !may_accept(self.shell.askers.len()) {
+            return Err("too many socket connections".into());
+        }
         stream.set_nonblocking(true)?;
         self.shell.last += 1;
         let (id, watched) = (self.shell.last, stream.try_clone()?);
@@ -280,7 +291,8 @@ impl Wm {
 
     /// One line for all who listen.
     pub fn tell_all(&mut self, line: &str) {
-        self.tell_each(&[line.to_owned()], &[line.to_owned()]);
+        let lines = [line.to_owned()];
+        self.tell_each(&lines, &lines);
     }
 
     /// These lines for all who listen, and others for the agents among them.
@@ -387,4 +399,5 @@ fn only_a_named_program_that_is_no_agent_takes_a_picture_of_a_window() {
     assert!(may_shoot(false, || true));
     assert!(!may_shoot(false, || false), "the settings name others");
     assert!(!may_shoot(true, || true) && !may_shoot(true, || false));
+    assert!(may_accept(0) && may_accept(MAX_ASKERS - 1) && !may_accept(MAX_ASKERS));
 }

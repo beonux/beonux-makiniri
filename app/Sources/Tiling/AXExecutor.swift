@@ -177,12 +177,16 @@ final class AXExecutor: Sendable {
 
     /// The next write to start: an urgent one first, from any app not
     /// busy; else, while layout has room, any app's. Among those, the app
-    /// served longest ago.
+    /// served longest ago. Single allocation-free pass over pending apps.
     private static func next(_ state: inout State, layoutRoom: Int) -> AXJob? {
-        let free = state.pending.keys.filter { !state.busy.contains($0) }
-            .map { (pid: $0, served: state.served[$0, default: 0]) }.sorted { $0.served < $1.served }.map(\.pid)
-        let urgent = free.first { state.pending[$0]?.contains { $0.lane == .urgent } == true }
-        guard let pid = urgent ?? (state.layout < layoutRoom ? free.first : nil),
+        var urgent: (pid: pid_t?, served: UInt64) = (nil, .max)
+        var layout: (pid: pid_t?, served: UInt64) = (nil, .max)
+        for (pid, list) in state.pending where !state.busy.contains(pid) {
+            let served = state.served[pid, default: 0]
+            if served < layout.served { layout = (pid, served) }
+            if list.contains(where: { $0.lane == .urgent }), served < urgent.served { urgent = (pid, served) }
+        }
+        guard let pid = urgent.pid ?? (state.layout < layoutRoom ? layout.pid : nil),
               var list = state.pending[pid] else { return nil }
         let index = list.firstIndex { $0.lane == .urgent } ?? 0
         let job = list.remove(at: index)
