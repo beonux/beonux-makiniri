@@ -4,7 +4,7 @@
 # Developer tasks. `make check` is the single gate: it runs
 # `cargo xtask ci`, which is every check CI runs.
 
-.PHONY: help check oldest shared coverage bench anneal lean pages source swift standards bundle baseline install uninstall linux install-linux uninstall-linux sbom soak perf demo clean complexity
+.PHONY: help quick check oldest shared coverage bench anneal lean pages source swift standards bundle baseline install uninstall linux install-linux uninstall-linux sbom soak perf demo clean complexity
 
 # The built window manager, and the picture behind its windows.
 DEMO_PROGRAM ?= linux/target/debug/makiniri
@@ -12,6 +12,14 @@ DEMO_WALLPAPER ?= ../beonux-wallpapers/wallpapers/bay-dark.png
 
 help: ## List the tasks
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
+
+quick: ## Fast pre-commit checks: format, names, links, form, versions, source rules
+	cargo fmt --all --check
+	python3 scripts/check_names.py
+	python3 -I scripts/check_links.py
+	python3 -I scripts/check_form.py
+	python3 -I scripts/check_versions.py
+	cargo xtask source
 
 check: oldest ## Run every gate CI runs (Rust, sources, Swift, licences)
 	cargo xtask ci

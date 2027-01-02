@@ -10,11 +10,12 @@ name: CI
 
 on:
   push:
-    branches: [main, "night/*"]
+    branches: [main, "feat/*", "night/*"]
   pull_request:
-    branches: [main]
+    branches: [main, "feat/*"]
   schedule:
     - cron: "17 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -52,9 +53,14 @@ jobs:
         run: SIGN=- scripts/bundle.sh
 
   shared:
-    # A Mac is not always free. What needs none is told here within minutes.
-    name: Shared gate (cargo xtask shared)
-    runs-on: ubuntu-latest
+    # A Mac is not always free. What needs none is told here within minutes,
+    # on both x86_64 and ARM64 Linux (Raspberry Pi / Beonux ARM).
+    name: Shared gate (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.system }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

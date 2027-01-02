@@ -20,7 +20,11 @@ import screen
 from guest import COLOUR
 from keyboard import glass, keyboard, pointer
 from locker import paint
-from programs_help import HAND, MENU, SERVER, Programs
+from programs_help import HAND as HAND
+from programs_help import MENU as MENU
+from programs_help import SERVER as SERVER
+from programs_help import Program as Program
+from programs_help import Programs as Programs
 from trial import HERE, Trial, colours
 
 
