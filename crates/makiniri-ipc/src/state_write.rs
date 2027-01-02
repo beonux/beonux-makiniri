@@ -9,6 +9,9 @@ use super::{Mark, Window};
 use crate::json::quote;
 use alloc::string::String;
 
+/// Buffer size below which [`windows_changed_into`] keeps its allocation.
+const SHRINK_FLOOR: usize = 64 * 1024;
+
 /// Serialize `{"WindowsChanged":{"windows":[...]}}` into one pre-sized buffer.
 pub(super) fn windows_changed(windows: &[Window]) -> String {
     let mut out = String::with_capacity(windows.len() * 340 + 36);
@@ -17,8 +20,16 @@ pub(super) fn windows_changed(windows: &[Window]) -> String {
 }
 
 /// Write `{"WindowsChanged":{"windows":[...]}}` into a reusable `out` buffer.
+/// If a transient burst grew `out` well past the current payload, reclaim the
+/// excess capacity so steady-state embedded shells stay small.
 pub(super) fn windows_changed_into(windows: &[Window], out: &mut String) {
+    let need = windows.len() * 340 + 36;
+    let ceiling = need.saturating_mul(4).max(SHRINK_FLOOR);
     out.clear();
+    if out.capacity() > ceiling {
+        out.shrink_to(need.max(SHRINK_FLOOR));
+    }
+    out.reserve(need);
     out.push_str("{\"WindowsChanged\":{\"windows\":[");
     for (at, window) in windows.iter().enumerate() {
         if at > 0 {
@@ -195,12 +206,13 @@ mod tests {
         let text = windows_changed(&windows);
         let parsed = parse(&text).unwrap();
         assert_eq!(parsed.to_string(), text);
-        let mut reused = String::new();
+        let mut reused = String::with_capacity(256 * 1024);
         let state = crate::State {
             windows,
             ..crate::State::default()
         };
         state.windows_changed_into(&mut reused);
         assert_eq!(reused, text);
+        assert!(reused.capacity() < 256 * 1024, "transient spike buffer must shrink");
     }
 }

@@ -75,19 +75,35 @@ Steady-state desktop memory at 500 windows: `RssAnon = 676 KB`, `PSS = 1.65 MB`.
 | `State::events` (50 windows) | 9.13 µs | 9.18 µs | 9.27 µs | 10.69 µs |
 | `State::events` (200 windows) | 34.85 µs | 35.05 µs | 37.01 µs | 39.14 µs |
 | `State::windows_changed_into` (200w, reused buf) | 30.9 µs | 31.06 µs | 31.62 µs | 34.37 µs |
+| `State::windows_changed_into` (200w, mixed UTF-8 + escapes) | 42.04 µs | 42.16 µs | 43.05 µs | 45.69 µs |
 
 - Direct integer/slice serialization cut 200-window `State::events` from
   626.8 µs p50 to 35.05 µs (17.9x faster; 20.2x faster with a reused buffer).
+  Single-pass chunked escaping in `json.rs::quote` avoids char-by-char
+  fallbacks on mixed Unicode/quoted/control titles (42.16 µs p50 across 200
+  escaped UTF-8 titles, handling `0x7F` and `U+0080..=U+009F` without
+  `core::fmt`), and `windows_changed_into` shrinks oversized buffers after
+  transient spikes (`SHRINK_FLOOR = 64 KB`, shrinking when `cap > max(4 * need, 64 KB)`).
+- Wire-format delta schema is intentionally deferred: at 31 to 35 µs p50 for
+  200 windows, keeping wire compatibility with Beonux shells outweighs the
+  coordination cost unless high-frequency 200+ window churn demands it.
 - Stripped `makiniri-strip` release binary (x86_64): **680 KB** (down from
   951 KB before `strip = "symbols"` and `codegen-units = 1`).
-- `makiniri-rules` (`#![no_std]`, integer-only, zero `f64` in production
-  code) + `makiniri-ipc` (`#![no_std]` + `alloc`) compile cleanly for
-  `thumbv7em-none-eabihf` (ARM Cortex-M4F), `aarch64-unknown-linux-gnu`
-  (Raspberry Pi 4/5), and `wasm32`.
+- `thumbv7em-none-eabihf` (ARM Cortex-M4F) machine-code symbol audit
+  (`llvm-nm -u` with `CARGO_PROFILE_RELEASE_LTO=false`):
+  - `makiniri-rules` (`#![no_std]`): **0 undefined symbols** (no `__aeabi_d*`,
+    no `__aeabi_f*`, no `core::fmt`, no `panic`, no `alloc`).
+  - `makiniri-ipc` (`#![no_std]` + `alloc`): hot event serialization
+    (`state_write.rs` and `json.rs::quote`) pulls zero `f64` and zero
+    `core::fmt`; `__aeabi_d*` soft-float helpers exist only for RFC 8259
+    `Value::Real(f64)` parsing/formatting and are dead-stripped under LTO
+    when an embedded target only emits events.
 - Frosted glass blur (`linux/src/frost.rs` + `frost.frag`) renders at 1/8
   resolution with 13 precomputed bilinear hardware-filtered taps (0 `exp()`
   calls, 0 divisions), caches when content beneath is unchanged, and skips
-  the GLES draw call when damage intersection is empty.
+  the GLES draw call when element-local physical `damage` is empty (after
+  Smithay's `OutputDamageTracker` accounts for scroll/glide viewport shifts
+  and `is_framebuffer_effect()` backdrop capture).
 
 ## From a key to the picture on Linux
 

@@ -8,6 +8,9 @@ use alloc::{string::ToString, vec};
 fn what_is_written_reads_back_the_same() {
     let value = map([
         ("title", "a \"b\" \\ \n\u{7f}\u{1b} é 🦊".into()),
+        ("del", "plain\u{7f}tail".into()),
+        ("c1", "café\u{85}©".into()),
+        ("utf8", "端末 🦊 café".into()),
         ("list", vec![1, -2].into()),
         ("none", Option::<u64>::None.into()),
         ("some", Some(7_u64).into()),

@@ -184,25 +184,56 @@ fn write_map(out: &mut String, members: &[(String, Value)]) {
     out.push('}');
 }
 
+/// Whether `byte` can start a character that [`quote`] must escape.
+/// `0xC2` is the sole UTF-8 lead byte of `U+0080..=U+009F` (`Cc` controls).
+#[inline]
+fn needs_quote_check(byte: u8) -> bool {
+    byte < 0x20 || matches!(byte, b'"' | b'\\' | 0x7F | 0xC2)
+}
+
 /// `text` in quotes. Every control character is escaped, so a title can
-/// never end the line it is on. Plain strings copy in one slice.
+/// never end the line it is on. Clean spans copy as whole slices.
 pub(crate) fn quote(out: &mut String, text: &str) {
     out.push('"');
-    if !text.bytes().any(|b| b < 0x20 || b == b'"' || b == b'\\') {
+    let Some(first) = text.bytes().position(needs_quote_check) else {
         out.push_str(text);
         out.push('"');
         return;
-    }
-    for c in text.chars() {
-        match c {
-            '"' | '\\' => out.extend(['\\', c]),
-            c if c.is_control() => {
-                let _ = write!(out, "\\u{:04x}", u32::from(c));
-            }
-            c => out.push(c),
-        }
-    }
+    };
+    out.push_str(&text[..first]);
+    quote_rest(out, &text[first..]);
     out.push('"');
+}
+
+fn quote_rest(out: &mut String, rest: &str) {
+    let mut from = 0;
+    for (at, c) in rest.char_indices() {
+        let escaped = matches!(c, '"' | '\\') || c.is_control();
+        if !escaped {
+            continue;
+        }
+        out.push_str(&rest[from..at]);
+        if c.is_control() {
+            push_control(out, u32::from(c));
+        } else {
+            out.extend(['\\', c]);
+        }
+        from = at + c.len_utf8();
+    }
+    out.push_str(&rest[from..]);
+}
+
+fn push_control(out: &mut String, code: u32) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let buf = [
+        b'\\',
+        b'u',
+        HEX[((code >> 12) & 0xF) as usize],
+        HEX[((code >> 8) & 0xF) as usize],
+        HEX[((code >> 4) & 0xF) as usize],
+        HEX[(code & 0xF) as usize],
+    ];
+    out.push_str(core::str::from_utf8(&buf).unwrap_or_default());
 }
 
 /// Read one value; nothing but white space may follow it.
