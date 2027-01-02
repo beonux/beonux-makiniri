@@ -14,7 +14,8 @@ SIGN=- make bundle
 open build/Makiniri.app      # then Start Tiling from the menu-bar icon
 ```
 
-The keys are in the README's Quick Start. If a window ends up somewhere
+The keys are in the [Mac guide](docs/MAC.md) (and [Using Makiniri on Linux](docs/USER-MANUAL.md)
+for Linux). If a window ends up somewhere
 wrong, **Rescue Windows** in the menu brings it back. What it gets wrong on
 your apps is the most useful first contribution: open a bug report with
 the app, what you did and where the window went (never a window title
@@ -47,7 +48,7 @@ terminal in System Settings > Privacy & Security > Accessibility before
 ## Before you open a pull request
 
 1. Read `AGENTS.md`: its rules bind every contributor, human or agent.
-2. Run `make check` and make sure it passes.
+2. Run `make check` (`make shared` without a Mac, or `make quick` before each commit) and make sure it passes.
 3. Sign off every commit (`git commit -s`), certifying the
    [Developer Certificate of Origin](https://developercertificate.org/).
 4. Use conventional commit subjects (`feat:`, `fix:`, `docs:` ...) of at

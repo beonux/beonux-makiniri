@@ -95,10 +95,12 @@ a click and the keyboard never wait for a picture.
   always between the goals it had:
   [a proof in Lean](../crates/makiniri-desk/proofs/TerminalProofs/Between.lean)
   shows it for any number of them.
-- **The pop** (`pop.rs`): a window that comes grows from 0.8 to 1 along
-  `cubic-bezier(0.2, 1.36, 0.4, 1)` in 382 milliseconds, at most 0.9 % past
-  its size, and turns from clear to solid. One that slides in starts when
-  22 % of it has room. Its ring, its shadow and its handle go with it.
+- **The pop** (`pop.rs`): a window that comes grows from 0.8 to 1 along a
+  golden-ratio damped spring (damping `0.618`) in 618 milliseconds,
+  rising smoothly to at most 1.7 % past its size with a whisper-light
+  rebound into rest, and fades to solid over the first 0.236 of the time.
+  One that slides in starts when 22 % of it has room. Its ring, its
+  shadow and its handle go with it.
 - **The beat** (`Wm::picture_time`): what moves takes its time from the
   screen's own report of its last picture, not from the moment at which we
   come to draw.

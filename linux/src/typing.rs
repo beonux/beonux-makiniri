@@ -90,8 +90,9 @@ impl Typing {
         if !used {
             return false;
         }
+        let again = self.wants_again(asks);
         let new = said && !std::mem::replace(&mut self.field, true);
-        new || self.wants_again(asks) || self.wants_after_move(guesses, moves)
+        new || again || self.wants_after_move(guesses, moves)
     }
 
     fn wants_again(&self, asks: bool) -> bool {
@@ -243,8 +244,8 @@ impl Wm {
         let id = field.id();
         let used = self.is_active_field(field);
         let guesses = !hand::is_terminal(&self.app_in_use());
-        let here = self.field_is_touched();
-        if here && self.hands.typing.wants_keyboard(&id, used, guesses) {
+        let wants = self.hands.typing.wants_keyboard(&id, used, guesses);
+        if self.field_is_touched() && wants {
             self.with_text(true);
         }
     }

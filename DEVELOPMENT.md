@@ -26,6 +26,7 @@ crates/makiniri-rules          rules in whole numbers, written to be proven
 fuzz/                      fuzz targets, seeds and dictionaries
 linux/                     the window manager for Linux, its own workspace (ADR 0003)
   tests/every.py          every test below, and the share of lines that ran
+  tests/speed.py          from a key to the picture on a virtual screen (plan P1.21)
   demo/                   films the demo of the README (`make demo`)
   tests/lock_test.py       the lock on a virtual screen: load `vkms`, run as root
   session/                 the service that runs it, and the entry of the login screen
@@ -47,7 +48,7 @@ app/Package.swift          the macOS host and fixtures (no dependencies)
   MakiniriStripPreview     executables: one call into the above
   Tests/MakiniriPlatformTests  unit tests, and window tests that launch
                            the executables
-scripts/                   bundle.sh (sign), baseline.sh (record)
+scripts/                   bundle.sh (sign), baseline.sh (record), profile-rss.sh (Linux RSS/PSS)
 docs/                      plan, architecture, ADRs, research, legal
 ```
 
@@ -58,9 +59,10 @@ If you use [pre-commit](https://pre-commit.com/),
 `make pages` before each commit and `make shared` before each push.
 
 `make check` runs `cargo xtask ci`, the same command CI runs. Without a Mac,
-`cargo xtask shared` runs all but Swift. Narrower:
-`make source` (seconds, no build), `make swift`, `cargo xtask coverage`
-and `cargo xtask bench`. What each holds is in `docs/POLICIES.md`.
+`cargo xtask shared` runs all but Swift. Narrower: `make quick` (seconds,
+format/names/links/form/versions/source), `make source`, `make swift`,
+`cargo xtask coverage` and `cargo xtask bench`. What each holds is in
+`docs/POLICIES.md`.
 
 The Swift window tests launch the fixture apps, the driver, the preview
 and Makiniri, and read and move the fixtures' windows through
