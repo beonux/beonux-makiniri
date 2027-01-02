@@ -286,8 +286,7 @@ impl State {
             lines.push(map([("WorkspacesChanged", list)]).to_string());
         }
         if before.is_none_or(|b| b.windows != self.windows) {
-            let list = map([("windows", self.windows())]);
-            lines.push(map([("WindowsChanged", list)]).to_string());
+            lines.push(write::windows_changed(&self.windows));
         }
         if before.is_none_or(|b| b.overview != self.overview) {
             lines.push(map([("OverviewOpenedOrClosed", self.overview())]).to_string());
@@ -322,10 +321,6 @@ impl State {
 
     fn placed(&self, w: &Window) -> Value {
         window(w, self.corners.get(&w.id))
-    }
-
-    fn windows(&self) -> Value {
-        Value::List(self.windows.iter().map(|w| window(w, None)).collect())
     }
 }
 
@@ -433,6 +428,9 @@ fn window(w: &Window, corner: Option<&(i32, i32)>) -> Value {
         ("beonux", beonux),
     ])
 }
+
+#[path = "state_write.rs"]
+mod write;
 
 #[cfg(test)]
 #[path = "state_tests.rs"]

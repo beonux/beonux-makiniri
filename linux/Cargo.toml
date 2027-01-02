@@ -31,6 +31,8 @@ features = ["backend_drm", "backend_egl", "backend_gbm", "backend_libinput", "ba
 
 [profile.release]
 lto = "thin"
+codegen-units = 1
+strip = "symbols"
 
 [lints.rust]
 # Allowed in three places, each with its reason: starting the graphics driver,

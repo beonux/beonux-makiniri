@@ -28,17 +28,23 @@ uniform vec2 rim;
 
 varying vec2 v_coords;
 
-// How soft: 5 points of the small picture.
-const float SOFT = 5.0;
-
+// Precomputed bilinear Gaussian taps for SOFT = 5.0 (n = -12..=12):
+// 13 hardware-filtered samples, zero exp() calls and zero divisions per pixel.
 void main() {
-    vec3 sum = vec3(0.0);
-    float weights = 0.0;
-    for (int n = -12; n <= 12; n++) {
-        float far = float(n);
-        float weight = exp(-far * far / (2.0 * SOFT * SOFT));
-        sum += texture2D(tex, clamp(v_coords + next * far, rim, 1.0 - rim)).rgb * weight;
-        weights += weight;
-    }
-    gl_FragColor = vec4(sum / weights, 1.0) * alpha;
+    vec2 lo = rim;
+    vec2 hi = 1.0 - rim;
+    vec3 sum = texture2D(tex, clamp(v_coords, lo, hi)).rgb * 0.0807799;
+    sum += (texture2D(tex, clamp(v_coords + next * 1.485004, lo, hi)).rgb
+          + texture2D(tex, clamp(v_coords - next * 1.485004, lo, hi)).rgb) * 0.1537497;
+    sum += (texture2D(tex, clamp(v_coords + next * 3.465057, lo, hi)).rgb
+          + texture2D(tex, clamp(v_coords - next * 3.465057, lo, hi)).rgb) * 0.1261313;
+    sum += (texture2D(tex, clamp(v_coords + next * 5.445221, lo, hi)).rgb
+          + texture2D(tex, clamp(v_coords - next * 5.445221, lo, hi)).rgb) * 0.0883153;
+    sum += (texture2D(tex, clamp(v_coords + next * 7.425557, lo, hi)).rgb
+          + texture2D(tex, clamp(v_coords - next * 7.425557, lo, hi)).rgb) * 0.0527774;
+    sum += (texture2D(tex, clamp(v_coords + next * 9.406127, lo, hi)).rgb
+          + texture2D(tex, clamp(v_coords - next * 9.406127, lo, hi)).rgb) * 0.0269186;
+    sum += (texture2D(tex, clamp(v_coords + next * 11.386986, lo, hi)).rgb
+          + texture2D(tex, clamp(v_coords - next * 11.386986, lo, hi)).rgb) * 0.0117176;
+    gl_FragColor = vec4(sum, 1.0) * alpha;
 }

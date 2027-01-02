@@ -186,7 +186,7 @@ fn write_map(out: &mut String, members: &[(String, Value)]) {
 
 /// `text` in quotes. Every control character is escaped, so a title can
 /// never end the line it is on.
-fn quote(out: &mut String, text: &str) {
+pub(crate) fn quote(out: &mut String, text: &str) {
     out.push('"');
     for c in text.chars() {
         match c {

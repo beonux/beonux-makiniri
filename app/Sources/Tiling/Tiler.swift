@@ -289,18 +289,6 @@ final class Tiler {
         return hidden.count
     }
 
-    /// The person said where `element` was before tiling (the recovery
-    /// chooser): Stop Tiling puts it there. A window not tiled goes there
-    /// now.
-    func adopt(_ element: AXUIElement, original: CGRect) -> Result<Void, StripError> {
-        guard let id = id(of: element) else {
-            AXWindows.place(element, at: original)
-            return .success(())
-        }
-        tiled[id]?.original = original
-        return record([:])
-    }
-
     /// Send `commands`, then write the last layout and put back the
     /// strays any reply named.
     func run(_ commands: [String]) -> Result<Void, StripError> {
@@ -479,6 +467,18 @@ extension Tiler {
 extension Tiler {
     func id(of element: AXUIElement) -> Int? {
         byElement[AXKey(element: element)]
+    }
+
+    /// The person said where `element` was before tiling (the recovery
+    /// chooser): Stop Tiling puts it there. A window not tiled goes there
+    /// now.
+    func adopt(_ element: AXUIElement, original: CGRect) -> Result<Void, StripError> {
+        guard let id = id(of: element) else {
+            AXWindows.place(element, at: original)
+            return .success(())
+        }
+        tiled[id]?.original = original
+        return record([:])
     }
 
     /// Every tiled window's place on every workspace, for the overview.
