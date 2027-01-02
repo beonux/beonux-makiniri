@@ -131,10 +131,11 @@ framebuffer's middle row until the picture changes, reporting middle (p50),
 | Environment | Keys | Middle (p50) | 95th (p95) | Slowest | CI limit |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | GitHub Actions `ubuntu-latest` (`vkms` + software GLES, instrumented debug binary, CI run 53231501688, 2027-01-02) | 200 | 11.52 ms | 12.02 ms | 17.09 ms | 50 ms |
+| GitHub Actions `ubuntu-latest` (`vkms` + software GLES, instrumented debug binary, CI run 53273643268, 2027-01-02) | 200 | 11.37 ms | 14.46 ms | 20.36 ms | 50 ms |
 
 CI tightened the gate from its initial 250 ms ceiling to 50 ms after the
-first measured run recorded 12.02 ms p95 (sub-frame at 60 Hz even on
-software GLES).
+measured runs recorded 11.37 to 11.52 ms median and 12.02 to 14.46 ms p95
+(sub-frame at 60 Hz even on software GLES).
 
 ## What is not measured yet
 

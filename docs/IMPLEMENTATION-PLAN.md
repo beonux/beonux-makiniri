@@ -165,8 +165,8 @@ arrival spring (`DAMPING = 0.618`, `FADE = 0.236`), and `linux/src/frost.rs`
 uses a 13-tap bilinear shader with element-local damage gating. `P1.1`
 (60,000-op independent reference-strip property tests), `P1.2` (60/120 Hz
 sampled curve & retargeting accuracy within 0.5 pt), `P1.21` (key-to-picture
-latency: 11.52 ms p50 / 12.02 ms p95 on `vkms`, CI gate tightened to 50 ms),
-`P1.22` (built-in shortcuts without config), and `P1.37` (`makiniri validate`
+latency: 11.37 to 11.52 ms p50 / 12.02 to 14.46 ms p95 on `vkms`, CI gate
+tightened to 50 ms), `P1.22` (built-in shortcuts without config), and `P1.37` (`makiniri validate`
 unknown-setting diagnostics) are verified Done; `P1.17` adds synthetic-marker
 privacy leak tests (`privacy_markers.rs`).
 
@@ -208,11 +208,11 @@ for Linux to each row of section 5, its findings (F59 to F64), its items
 | Item | State | Evidence | What Is Left |
 | --- | --- | --- | --- |
 | P1.20 The Linux part in this plan | Done | this update; `scripts/check_plan.py` of the standards passes | nothing |
-| P1.21 From a key to the picture | Done | `linux/tests/speed.py`, `scripts/test_speed.py`, CI run 53231501688 (200 keys: 11.52 ms middle, 12.02 ms p95, 17.09 ms slowest, 50 ms CI gate in `.github/workflows/ci.yml`) | real-computer measurements in `docs/BENCHMARKS.md` (covered by P1.24) |
+| P1.21 From a key to the picture | Done | `linux/tests/speed.py`, `scripts/test_speed.py`, CI runs 53231501688 & 53273643268 (200 keys: 11.37 to 11.52 ms middle, 12.02 to 14.46 ms p95, 17.09 to 20.36 ms slowest, 50 ms CI gate in `.github/workflows/ci.yml`) | real-computer measurements in `docs/BENCHMARKS.md` (covered by P1.24) |
 | P1.22 Shortcuts without a settings file | Done | `linux/src/session.rs` falls back to `default.kdl`, verified by `without_a_file_a_person_can_open_a_terminal_and_leave` | nothing |
 | P1.23 A released Smithay | Blocked | version 0.7.1 gives 32 errors (beonux-core, 2026-12-30) | a release of Smithay with what we use |
 | P1.24 Real computers | Blocked | none | the owner's tests on a PC and a MacBook Air of 2020 |
-| P1.25 Every line on Linux | Open | 98.04% | about 110 lines, `ask.rs` first |
+| P1.25 Every line on Linux | Open | 98.41% of 7,248 lines (`every.py 98.4`, CI run 53273643268) | 115 lines remaining, `ask.rs` / `card.rs` DMA-BUF paths first |
 
 **Next on Linux:** P1.21; P1.24 as soon as the owner has an
 image on a real computer.
@@ -634,7 +634,7 @@ were scored for the Mac app. A first score needs P1.21, P1.22 and P1.24.
 | Architecture and Features | One core for both systems: `makiniri-desk` decides, `linux/` draws and listens; CI also compiles the core for WebAssembly, so it leans on no system (D38). Strip, workspaces, overview, touch, several screens, screen sharing and the lock run in tests | No program that only speaks X11 runs. Without a settings file there is no shortcut (F61) |
 | Performance and Resources | 42.7 MB of 50 MB, held by the image test. The layout has a limit in CI | From a key to the picture nothing is measured, and no limit holds it (F60). Memory with a real graphics driver is unknown (F63) |
 | Security and Supply Chain | Threat model with 13 threats, each with what shows it (`docs/THREAT_MODEL.md`); unsafe code denied but for 3 places; `cargo deny` in CI; Smithay pinned to a full commit | Smithay comes from Git, not from a release, so no crates.io and no advisories by version (F62). Nobody outside has reviewed it |
-| Verification and Reliability | 257 tests on virtual screens, 98.04% of the lines, five rule sets proved, readers fuzzed, ten image tests passed | No real computer (F63); 1.96% of the lines (F64); the proofs cover the rules, not the code that feeds them; no long run |
+| Verification and Reliability | 42 virtual-screen suites, 98.41% of 7,248 lines (`every.py 98.4`), five rule sets proved (Anneal) + Lean 4 proofs, five ClusterFuzzLite targets (`ipc_json` included), ten image tests passed | No real computer (F63); 1.59% of the lines (F64); the proofs cover the rules, not the code that feeds them; no long run |
 | Product, DX and Observability | It is the desktop of the image; a mistake in the settings keeps the last good file; `makiniri validate` checks a file | No person has used it for a day; no shortcut without a settings file (F61) |
 
 | Row | Repository Category | Evidence on Linux | What Is Missing |
@@ -880,7 +880,7 @@ Every item is marked against plan 1. Versions follow `~/Code/AGENTS.md` §3
 | P1.18 Head-to-head workflows and pilot | Added | Open | Five workflows on the same Mac; a 12-person pilot | Pilot gate met; losses disclosed with wins |
 | P1.19 niri import subset | Added | Partial | Dry-run importer for a tested subset, line-by-line report | Pinned niri config corpus imports with a report and no execution |
 | P1.20 The Linux part in this plan | Added | Done | Evidence, findings, items and a definition of done for Linux, in the sections where the Mac app has them | `check_plan.py` passes, and each row of section 5 has its Linux part |
-| P1.21 From a key to the picture | Added | Done | Time from a key to the changed picture on a virtual screen, with a 50 ms limit in CI (`linux/tests/speed.py`, `scripts/test_speed.py`, CI run 53231501688: 11.52 ms middle, 12.02 ms p95, 17.09 ms slowest, 2027-01-02); the same script runs on a real computer | The script prints the middle and the slowest of 200 keys, and CI fails above the limit |
+| P1.21 From a key to the picture | Added | Done | Time from a key to the changed picture on a virtual screen, with a 50 ms limit in CI (`linux/tests/speed.py`, `scripts/test_speed.py`, CI runs 53231501688 & 53273643268: 11.37 to 11.52 ms middle, 12.02 to 14.46 ms p95, 17.09 to 20.36 ms slowest, 2027-01-02); the same script runs on a real computer | The script prints the middle and the slowest of 200 keys, and CI fails above the limit |
 | P1.22 Shortcuts without a settings file | Added | Done | A small set of built-in keys when neither file is there: open a terminal, close, go left and right, leave (`linux/src/session.rs`, `default.kdl`, 2027-01-01) | A test starts it without both files and uses each key |
 | P1.23 A released Smithay | Added | Blocked | Move from the pinned commit to a release, as soon as one has what we use | `cargo publish --dry-run` passes in `linux/` |
 | P1.24 Real computers | Added | Blocked | The table in `docs/HARDWARE.md` of beonux-core, on a PC and on a MacBook Air of 2020 | Each row of the table has a result and the version of the image |

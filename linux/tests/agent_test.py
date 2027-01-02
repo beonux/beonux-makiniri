@@ -270,6 +270,12 @@ class SightTests(Agents):
             self.assertEqual((agent.see(window=2), agent.see(window=99), agent.see(window=2**40)), ("no_window",) * 3)
             windows = agent.ask("Windows")["Windows"]
             self.assertEqual([w["id"] for w in windows], [1])
+            watcher = Connection(self)
+            watcher.ask("State")
+            self.assertEqual(watcher.ask_plainly("EventStream"), {"Ok": "Handled"})
+            extra = self.start([sys.executable, str(HERE / "window.py"), "2d5a82"])
+            extra.stdout.readline()
+            time.sleep(0.2)
 
 
 class StopTests(Agents):
@@ -318,6 +324,7 @@ class StopTests(Agents):
             self.assertIn("Picture", agent.see(), "another agent ends only its own")
             self.assertEqual(Connection(self).ask("Stop"), "Handled")
             self.assertEqual(agent.until("ended")["why"], "stopped")
+            self.assertEqual(Connection(self).ask("Stop"), "Handled", "stopping again is a no-op")
 
     def test_the_lock_ends_what_an_agent_may(self):
         """After it, a new question is needed."""

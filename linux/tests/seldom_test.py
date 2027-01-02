@@ -32,6 +32,8 @@ binds {
     F10 { toggle-window-floating; }
     F11 { fullscreen-window; }
     Mod+Tab { toggle-overview; }
+    Mod+D { show-desktop; }
+    Mod+N { minimize-window; }
     Mod+A { spawn "sh" "-c" "echo a >> FOLDER"; }
 }
 """
@@ -64,13 +66,19 @@ binds {
         self.assertEqual(self.many.read_text(encoding="utf-8"), "a\n")
 
     def test_every_arrow_works_in_the_overview(self):
-        """Also down, and a key that means nothing there."""
+        """Also down, desktop-aside keys, minimize, and a key that means nothing there."""
         self.press("super+tab")
         for key in ("down", "up", "a"):
             self.press(key)
         self.assertTrue(self.ask("OverviewState")["Ok"]["OverviewState"]["is_open"])
         self.press("esc")
         self.assertFalse(self.ask("OverviewState")["Ok"]["OverviewState"]["is_open"])
+        self.press("super+d")
+        self.press("a")
+        self.press("esc")
+        self.press("super+n")
+        time.sleep(0.3)
+        self.assertIsNone(self.ask("Windows")["Ok"]["Windows"][0]["workspace_id"])
 
     def test_super_and_a_click_on_what_is_no_window(self):
         """A bar, the space between, the button in the middle: nothing moves."""
@@ -304,6 +312,10 @@ class QuietTests(trial.Trial):
         msg = subprocess.run([trial.PROGRAM, "msg", "version"], env=self.env, capture_output=True, text=True, check=False)
         self.assertEqual(msg.returncode, 0)
         self.assertTrue(msg.stdout.strip())
+        quiet = subprocess.run(
+            [trial.PROGRAM, "msg", "action", "focus-column-left"], env=self.env, capture_output=True, text=True, check=False
+        )
+        self.assertEqual((quiet.returncode, quiet.stdout), (0, ""))
 
 
 class NoThemeTests(Edges):
