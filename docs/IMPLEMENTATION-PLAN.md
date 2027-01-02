@@ -180,7 +180,7 @@ for Linux to each row of section 5, its findings (F59 to F64), its items
 | Item | State | Evidence | What Is Left |
 | --- | --- | --- | --- |
 | P1.20 The Linux part in this plan | Done | this update; `scripts/check_plan.py` of the standards passes | nothing |
-| P1.21 From a key to the picture | Next | none | a script, a first measure, a limit in CI |
+| P1.21 From a key to the picture | Partial | `linux/tests/speed.py`, `scripts/test_speed.py`, CI gate in `.github/workflows/ci.yml` (`sudo python3 tests/speed.py 250`) | first recorded CI and real-computer numbers in `docs/BENCHMARKS.md` |
 | P1.22 Shortcuts without a settings file | Done | `linux/src/session.rs` falls back to `default.kdl`, verified by `without_a_file_a_person_can_open_a_terminal_and_leave` | nothing |
 | P1.23 A released Smithay | Blocked | version 0.7.1 gives 32 errors (beonux-core, 2026-12-30) | a release of Smithay with what we use |
 | P1.24 Real computers | Blocked | none | the owner's tests on a PC and a MacBook Air of 2020 |
@@ -850,7 +850,7 @@ Every item is marked against plan 1. Versions follow `~/Code/AGENTS.md` §3
 | P1.18 Head-to-head workflows and pilot | Added | Open | Five workflows on the same Mac; a 12-person pilot | Pilot gate met; losses disclosed with wins |
 | P1.19 niri import subset | Added | Partial | Dry-run importer for a tested subset, line-by-line report | Pinned niri config corpus imports with a report and no execution |
 | P1.20 The Linux part in this plan | Added | Done | Evidence, findings, items and a definition of done for Linux, in the sections where the Mac app has them | `check_plan.py` passes, and each row of section 5 has its Linux part |
-| P1.21 From a key to the picture | Added | Next | Time from a key to the changed picture on a virtual screen, with a limit in CI; the same script runs on a real computer | The script prints the middle and the slowest of 200 keys, and CI fails above the limit |
+| P1.21 From a key to the picture | Added | Partial | Time from a key to the changed picture on a virtual screen, with a limit in CI (`linux/tests/speed.py`, `scripts/test_speed.py`, `.github/workflows/ci.yml`, 2027-01-01); the same script runs on a real computer | The script prints the middle and the slowest of 200 keys, and CI fails above the limit |
 | P1.22 Shortcuts without a settings file | Added | Done | A small set of built-in keys when neither file is there: open a terminal, close, go left and right, leave (`linux/src/session.rs`, `default.kdl`, 2027-01-01) | A test starts it without both files and uses each key |
 | P1.23 A released Smithay | Added | Blocked | Move from the pinned commit to a release, as soon as one has what we use | `cargo publish --dry-run` passes in `linux/` |
 | P1.24 Real computers | Added | Blocked | The table in `docs/HARDWARE.md` of beonux-core, on a PC and on a MacBook Air of 2020 | Each row of the table has a result and the version of the image |

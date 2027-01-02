@@ -33,6 +33,15 @@ LTO, inline single-window columns and allocation-free frame traversal
 (down from 2.90 µs p95 at 200 windows and 5.29 µs p95 at 500 windows on
 the same host before those changes).
 
+## From a key to the picture on Linux
+
+`sudo python3 linux/tests/speed.py <limit in ms>` (plan P1.21) sends 200
+alternating focus keys over `uinput` with motion reduced and polls the DRM
+framebuffer's middle row until the picture changes, reporting middle (p50),
+95th (p95) and slowest latencies along with the computer name. CI gates it
+on a virtual screen (`vkms`) in the Linux workflow (initial ceiling 250 ms
+on software GLES; tightened once the first CI run is recorded here).
+
 ## What is not measured yet
 
 - How fast macOS applies a frame after the model has decided it.

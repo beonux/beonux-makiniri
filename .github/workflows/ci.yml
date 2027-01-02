@@ -123,7 +123,7 @@ jobs:
       - name: Links, form, versions and the list of names
         run: make -C .. pages
       - name: The completions, and the scripts that make a release
-        run: python3 ../scripts/test_completions.py && python3 ../scripts/test_crate_licences.py && python3 ../scripts/test_cyclonedx.py && python3 ../scripts/test_release_notes.py
+        run: python3 ../scripts/test_completions.py && python3 ../scripts/test_crate_licences.py && python3 ../scripts/test_cyclonedx.py && python3 ../scripts/test_release_notes.py && python3 ../scripts/test_speed.py
       - name: What the installer puts on a computer goes away again
         run: python3 ../scripts/test_install_linux.py
       - run: cargo fmt --check
@@ -147,6 +147,8 @@ jobs:
           sudo modprobe uinput
           # The share may only rise.
           python3 tests/every.py 98.1
+      - name: From a key to the picture on a virtual screen (P1.21)
+        run: sudo python3 tests/speed.py 250 target/coverage/debug/makiniri
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # pinned
         with:
           toolchain: "1.88"
