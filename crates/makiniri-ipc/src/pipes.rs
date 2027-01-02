@@ -82,7 +82,11 @@ impl Outbox {
 #[cfg(test)]
 mod tests {
     use super::{Full, Inbox, MAX_LINE, MAX_WAITING, Outbox};
-    use alloc::{string::String, vec, vec::Vec};
+    use alloc::{
+        string::{String, ToString},
+        vec,
+        vec::Vec,
+    };
 
     #[test]
     fn lines_come_out_whole_however_they_arrive() {
@@ -93,6 +97,12 @@ mod tests {
             Ok(vec!["\"Outputs\"".into(), String::new(), "1".into()])
         );
         assert_eq!(inbox.push(b"\xff\n"), Ok(vec!["2\u{fffd}".into()]));
+        let truncated = inbox.push(b"a\xc2\n").unwrap();
+        assert_eq!(truncated, vec!["a\u{fffd}"]);
+        assert_eq!(
+            crate::json::parse(&crate::json::Value::from(truncated[0].as_str()).to_string()),
+            Ok(crate::json::Value::from("a\u{fffd}"))
+        );
     }
 
     #[test]

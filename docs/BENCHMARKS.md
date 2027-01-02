@@ -83,7 +83,13 @@ Steady-state desktop memory at 500 windows: `RssAnon = 676 KB`, `PSS = 1.65 MB`.
   fallbacks on mixed Unicode/quoted/control titles (42.16 µs p50 across 200
   escaped UTF-8 titles, handling `0x7F` and `U+0080..=U+009F` without
   `core::fmt`), and `windows_changed_into` shrinks oversized buffers after
-  transient spikes (`SHRINK_FLOOR = 64 KB`, shrinking when `cap > max(4 * need, 64 KB)`).
+  transient spikes (`SHRINK_FLOOR = 64 KB`, shrinking when `cap > max(4 * need, 64 KB)`;
+  the single shrinking call may incur one allocator `realloc`/`munmap`
+  outlier off the compositor render path).
+- Hardware-GLES RSS/PSS breakdown on Linux (including Raspberry Pi 4/5) is
+  captured reproducibly with `scripts/profile-rss.sh [pid]`, separating
+  private heap (`RssAnon`) from shared/DMA-BUF/GBM mappings (`Pss`,
+  `RssShmem`, `SwapPss`).
 - Wire-format delta schema is intentionally deferred: at 31 to 35 µs p50 for
   200 windows, keeping wire compatibility with Beonux shells outweighs the
   coordination cost unless high-frequency 200+ window churn demands it.
