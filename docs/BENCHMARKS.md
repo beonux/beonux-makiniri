@@ -35,50 +35,59 @@ the same host before those changes).
 
 ## Scalability and footprint stress suite
 
-Measured on 2027-01-02 on Linux x86_64 (GEEKOM A9, Rust 1.100.1, release
-profile with `lto = "thin"`, `codegen-units = 1`, `strip = "symbols"`):
+Measured on 2027-01-02 on Linux x86_64 (GEEKOM A9, `rustc 1.100.1 (20ddd0171 2026-11-25)`,
+pinned to one core via `taskset -c 0`, release profile with `lto = "thin"`,
+`codegen-units = 1`, `strip = "symbols"`):
 
 ### Layout engine (`makiniri-layout`, 10 to 4,096 windows)
 
-| Windows | p25 | p50 | p95 | p99 | Throughput | Process RSS |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | 0.53 µs | 0.56 µs | 0.68 µs | 0.71 µs | 1.77M cmd/s | 3.03 MB |
-| 50 | 0.88 µs | 0.97 µs | 1.19 µs | 1.84 µs | 1.00M cmd/s | 3.14 MB |
-| 200 | 2.14 µs | 2.38 µs | 2.69 µs | 2.75 µs | 423k cmd/s | 3.38 MB |
-| 500 | 4.73 µs | 5.26 µs | 5.72 µs | 6.34 µs | 195k cmd/s | 3.60 MB |
-| 1,000 | 9.09 µs | 10.10 µs | 11.04 µs | 13.28 µs | 101k cmd/s | 3.49 MB |
-| 2,000 | 17.72 µs | 19.64 µs | 24.45 µs | 53.21 µs | 50k cmd/s | 3.65 MB |
-| 4,096 | 35.64 µs | 39.47 µs | 62.51 µs | 112.29 µs | 23k cmd/s | 3.84 MB |
+| Windows | p25 | p50 | p95 | p99 | Throughput | RssAnon | PSS |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 0.34 µs | 0.37 µs | 0.45 µs | 0.48 µs | 2.70M cmd/s | 188 KB | 908 KB |
+| 50 | 0.56 µs | 0.62 µs | 0.73 µs | 0.76 µs | 1.60M cmd/s | 236 KB | 953 KB |
+| 200 | 1.43 µs | 1.58 µs | 1.81 µs | 1.85 µs | 624k cmd/s | 484 KB | 1.20 MB |
+| 500 | 3.15 µs | 3.50 µs | 3.98 µs | 4.55 µs | 279k cmd/s | 696 KB | 1.41 MB |
+| 1,000 | 6.26 µs | 6.92 µs | 7.85 µs | 10.95 µs | 143k cmd/s | 612 KB | 1.33 MB |
+| 2,000 | 12.09 µs | 13.35 µs | 15.85 µs | 30.67 µs | 74k cmd/s | 772 KB | 1.49 MB |
+| 4,096 | 23.17 µs | 25.68 µs | 38.57 µs | 88.02 µs | 34.5k cmd/s | 968 KB | 1.69 MB |
 
-Total RSS delta from 10 to 4,096 windows (`MAX_WINDOWS`) is 356 KB (~87 bytes
-per window).
+Baseline process memory is `RssAnon = 180 KB`, `PSS = 632 KB`, `VmRSS = 2.84 MB`.
+Private anonymous memory (`RssAnon`) at 4,096 windows (`MAX_WINDOWS`) stays under
+1 MB (~192 bytes/window including undo/watch buffers).
 
 ### Desktop frame loop (`makiniri-desk`: `glide` + `seen_on` + `rings` + `handles`)
 
 | Windows | p25 | p50 | p95 | p99 | 60 Hz CPU budget | 120 Hz CPU budget |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | 4.70 µs | 4.75 µs | 4.93 µs | 5.24 µs | 0.03% | 0.06% |
-| 50 | 8.06 µs | 8.13 µs | 8.46 µs | 13.71 µs | 0.05% | 0.10% |
-| 200 | 18.87 µs | 18.93 µs | 19.28 µs | 31.40 µs | 0.12% | 0.23% |
-| 500 | 40.26 µs | 40.33 µs | 40.75 µs | 43.37 µs | 0.24% | 0.49% |
+| 10 | 3.39 µs | 3.44 µs | 3.62 µs | 3.77 µs | 0.02% | 0.04% |
+| 50 | 5.74 µs | 5.78 µs | 5.92 µs | 6.17 µs | 0.03% | 0.07% |
+| 200 | 13.16 µs | 13.22 µs | 13.49 µs | 15.75 µs | 0.08% | 0.16% |
+| 500 | 28.13 µs | 28.27 µs | 28.65 µs | 31.64 µs | 0.17% | 0.34% |
+
+Steady-state desktop memory at 500 windows: `RssAnon = 676 KB`, `PSS = 1.65 MB`.
 
 ### Embedded `#![no_std]` IPC (`makiniri-ipc`) and binary footprint
 
 | Operation | p25 | p50 | p95 | p99 |
 | --- | ---: | ---: | ---: | ---: |
-| `Request::parse` (JSON command) | 0.26 µs | 0.27 µs | 0.31 µs | 0.32 µs |
-| `State::events` delta (10 windows) | 6.13 µs | 6.15 µs | 6.23 µs | 6.51 µs |
-| `State::events` delta (50 windows) | 29.09 µs | 29.22 µs | 30.54 µs | 32.00 µs |
-| `State::events` delta (200 windows) | 107.67 µs | 109.44 µs | 114.74 µs | 118.15 µs |
+| `Request::parse` (JSON command) | 0.17 µs | 0.18 µs | 0.20 µs | 0.21 µs |
+| `State::events` (10 windows) | 2.16 µs | 2.23 µs | 2.32 µs | 2.35 µs |
+| `State::events` (50 windows) | 9.13 µs | 9.18 µs | 9.27 µs | 10.69 µs |
+| `State::events` (200 windows) | 34.85 µs | 35.05 µs | 37.01 µs | 39.14 µs |
+| `State::windows_changed_into` (200w, reused buf) | 30.9 µs | 31.06 µs | 31.62 µs | 34.37 µs |
 
+- Direct integer/slice serialization cut 200-window `State::events` from
+  626.8 µs p50 to 35.05 µs (17.9x faster; 20.2x faster with a reused buffer).
 - Stripped `makiniri-strip` release binary (x86_64): **680 KB** (down from
   951 KB before `strip = "symbols"` and `codegen-units = 1`).
-- `makiniri-rules` (`#![no_std]`, zero-alloc) + `makiniri-ipc` (`#![no_std]`
-  + `alloc`) compile cleanly for `thumbv7em-none-eabihf` (ARM Cortex-M4F),
-  `aarch64-unknown-linux-gnu` (Raspberry Pi 4/5), and `wasm32`.
-- Frosted glass blur shader (`linux/src/shaders/frost.frag`) renders at 1/8
+- `makiniri-rules` (`#![no_std]`, integer-only, zero `f64` in production
+  code) + `makiniri-ipc` (`#![no_std]` + `alloc`) compile cleanly for
+  `thumbv7em-none-eabihf` (ARM Cortex-M4F), `aarch64-unknown-linux-gnu`
+  (Raspberry Pi 4/5), and `wasm32`.
+- Frosted glass blur (`linux/src/frost.rs` + `frost.frag`) renders at 1/8
   resolution with 13 precomputed bilinear hardware-filtered taps (0 `exp()`
-  calls, 0 divisions per pixel, cached when nothing below changes).
+  calls, 0 divisions), caches when content beneath is unchanged, and skips
+  the GLES draw call when damage intersection is empty.
 
 ## From a key to the picture on Linux
 

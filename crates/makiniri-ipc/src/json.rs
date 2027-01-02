@@ -185,9 +185,14 @@ fn write_map(out: &mut String, members: &[(String, Value)]) {
 }
 
 /// `text` in quotes. Every control character is escaped, so a title can
-/// never end the line it is on.
+/// never end the line it is on. Plain strings copy in one slice.
 pub(crate) fn quote(out: &mut String, text: &str) {
     out.push('"');
+    if !text.bytes().any(|b| b < 0x20 || b == b'"' || b == b'\\') {
+        out.push_str(text);
+        out.push('"');
+        return;
+    }
     for c in text.chars() {
         match c {
             '"' | '\\' => out.extend(['\\', c]),

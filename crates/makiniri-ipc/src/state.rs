@@ -298,6 +298,12 @@ impl State {
         lines
     }
 
+    /// Serialize the `WindowsChanged` event directly into a reusable `out`
+    /// buffer, avoiding per-event allocations on embedded or high-rate loops.
+    pub fn windows_changed_into(&self, out: &mut String) {
+        write::windows_changed_into(&self.windows, out);
+    }
+
     fn overview(&self) -> Value {
         map([("is_open", self.overview.into())])
     }

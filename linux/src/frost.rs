@@ -300,6 +300,9 @@ impl RenderElement<GlesRenderer> for Frost {
         let damage: Vec<_> = parts
             .flat_map(|p| damage.iter().filter_map(|d| d.intersection(*p)))
             .collect();
+        if damage.is_empty() {
+            return Ok(());
+        }
         // Half a point less on each side: past the rim the picture begins again.
         let size = pane.soft.size().to_f64();
         let inner = Rectangle::new((0.5, 0.5).into(), (size.w - 1.0, size.h - 1.0).into());
